@@ -4,21 +4,37 @@
 // → 바탕 무기의 움직임을 이어받지 않는다. 수호진은 용이 되어 날아다니고, 지뢰는 화산이 되어 터진다.
 // 늘 떠 있는 것은 tools 아래 제자리에, 나타났다 사라지는 것은 tools.casts에 산다(casts.js). 난수는 state.rng만 쓴다.
 import { PIO_WEAPONS } from './config.js';
-import { TOOL_SPEC, evoSpec } from './kit.js';
+import { SEA_THROW, TOOL_SPEC, evoSpec, fusedEl, isAwake } from './kit.js';
 import { clamp, dist2, lerp, wrapAngle } from './math.js';
 import { damageEnemy, damageBoss } from './damage.js';
 import { forgeMore } from './items.js';
 import { castAdd, castArea, castFire, castHit, castReady, castStart, castTurn } from './casts.js';
+import { seaLead } from './seaArms.js';
 import { TL_TAU, tlAgain, tlArea, tlBig, tlBlast, tlBoss, tlCrowd, tlDamage, tlHitBoss, tlLevel, tlLift, tlLive, tlNearest, tlPace, tlPush, tlSweepHits, tlToss } from './toolBase.js';
 
 const evoNear = [];
 // 5단계 피해 × 진화 한 방(EVO_SPEC.hit)
 const evoDamage = (state, id, base, hit) => tlDamage(state, id, base) * hit;
 
+// 늘 떠 있는 것의 자리 이름: 첫째 · 각성한 뒤의 둘째
+const EVO_PAIR = Object.freeze({ coil: ['dragon', 'dragon2'], top: ['storm', 'storm2'] });
+// 지금 떠 있는 용 · 태풍(그림용): 하나 또는 둘
+export function evoAlive(state, id) {
+  if (!state.tools || !fusedEl(state, id)) return [];
+  return EVO_PAIR[id].slice(0, isAwake(state, id) ? 2 : 1).map(key => state.tools[id][key]).filter(Boolean);
+}
+
 // ── 매 틱: 진화한 무기마다 하나 ──
 export const EVO_RUN = Object.freeze({
-  coil: (state, tools, level, dt) => evoDragon(state, tools, level, dt),
-  top: (state, tools, level, dt) => evoStorm(state, tools, level, dt),
+  // 각성하면 둘이 된다. 둘째는 첫째가 쫓지 않는 떼를 맡는다(그림은 evoAlive가 주는 것을 차례로 그린다)
+  coil(state, tools, level, dt) {
+    const { heads } = evoSpec(state, 'coil');
+    for (let i = 0; i < heads; i++) evoDragon(state, tools, level, dt, EVO_PAIR.coil[i], i && tools.coil.dragon);
+  },
+  top(state, tools, level, dt) {
+    const { storms } = evoSpec(state, 'top');
+    for (let i = 0; i < storms; i++) evoStorm(state, tools, level, dt, EVO_PAIR.top[i], i && tools.top.storm);
+  },
   // 월광: 커다란 초승달 칼날을 떼 쪽으로 던진다
   boomerang(state, tools, level, dt) {
     const evo = evoSpec(state, 'boomerang');
@@ -35,8 +51,8 @@ export const EVO_RUN = Object.freeze({
     castFire(state, fx, evo.every, 'boomerang');
     fx.side = fx.side === 1 ? -1 : 1;
     const area = tlArea(state, 'boomerang');
-    castAdd(state, tools, {
-      kind: 'moon', weapon: 'boomerang', x: player.x, y: player.y - 14, ox: player.x, oy: player.y - 14, a: Math.atan2(spot.y - player.y, spot.x - player.x), side: fx.side, t: 0, far: evo.far * Math.sqrt(area), back: false, v: 0, vx: 0, vy: 0,
+    for (let i = 0; i < evo.moons; i++) castAdd(state, tools, { // 각성: 좌우로 벌어져 나가는 둘
+      kind: 'moon', weapon: 'boomerang', x: player.x, y: player.y - 14, ox: player.x, oy: player.y - 14, a: Math.atan2(spot.y - player.y, spot.x - player.x) + (evo.moons > 1 ? (i ? 0.3 : -0.3) : 0), side: i ? 1 : evo.moons > 1 ? -1 : fx.side, t: 0, far: evo.far * Math.sqrt(area), back: false, v: 0, vx: 0, vy: 0,
       r: evo.r * area, hits: new Set(), bossAt: -9, damage: evoDamage(state, 'boomerang', tlLevel(TOOL_SPEC.boomerang.damage, level), evo.hit),
     });
     castStart(state, 'moon', player.x, player.y);
@@ -77,25 +93,30 @@ export const EVO_RUN = Object.freeze({
     castAdd(state, tools, { kind: 'thrust', weapon: 'hoop', x: ring.x, y: ring.y, a: ring.a, r: ring.r, to: ring.r + evo.thrust * Math.sqrt(area), k: 0, hits: new Set(), boss: false, struck: 0, damage: evoDamage(state, 'hoop', base, evo.thrustHit) });
     castStart(state, 'thrust', ring.x, ring.y);
   },
-  // 화산: 걷는 길에 분화구가 생긴다
+  // 화산: 걷는 길에 분화구가 생긴다. 바다에서는 배가 갈 자리에서 솟는다
   landmine(state, tools, level, dt) {
     const evo = evoSpec(state, 'landmine');
     const fx = tools.landmine;
     fx.list.length = 0;
     fx.cd = Math.max(0, fx.cd - dt);
     const { player } = state;
-    if (fx.cd > 0 || state.phase !== 'playing' || Math.hypot(player.vx, player.vy) < TOOL_SPEC.landmine.walk) return;
+    if (fx.cd > 0 || state.phase !== 'playing' || (!state.voyage && Math.hypot(player.vx, player.vy) < TOOL_SPEC.landmine.walk)) return;
     const vents = tools.casts.filter(item => item.kind === 'vent' && !item.goneAt);
-    if (vents.some(item => dist2(item.x, item.y, player.x, player.y) < evo.spacing ** 2)) return;
+    let at = player;
+    if (state.voyage) {
+      const spot = tlCrowd(state, player.x, player.y, SEA_THROW, evo.r, vents) || tlCrowd(state, player.x, player.y, SEA_THROW, evo.r);
+      if (!spot) return;
+      at = seaLead(state, spot, evo.arm);
+    } else if (vents.some(item => dist2(item.x, item.y, player.x, player.y) < evo.spacing ** 2)) return;
     castFire(state, fx, evo.every, 'landmine');
     if (vents.length >= evo.max) vents[0].holdAt = state.t; // 넘치면 가장 오래된 것이 먼저 터진다
     const area = tlArea(state, 'landmine');
     const base = tlLevel(TOOL_SPEC.landmine.damage, level);
     castAdd(state, tools, {
-      kind: 'vent', weapon: 'landmine', x: Math.round(player.x), y: Math.round(player.y + 6), armAt: state.t + evo.arm, holdAt: state.t + evo.hold, goneAt: 0, boomAt: 0,
+      kind: 'vent', weapon: 'landmine', x: Math.round(at.x), y: Math.round(at.y + 6), armAt: state.t + evo.arm, holdAt: state.t + evo.hold, goneAt: 0, boomAt: 0,
       r: evo.r * area, bombR: evo.bombR * area, damage: evoDamage(state, 'landmine', base, evo.hit), bombDamage: evoDamage(state, 'landmine', base, evo.bombHit),
     });
-    castStart(state, 'vent', player.x, player.y);
+    castStart(state, 'vent', at.x, at.y);
   },
   // 행성: 큰 행성 둘이 마주 보고 돈다. ★3이면 셋
   orbit(state, tools, level, dt) {
@@ -103,7 +124,7 @@ export const EVO_RUN = Object.freeze({
     const { player } = state;
     if (state.orbiters) state.orbiters.length = 0;
     const sky = tools.sky || (tools.sky = { a: 0, list: [] });
-    const count = 2 + forgeMore(state, 'orbit');
+    const count = evo.planets + forgeMore(state, 'orbit');
     while (sky.list.length < count) sky.list.push({ id: ++tools.seq, x: player.x, y: player.y, r: evo.r, ring: sky.list.length % 2 === 1 });
     if (sky.list.length > count) sky.list.length = count;
     const area = tlArea(state, 'orbit');
@@ -135,15 +156,15 @@ export const EVO_RUN = Object.freeze({
 });
 
 // ── 용 ── 머리가 떼를 쫓아 크게 휘어 날고, 몸 마디는 머리가 지나간 길을 그대로 따라온다
-function evoDragon(state, tools, level, dt) {
+function evoDragon(state, tools, level, dt, key, other) {
   const evo = evoSpec(state, 'coil');
   const fx = tools.coil;
   const { player } = state;
-  const d = fx.dragon || (fx.dragon = { id: ++tools.seq, x: player.x, y: player.y - 70, a: 0, path: [], seg: [], breath: 0, cd: 1.1, tick: 0, pickAt: 0, tx: player.x, ty: player.y, busy: false });
+  const d = fx[key] || (fx[key] = { id: ++tools.seq, x: player.x, y: player.y + (other ? 70 : -70), a: 0, path: [], seg: [], breath: 0, cd: 1.1, tick: 0, pickAt: 0, tx: player.x, ty: player.y, busy: false });
   const live = state.phase === 'playing';
   if (state.t >= d.pickAt) {
     d.pickAt = state.t + 0.35;
-    const spot = tlCrowd(state, player.x, player.y, evo.look, 64);
+    const spot = tlCrowd(state, player.x, player.y, evo.look, other ? 110 : 64, other ? [{ x: other.tx, y: other.ty }] : null);
     d.busy = Boolean(spot);
     if (spot) {
       d.tx = spot.x;
@@ -151,7 +172,7 @@ function evoDragon(state, tools, level, dt) {
     }
   }
   if (!d.busy) { // 적이 없으면 내 둘레를 돈다
-    const a = state.t * 1.9;
+    const a = state.t * 1.9 + (other ? Math.PI : 0);
     d.tx = player.x + Math.cos(a) * 116;
     d.ty = player.y - 24 + Math.sin(a) * 92;
   }
@@ -230,19 +251,19 @@ function evoDragon(state, tools, level, dt) {
 }
 
 // ── 태풍 ── 떼를 쫓아다니며 둘레를 빨아들인다. 가운데에 든 작은 적은 떠올라 함께 돈다
-function evoStorm(state, tools, level, dt) {
+function evoStorm(state, tools, level, dt, key, other) {
   const evo = evoSpec(state, 'top');
   const fx = tools.top;
   fx.list.length = 0;
   const { player } = state;
-  const s = fx.storm || (fx.storm = { id: ++tools.seq, x: player.x + 40, y: player.y - 20, vx: 0, vy: 0, tx: player.x, ty: player.y, pickAt: 0, tick: 0, core: evo.core, pull: evo.pull });
+  const s = fx[key] || (fx[key] = { id: ++tools.seq, x: player.x + (other ? -40 : 40), y: player.y - 20, vx: 0, vy: 0, tx: player.x, ty: player.y, pickAt: 0, tick: 0, core: evo.core, pull: evo.pull });
   const area = tlArea(state, 'top');
   s.core = evo.core * area;
   s.pull = evo.pull * area;
   if (state.t >= s.pickAt) {
     s.pickAt = state.t + 0.3;
-    const spot = tlCrowd(state, player.x, player.y, evo.look, s.pull * 0.8);
-    const a = state.t * 0.8;
+    const spot = tlCrowd(state, player.x, player.y, evo.look, s.pull * 0.8, other ? [{ x: other.tx, y: other.ty }] : null);
+    const a = state.t * 0.8 + (other ? Math.PI : 0);
     s.tx = spot ? spot.x : player.x + Math.cos(a) * 90;
     s.ty = spot ? spot.y : player.y + Math.sin(a) * 70;
   }
@@ -261,6 +282,7 @@ function evoStorm(state, tools, level, dt) {
   const bite = s.tick <= 0;
   if (bite) s.tick += evo.tick * tlPace(state, 'top');
   const damage = evoDamage(state, 'top', tlLevel(TOOL_SPEC.top.damage, level), evo.hit);
+  let caught = 0;
   for (const enemy of state.grid.query(s.x, s.y, s.pull + 40, evoNear)) {
     if (!tlLive(enemy)) continue;
     const ex = s.x - enemy.x;
@@ -279,7 +301,19 @@ function evoStorm(state, tools, level, dt) {
       enemy.y += (ex / q) * spin;
       if (q < s.core * 0.9) tlToss(state, enemy, evo.toss * (0.6 + 0.4 * ((enemy.id % 5) / 4)), 0.62);
     }
-    if (bite && q < s.core * 1.12 + enemy.radius) damageEnemy(state, enemy, tlBig(enemy) ? damage * evo.boss : damage, 'storm', 0, 0, 0);
+    if (q > s.core * 1.12 + enemy.radius) continue;
+    if (!(state.t - enemy.stormT < evo.fresh)) { // 처음 휩쓸렸다(오래 벗어났다 다시 들어와도)
+      enemy.stormT = state.t;
+      caught++;
+      damageEnemy(state, enemy, (damage / evo.hit) * evo.grab, 'storm', -ex / q, -ey / q, 0);
+      continue;
+    }
+    enemy.stormT = state.t;
+    if (bite) damageEnemy(state, enemy, tlBig(enemy) ? damage * evo.boss : damage, 'storm', 0, 0, 0);
+  }
+  if (caught >= 3 && state.t > (s.crashAt || 0)) { // 떼를 덮치는 순간마다 한 번(소리 · 부스러기)
+    s.crashAt = state.t + 0.3;
+    castHit(state, { kind: 'storm', weapon: 'top' }, s.x, s.y, s.core, caught, { power: 1.2 });
   }
   if (bite) tlHitBoss(state, s.x, s.y, s.core, damage * evo.boss, 'storm');
 }

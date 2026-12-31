@@ -5,7 +5,7 @@
 // 인터페이스(renderer.js): reset · handle(event, state) → 이 모듈만 쓰는 사건이면 true · update(dt, state) · drawUnder · collect(push, state) · drawItem(item, state)
 //   · addLights(lighting, state) · drawWorld(조명 위) · drawFx(폭발 층) · drawTop(state, drawHero)(맨 위: 진화 연출). 상태는 읽기만 한다.
 import { TAU, clamp, lerp, easeOutCubic } from '../core/math.js';
-import { FUSE_SPEC, fusedName } from '../core/kit.js';
+import { FUSE_SPEC, KIT_AWAKE, fusedName, isAwake } from '../core/kit.js';
 import { addTrauma, addFlash } from './camera.js';
 import { createCastFx } from './castFx.js';
 import { createCharFx } from './charFx.js';
@@ -14,7 +14,7 @@ import { kiCanvas, kiForm } from './kitIcon.js';
 import { liRgba } from './lightArt.js';
 import { pfTextSprite } from './practiceFx.js';
 import { taColor, taFleck } from './toolArt.js';
-import { vxBand, vxPalette } from './vfxArt.js';
+import { vxAwake, vxBand, vxPalette } from './vfxArt.js';
 import { avNova } from './armoryVfx.js';
 import { AI_EVO } from './armoryIcon.js';
 import { evWhite } from './evoArt.js';
@@ -25,7 +25,9 @@ const EF_CHAR = 20;
 const EF_JOIN = 0.36;
 const EF_SHOW = 0.84;
 const EF_STOP = FUSE_SPEC.stop;
-const EF_NAME = EF_STOP + 0.75; // 새 이름이 떠 있는 동안
+const EF_CROWN = 84; // 이만큼 큰 한 방부터 금빛 고리를 두른다
+const EF_CROWN_FOR = 0.42;
+const EF_GOLD = '#ffd24a'; // v0.36 각성은 뒷부분(새 모습이 튀어나오는 데부터)만 금빛으로 보인다
 const EF_SHAPES = Object.freeze({ thunder: 'spark', flame: 'dot', frost: 'spark', venom: 'dot', gust: 'spark', blast: 'dot' });
 
 export function createEvoFx({ ctx, camera, particles, strikes }) {
@@ -33,26 +35,40 @@ export function createEvoFx({ ctx, camera, particles, strikes }) {
   const chars = createCharFx({ ctx, camera, particles, strikes });
   let clock = 0;
   let wipes = []; // 진화한 순간 화면을 쓸어 가는 물결 { t, dur, x, y, r, el }
-  let fusing = null; // 진화 연출 { weapon, el, t, popped }
+  let crowns = []; // 각성한 무기가 크게 때린 자리의 금빛 고리 { t, x, y, r }
+  let fusing = null; // 진화 연출 { weapon, el, t, popped, stop(멎은 시간이 풀리는 때), awake }
 
   function reset() {
     wipes = [];
+    crowns = [];
     fusing = null;
     casts.reset();
     chars.reset();
   }
+  // 각성한 무기의 한 방: 속성의 그림은 그대로 두고 금빛 고리와 불티를 얹는다. 작은 것(깃털 · 화살)은 불티 몇 개만
+  function gild({ x, y, r, kind }) {
+    if (Math.abs(x - camera.x) > camera.viewW / 2 + r || Math.abs(y - camera.y) > camera.viewH / 2 + r) return;
+    const big = r >= EF_CROWN && kind !== 'cut' && kind !== 'tide' && kind !== 'beam'; // 길게 뻗는 것에는 둥근 고리가 어울리지 않는다
+    particles.burst(x, y - 10, big ? 12 : 4, { kind: 'spark', speed: big ? 520 : 300, life: big ? 0.6 : 0.4, size: big ? 4 : 3, color: EF_GOLD, gravity: 260, drag: 1.4 });
+    if (big && crowns.length < 4) crowns.push({ t: 0, x, y, r });
+  }
   function handle(event, state) {
+    if (event.type === 'castHit' && event.weapon && isAwake(state, event.weapon)) gild(event);
     if (chars.handle(event, state) || casts.handle(event, state)) return true;
     switch (event.type) {
       case 'fused':
-        fusing = { weapon: event.weapon, el: event.el, t: 0, popped: false };
+        fusing = { weapon: event.weapon, el: event.el, t: 0, popped: false, stop: EF_STOP, awake: false };
+        return true;
+      case 'awake':
+        fusing = { weapon: event.weapon, el: event.el, t: EF_SHOW, popped: false, stop: EF_SHOW + KIT_AWAKE.stop, awake: true };
         return true;
       case 'fuseWipe': {
         const color = taColor(event.el);
-        wipes.push({ t: 0, dur: 0.85, x: event.x, y: event.y, r: event.r, el: event.el });
-        addFlash(camera, 0.24, color);
+        wipes.push({ t: 0, dur: 0.85, x: event.x, y: event.y, r: event.r, el: event.el, awake: event.awake });
+        addFlash(camera, 0.24, event.awake ? EF_GOLD : color);
         addTrauma(camera, 0.6);
         particles.burst(event.x, event.y - 12, 46, { kind: EF_SHAPES[event.el], speed: 520, life: 0.9, size: 4, color, drag: 1.8 });
+        if (event.awake) particles.burst(event.x, event.y - 12, 34, { kind: 'spark', speed: 660, life: 1, size: 5, color: EF_GOLD, drag: 1.7 });
         return true;
       }
       default:
@@ -64,6 +80,8 @@ export function createEvoFx({ ctx, camera, particles, strikes }) {
     clock += dt;
     for (const it of wipes) it.t += dt;
     wipes = wipes.filter(it => it.t < it.dur);
+    for (const it of crowns) it.t += dt;
+    crowns = crowns.filter(it => it.t < EF_CROWN_FOR);
     if (fusing) {
       fusing.t += dt;
       if (!fusing.popped && fusing.t >= EF_SHOW) {
@@ -71,7 +89,7 @@ export function createEvoFx({ ctx, camera, particles, strikes }) {
         addFlash(camera, 0.2, '#fff6dc');
         addTrauma(camera, 0.3);
       }
-      if (fusing.t > EF_NAME + 0.3) fusing = null;
+      if (fusing.t > fusing.stop + 1.05) fusing = null;
     }
     casts.update(dt, state);
     chars.update(dt, state);
@@ -115,6 +133,10 @@ export function createEvoFx({ ctx, camera, particles, strikes }) {
     if (!state.draft) return;
     casts.drawFx(state);
     chars.drawFx(state);
+    for (const it of crowns) {
+      const k = it.t / EF_CROWN_FOR;
+      vxBand(ctx, it.x, it.y, it.r * (0.72 + 0.5 * (1 - (1 - k) ** 2.2)), 9 * (1 - k * 0.7), EF_GOLD, (1 - k) * 0.9);
+    }
     for (const it of wipes) drawWipe(it, clamp(it.t / it.dur, 0, 0.999));
   }
   // 진화한 순간 화면을 쓸어 가는 물결: 속성 색 띠 하나 + 그 위를 달리는 속성 조각
@@ -122,6 +144,7 @@ export function createEvoFx({ ctx, camera, particles, strikes }) {
     const e = 1 - (1 - k) ** 2.4;
     const r = it.r * (0.06 + 0.98 * e);
     vxBand(ctx, it.x, it.y, r, 38 * (1 - k * 0.8), taColor(it.el), (1 - k) * 0.95);
+    if (it.awake) vxBand(ctx, it.x, it.y, r * 0.86, 24 * (1 - k * 0.8), EF_GOLD, (1 - k) * 0.95); // 각성: 금빛 물결이 한 겹 더 따라간다
     for (let i = 0; i < 22; i++) {
       const a = (i / 22) * TAU + it.r;
       taFleck(ctx, it.el, it.x + Math.cos(a) * r, it.y + Math.sin(a) * r, 16 * (1 - k * 0.5), clock, i, 1 - k);
@@ -149,20 +172,21 @@ export function createEvoFx({ ctx, camera, particles, strikes }) {
   }
   function drawTop(state, drawHero) {
     if (!fusing) return;
-    const { el, weapon, t } = fusing;
+    const { el, weapon, t, stop, awake } = fusing;
     const { x, y } = state.player; // 판이 다시 움직이면 주인공을 따라간다(제자리에 남은 이름이 주인공을 가렸다)
-    const color = taColor(el);
+    const color = awake ? vxAwake(taColor(el)) : taColor(el);
     const P = vxPalette(color);
-    const out = clamp((t - EF_STOP) / 0.32, 0, 1);
+    const gold = awake ? vxPalette(EF_GOLD) : P; // 뒤로 뻗는 빛살
+    const out = clamp((t - stop) / 0.32, 0, 1);
     const cy = y - 112;
     const old = kiCanvas(weapon, null, 256);
     ctx.save();
     if (out < 1) {
-      ctx.globalAlpha = 0.76 * clamp(t / 0.1, 0, 1) * (1 - out);
+      ctx.globalAlpha = 0.76 * clamp((awake ? t - EF_SHOW + 0.05 : t) / 0.1, 0, 1) * (1 - out);
       ctx.fillStyle = '#080718';
       ctx.fillRect(camera.x - camera.viewW, camera.y - camera.viewH, camera.viewW * 2, camera.viewH * 2);
       ctx.globalAlpha = 1;
-      if (t < EF_STOP && drawHero) drawHero();
+      if (t < stop && drawHero) drawHero();
     }
     if (t < EF_SHOW) {
       const join = clamp((t - 0.06) / (EF_JOIN - 0.06), 0, 1);
@@ -201,10 +225,10 @@ export function createEvoFx({ ctx, camera, particles, strikes }) {
       const pop = 1 + 0.62 * Math.exp(-k * 13) * Math.cos(k * 26);
       const s = 2.75 * pop * (1 - 0.55 * out);
       const fade = 1 - out;
-      rays(x, cy, 330 * Math.min(1, 0.55 + k * 4), t * 0.9, P[2], 0.62 * fade);
-      rays(x, cy, 200 * Math.min(1, 0.55 + k * 4), -t * 1.2 + 0.2, P[3], 0.6 * fade);
-      eaGlow(ctx, color, x, cy, 150, fade);
-      if (k < 0.46) avNova(ctx, x, cy, 150, clamp(k / 0.46, 0.001, 0.999), color, 0.04);
+      rays(x, cy, (awake ? 420 : 330) * Math.min(1, 0.55 + k * 4), t * 0.9, gold[2], 0.62 * fade);
+      rays(x, cy, (awake ? 260 : 200) * Math.min(1, 0.55 + k * 4), -t * 1.2 + 0.2, gold[3], 0.6 * fade);
+      eaGlow(ctx, awake ? EF_GOLD : color, x, cy, awake ? 190 : 150, fade);
+      if (k < 0.46) avNova(ctx, x, cy, awake ? 190 : 150, clamp(k / 0.46, 0.001, 0.999), color, 0.04);
       if (fade > 0.02) {
         ctx.globalAlpha = fade;
         ctx.save(); // 64칸 아이콘 그림을 크게: 판 위에서 볼 바로 그 모습이다
@@ -223,11 +247,14 @@ export function createEvoFx({ ctx, camera, particles, strikes }) {
       }
       // 새 이름: 무기는 머리 위, 이름은 발밑. 주인공은 가리지 않는다
       const grow = clamp((k - 0.05) / 0.12, 0, 1);
-      const name = grow > 0 ? pfTextSprite(fusedName(weapon, el), color, 'rgba(12,8,22,0.96)', 0.26, '#ffffff') : null;
+      const name = grow > 0 ? pfTextSprite(fusedName(weapon, el), taColor(el), 'rgba(12,8,22,0.96)', 0.26, '#ffffff') : null;
       if (name) {
-        const size = 40 * (1.7 - 0.7 * easeOutCubic(grow));
-        ctx.globalAlpha = grow * (1 - clamp((t - EF_NAME) / 0.3, 0, 1));
-        ctx.drawImage(name.canvas, x - (name.w * size) / 2, y + 34 - (name.h * size) / 2, name.w * size, name.h * size);
+        const size = (awake ? 30 : 40) * (1.7 - 0.7 * easeOutCubic(grow));
+        ctx.globalAlpha = grow * (1 - clamp((t - (stop + 0.75)) / 0.3, 0, 1));
+        const title = awake ? pfTextSprite('각성', EF_GOLD, 'rgba(12,8,22,0.96)', 0.26, '#fffbe0') : null;
+        const down = title ? 74 : 34;
+        if (title) ctx.drawImage(title.canvas, x - (title.w * size * 1.6) / 2, y + 36 - (title.h * size * 1.6) / 2, title.w * size * 1.6, title.h * size * 1.6);
+        ctx.drawImage(name.canvas, x - (name.w * size) / 2, y + down - (name.h * size) / 2, name.w * size, name.h * size);
       }
     }
     ctx.restore();

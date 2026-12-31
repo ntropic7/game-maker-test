@@ -2,7 +2,7 @@
 // v0.28에는 작은 카드 셋을 나란히 놓았는데 오너가 "카드크기는 이전이 좋다, 카드의 종류가 표기되면 좋겠다"고 했다(테스트 #9).
 // 왼쪽은 그림(무기 · 속성은 움직인다), 오른쪽은 종류 + 단계 / 이름 / 하는 일 한두 줄. 종류는 이미 가진 것에도 빠짐없이 적는다.
 // 카드 모양은 core/kitDraft.js { kit, id, cat, name, icon, level, was, max, isNew, line, el, plus, fuse, pair, kind }.
-import { KIT_ELEMENT_BY_ID, KIT_WEAPON_BY_ID } from '../core/kit.js';
+import { KIT_AWAKE, KIT_ELEMENT_BY_ID, KIT_WEAPON_BY_ID, KIT_WEAPON_MAX } from '../core/kit.js';
 import { kaDraw, kaHas, kaStart } from '../render/kitArt.js';
 import { kiCanvas, kiImg, kiName } from '../render/kitIcon.js';
 import { uiArrow, uiEsc, uiGx, uiIsLegend, uiItemIcon } from './bag.js';
@@ -21,6 +21,11 @@ export function uiKitPips(level, was, max) {
   if (!(max > 1) || max > 6) return '';
   return `<span class="kc-pips">${Array.from({ length: max }, (_, i) => `<i class="${i < was ? 'on' : i < level ? 'on new' : ''}"></i>`).join('')}</span>`;
 }
+
+// v0.36 진화한 무기의 단계: 각성(세 번)까지는 점 셋, 그 순간에는 금빛 이름표, 그 뒤로는 +n
+export const UI_KIT_AWAKE = '<em class="kc-awake">각성</em>';
+const uiKitRise = card => (card.awake ? UI_KIT_AWAKE : card.plus > KIT_AWAKE.at ? `<span class="kc-plus">+${card.plus}</span>`
+  : `${uiKitPips(card.plus, card.was - KIT_WEAPON_MAX, KIT_AWAKE.at)}<span class="kc-lv">각성까지 ${KIT_AWAKE.at - card.plus}번</span>`);
 
 const UI_KIT_CAT = { weapon: '무기', element: '속성', gear: '장비', lighthouse: '등대', caravan: '주민', instant: '소모품', evolution: '진화' };
 const uiKitGift = card => card.kind === 'gift' || card.kind === 'goldGift';
@@ -44,16 +49,16 @@ function uiKitCard(card, index) {
     : `<span class="kc-icon">${uiKitIcon(card, el)}</span>${card.from ? `<span class="kc-face">${faceSvg(card.from)}</span>` : ''}`;
   const tag = uiKitTag(card);
   const steps = !fuse && card.kind !== 'instant' && card.kind !== 'goldGift';
-  const level = card.plus ? `<span class="kc-plus">+${card.plus}</span>` : steps && (!card.isNew || card.level > 1) ? `${uiKitPips(card.level, card.was || 0, card.max)}<span class="kc-lv">${card.level}단계</span>` : '';
+  const level = card.plus ? uiKitRise(card) : steps && (!card.isNew || card.level > 1) ? `${uiKitPips(card.level, card.was || 0, card.max)}<span class="kc-lv">${card.level}단계</span>` : '';
   const fresh = steps && card.isNew && !card.start ? '<em class="kc-new">NEW</em>' : '';
   const parts = fuse
     ? `<span class="kc-sum">${kiImg(KIT_WEAPON_BY_ID[card.pair.weapon].icon)}<i class="kc-op">+</i>${kiImg(KIT_ELEMENT_BY_ID[card.el].icon)}</span>${card.gain ? `<span class="kc-gain">${uiKitText(card.gain)}</span>` : ''}`
     : '';
   const lines = String(card.line || '').split(' · ').filter(Boolean); // 진화 카드: 새 모습이 하는 일 · 속성이 하는 일
   const into = card.into ? `<span class="kc-into${card.fuse ? ' ready' : ''}">${uiArrow()}${kiImg(KIT_WEAPON_BY_ID[card.into.weapon].icon, card.into.el)}<b>${uiEsc(card.into.name)}</b></span>` : '';
-  const label = [`${index + 1}번`, tag, card.name, fresh ? '새로 얻음' : '', card.plus ? `진화 후 ${card.plus}단계` : level ? `${card.level}단계` : '', card.line, card.gain, card.into ? `진화하면 ${card.into.name}` : '', card.fuse ? '진화 가능' : ''].filter(Boolean).join(', ');
+  const label = [`${index + 1}번`, tag, card.name, fresh ? '새로 얻음' : '', card.awake ? '각성' : card.plus ? `진화 후 ${card.plus}단계` : level ? `${card.level}단계` : '', card.line, card.gain, card.into ? `진화하면 ${card.into.name}` : '', card.fuse ? '진화 가능' : ''].filter(Boolean).join(', ');
   const color = card.el ? KIT_ELEMENT_BY_ID[card.el].color : null;
-  const cls = ['kc-card', `kc-${uiKitTone(card)}`, demo ? 'demo' : '', card.isNew ? 'new' : '', card.gold && !fuse ? 'gold' : '', legend ? 'legend' : '', card.fuse ? 'ready' : '', fuse ? 'fuse' : '', card.own ? 'own' : ''].filter(Boolean).join(' ');
+  const cls = ['kc-card', `kc-${uiKitTone(card)}`, demo ? 'demo' : '', card.isNew ? 'new' : '', card.gold && !fuse ? 'gold' : '', card.awake ? 'awake' : '', legend ? 'legend' : '', card.fuse ? 'ready' : '', fuse ? 'fuse' : '', card.own ? 'own' : ''].filter(Boolean).join(' ');
   return `<button class="${cls}" type="button" data-card="${uiEsc(card.id)}" data-cat="${uiEsc(card.cat)}" style="--i:${index}${color ? `;--ke:${uiHexRgb(color)}` : ''}" aria-label="${uiEsc(label)}">
       <span class="kc-pic" aria-hidden="true">${pic}</span>
       <span class="kc-body" aria-hidden="true"><span class="kc-top"><em class="kc-tag">${tag}</em>${parts}${fresh}${level}</span>

@@ -148,6 +148,10 @@ export function armorySounds({ tone, hiss, thump, vary, noteHz, penta, plip, can
       smack(0.7, pan);
       hiss({ dur: 0.7, vol: 0.3, type: 'bandpass', freq: 1700, to: 520, q: 0.6, attack: 0.006, hold: 0.12, pan, pri: 1 });
     },
+    storm: pan => { // 휘이익 쿵: 태풍이 떼를 처음 감아올리는 순간
+      hiss({ dur: 0.5, vol: 0.13, type: 'bandpass', freq: 520, to: 2300, q: 1, attack: 0.02, spin: { rate: 3, depth: 0.5 }, pan, pri: 1 });
+      thump(vary(126, 0.06), 40, 0.22, 0.34, 0.02, 1);
+    },
     smite: (pan, detail) => {
       if (detail.second) hiss({ dur: 0.8, vol: 0.2, type: 'lowpass', freq: 1100, to: 130, attack: 0.01, trem: { rate: 15, depth: 0.5 }, pan, pri: 0 });
       else {
@@ -270,7 +274,7 @@ export function armorySounds({ tone, hiss, thump, vary, noteHz, penta, plip, can
     },
   };
   // 같은 소리가 겹쳐 뭉개지지 않게 종류마다 쉬는 시간(ms). 작은 것이 잇달아 떨어지는 것만 짧다
-  const HIT_GAP = { lava: 90, arrow: 70, drop: 60, post: 110, feather: 90, claw: 120, tide: 240 };
+  const HIT_GAP = { lava: 90, arrow: 70, drop: 60, post: 110, feather: 90, claw: 120, tide: 240, storm: 260 };
 
   // ── 기본 무기가 나갈 때 ──
   const THROW = {

@@ -130,7 +130,7 @@ const audio = createAudio();
 const renderer = createRenderer(canvas);
 const input = createInput(canvas);
 let state = null;
-let arena = null; // v0.36 시험장에 든 것 { char, weapon, el, star, from }
+let arena = null; // v0.36 시험장에 든 것 { char, weapon, el, star, awake, from }
 let scene = 'title'; // title | village | night | result
 let paused = false;
 let accumulator = 0;
@@ -405,8 +405,8 @@ function startRun(overrides = {}) {
 // ── v0.36 시험장(core/arena.js, 화면 ui/arena.js): 무기와 진화를 바로 바꿔 들고 휘둘러 본다. 판 밖이라 기록 · 보상이 없다 ──
 const arenaFits = (weapon, char) => { const def = KIT_WEAPON_BY_ID[weapon]; return Boolean(def) && (!def.chars || def.chars.includes(char)); };
 function dressArena(prev) {
-  const { char, weapon, el, star } = arena;
-  state = startArena({ char, weapon, el, star, seed: 7, meta: metaFor(profile, char) }, prev);
+  const { char, weapon, el, star, awake } = arena;
+  state = startArena({ char, weapon, el, star, awake, seed: 7, meta: metaFor(profile, char) }, prev);
   accumulator = 0;
   renderer.setMode('night', state);
 }
@@ -415,7 +415,7 @@ function openArena(pick) {
   const weapon = KIT_WEAPON_BY_ID[pick.weapon] ? pick.weapon : 'coil';
   const { chars } = KIT_WEAPON_BY_ID[weapon];
   const wanted = pick.char || 'pio';
-  arena = { weapon, char: arenaFits(weapon, wanted) ? wanted : chars[0], el: pick.el === undefined ? KIT_EVOLVED[weapon].show : pick.el, star: Number(pick.star) || 0, from: pick.from || 'title' };
+  arena = { weapon, char: arenaFits(weapon, wanted) ? wanted : chars[0], el: pick.el === undefined ? KIT_EVOLVED[weapon].show : pick.el, star: Number(pick.star) || 0, awake: Boolean(pick.awake), from: pick.from || 'title' };
   audio.unlock();
   audio.play('ui');
   meetReset();
@@ -889,7 +889,7 @@ function victoryStart() {
 }
 
 // v0.20 진동(햅틱): 짧게, 큰 순간만. 설정에서 끌 수 있고, 막힌 환경(아티팩트 iframe 등)에서는 조용히 넘어간다.
-const HAPTIC = Object.freeze({ cineLand: 60, cineRoar: [70, 30, 160], playerHit: 45, levelUp: 18, chestOpened: [25, 40, 25], evolved: [30, 50, 60], fused: [20, 40, 30], fuseWipe: [70, 40, 90], castHit: 16, finish: [34, 30, 46], chestGain: 20, bossDefeated: [60, 40, 90], midbossKilled: [40, 30, 60], lighthouseLow: [80, 60, 80], missionDone: [20, 30, 20], train: [18, 30, 28], unseal: [30, 40, 70], forge: [20, 30, 60], sealBanked: [25, 35, 45], revive: [60, 40, 80],
+const HAPTIC = Object.freeze({ cineLand: 60, cineRoar: [70, 30, 160], playerHit: 45, levelUp: 18, chestOpened: [25, 40, 25], evolved: [30, 50, 60], fused: [20, 40, 30], awake: [30, 40, 40], fuseWipe: [70, 40, 90], castHit: 16, finish: [34, 30, 46], chestGain: 20, bossDefeated: [60, 40, 90], midbossKilled: [40, 30, 60], lighthouseLow: [80, 60, 80], missionDone: [20, 30, 20], train: [18, 30, 28], unseal: [30, 40, 70], forge: [20, 30, 60], sealBanked: [25, 35, 45], revive: [60, 40, 80],
   // v0.35 항해: 들이받을 때마다 손에 온다. 이어 부술수록, 큰 배일수록 길게
   voySmash: 22, voyBossRam: [45, 20, 60], voyBoom: 30, voyBump: 34, voyCannon: 24, voyGrow: [40, 40, 40, 40, 140], voyBossBreak: 70, voyBossSmash: [90, 40, 220] });
 // v0.35 배가 물을 가르는 빠르기(0~1.4): 바다를 나아가는 빠르기 + 엄지로 모는 빠르기. 내닫을 때 가장 크다

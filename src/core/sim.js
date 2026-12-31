@@ -66,8 +66,8 @@ export function startNight(options = {}) {
 }
 
 // v0.36 시험장(arena.js): 조용한 과수원 밤에 고른 무기 하나만 들고 선다. meta = 그 캐릭터가 키운 힘(growth.metaFor), prev = 방금까지 돌던 시험장
-export function startArena({ char = 'pio', weapon = 'swatter', el = null, star = 0, seed = 7, meta = null } = {}, prev = null) {
-  return setupArena(startNight({ seed, firstNight: false, experiment: ARENA_EXP[char], draft: { open: null }, meta }), { weapon, el, star }, prev);
+export function startArena({ char = 'pio', weapon = 'swatter', el = null, star = 0, awake = false, seed = 7, meta = null } = {}, prev = null) {
+  return setupArena(startNight({ seed, firstNight: false, experiment: ARENA_EXP[char], draft: { open: null }, meta }), { weapon, el, star, awake }, prev);
 }
 
 function rebuildGrid(state) {

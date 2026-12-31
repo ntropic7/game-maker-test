@@ -4,7 +4,7 @@
 // 층: 바닥에 깔리는 것(그림자 · 불길)은 인물 아래, 화산은 몹과 앞뒤를 가려(renderer type 20), 나머지는 조명 위.
 // 캐릭터 무기(연꽃 · 만천화우 · 봉황 …)는 charFx.js가 그린다.
 import { TAU, clamp, easeInCubic, easeOutBack, easeOutCubic, lerp } from '../core/math.js';
-import { evoSpec, KIT_ELEMENTS, KIT_WEAPONS, fusedEl } from '../core/kit.js';
+import { evoSpec, KIT_AWAKE, KIT_ELEMENTS, KIT_WEAPONS, fusedEl, fusePlus } from '../core/kit.js';
 import { forgeLook, forgeStar } from '../core/items.js';
 import { META } from '../core/config.js';
 import { addTrauma, isOnScreen } from './camera.js';
@@ -13,9 +13,10 @@ import { arPut } from './armoryArt.js';
 import { avBeam, avCharge, avClaw, avCut, avCutLine, avCyclone, avHole, avNova, avPlunge, avRoar, avTrail, avWave, avWarm } from './armoryVfx.js';
 import { gfDrop, gfMark, gfShardAt, gfWarm } from './finishFx.js';
 import { caBreath, caDragon, caErupt, caFireball, caFlames, caVent, caWarm } from './castArt.js';
-import { taColor } from './toolArt.js';
+import { taColor, taTint } from './toolArt.js';
 import { skWarm } from './strikeFx.js';
-import { VX_FORGED, vxPalette } from './vfxArt.js';
+import { VX_FORGED, vxAwake, vxPalette } from './vfxArt.js';
+import { evoAlive } from '../core/evoTools.js';
 
 const CF_MAX = 48;
 const CF_NOVA = 4; // 한꺼번에 온전히 그리는 큰 폭발
@@ -27,12 +28,10 @@ export function createCastFx({ ctx, camera, particles, strikes }) {
   let items = []; // 때린 뒤의 여운 { kind, t, dur, x, y, r, color }
   const warmed = new Set();
   const faces = new Map(); // 등장할 때 서서히 켜지는 정도
-  let breathK = 0;
 
   function reset() {
     items = [];
     faces.clear();
-    breathK = 0;
   }
   const near = (x, y, r = 60) => isOnScreen(camera, x, y, r);
   function push(item) {
@@ -41,8 +40,8 @@ export function createCastFx({ ctx, camera, particles, strikes }) {
     if (item.kind === 'nova' && items.reduce((n, it) => n + (it.kind === 'nova' && it.t < 0.3 ? 1 : 0), 0) >= CF_NOVA) return;
     items.push(item);
   }
-  const colorOf = (state, weapon) => taColor(fusedEl(state, weapon)) || '#ffd25a';
-  const finOf = (state, weapon) => taColor(fusedEl(state, weapon)) || 'onyx'; // 필살의 빛: 진화했으면 그 속성, 아니면 흑금
+  const colorOf = (state, weapon) => taTint(state, weapon) || '#ffd25a';
+  const finOf = (state, weapon) => taTint(state, weapon) || 'onyx'; // 필살의 빛: 진화했으면 그 속성, 아니면 흑금
   const lookOf = (state, weapon) => forgeLook(forgeStar(state, weapon));
   // 내 몸에 겹치면 옅게: 어디서든 주인공은 보인다
   const offHero = (player, x, y, inner, span, least = 0.3) => clamp((Math.hypot(x - player.x, y - player.y + 18) - inner) / span, least, 1);
@@ -93,6 +92,10 @@ export function createCastFx({ ctx, camera, particles, strikes }) {
           const side = (Math.random() - 0.5) * r * 1.7;
           particles.spawn({ kind: 'dot', x: x - Math.sin(event.a) * side, y: y + Math.cos(event.a) * side, vx: Math.cos(event.a) * 260 * Math.random(), vy: -150 - Math.random() * 200, gravity: 620, size: 2 + Math.random() * 2.4, life: 0.6, color: Math.random() < 0.5 ? '#ffffff' : color });
         }
+        break;
+      case 'storm': // 태풍이 떼를 덮쳤다
+        strikes.strike(x, y - 8, r * 0.9, color, { power, ground: false, dust: 6, rays: false });
+        chips(x, y - 20, 8, '#ffffff', 360);
         break;
       case 'smite':
         if (event.second) push({ kind: 'roar', dur: 0.42, x, y, r: r * 1.06, color });
@@ -157,8 +160,7 @@ export function createCastFx({ ctx, camera, particles, strikes }) {
     }
     const tools = state && state.tools;
     if (!tools || !state.draft) return;
-    const dragon = tools.coil && tools.coil.dragon;
-    breathK += ((dragon && dragon.breath > 0 ? 1 : 0) - breathK) * (1 - Math.exp(-14 * dt));
+    for (const dragon of evoAlive(state, 'coil')) dragon.fire = (dragon.fire || 0) + ((dragon.breath > 0 ? 1 : 0) - (dragon.fire || 0)) * (1 - Math.exp(-14 * dt));
     warm(state);
   }
   // 곧 진화할 수 있는 짝(무기 4단계부터 · 속성 2단계부터)은 모습을 미리 굽는다: 진화하는 순간 멈칫하지 않게 한 프레임에 하나씩
@@ -186,6 +188,10 @@ export function createCastFx({ ctx, camera, particles, strikes }) {
         if (!avWarm(id, taColor(el)) && !caWarm(id, taColor(el))) warmed.add(key);
         return;
       }
+      if (!mine || fusePlus(state, id) < KIT_AWAKE.at - 1 || warmed.has(`${id}|gold`)) continue; // 각성을 앞두었다
+      const tint = vxAwake(taColor(mine));
+      if (!avWarm(id, tint) && !caWarm(id, tint)) warmed.add(`${id}|gold`);
+      return;
     }
   }
   // 나타날 때 0.35초 동안 켜진다
@@ -256,10 +262,9 @@ export function createCastFx({ ctx, camera, particles, strikes }) {
           break;
       }
     }
-    const dragon = tools.coil.dragon;
-    if (dragon && fusedEl(state, 'coil')) for (let i = 0; i < dragon.seg.length; i += 2) shade(dragon.seg[i].x, dragon.seg[i].y + 36, 15 - i * 0.6, 0.2);
-    const storm = tools.top.storm;
-    if (storm && fusedEl(state, 'top') && near(storm.x, storm.y, storm.pull)) {
+    for (const dragon of evoAlive(state, 'coil')) for (let i = 0; i < dragon.seg.length; i += 2) shade(dragon.seg[i].x, dragon.seg[i].y + 36, 15 - i * 0.6, 0.2);
+    for (const storm of evoAlive(state, 'top')) {
+      if (!near(storm.x, storm.y, storm.pull)) continue;
       // 빨아들이는 범위: 안으로 감기는 옅은 줄기 넷
       const P = vxPalette(colorOf(state, 'top'));
       ctx.save();
@@ -317,12 +322,11 @@ export function createCastFx({ ctx, camera, particles, strikes }) {
     }
     for (const it of items) if (it.t > 0) lit(it.x, it.y, it.r * 1.6, 0.95 * (1 - it.t / it.dur), it.color, 0.26 * (1 - it.t / it.dur));
     const has = id => fusedEl(state, id);
-    if (has('coil') && tools.coil.dragon) {
-      const { seg, a } = tools.coil.dragon;
+    for (const { seg, a, fire = 0 } of evoAlive(state, 'coil')) {
       for (let i = 0; i < seg.length; i += 3) lit(seg[i].x, seg[i].y, 78, 0.8, colorOf(state, 'coil'), 0.16);
-      if (breathK > 0.1 && seg.length) lit(seg[0].x + Math.cos(a) * 130, seg[0].y + Math.sin(a) * 130, 150, 0.9 * breathK, colorOf(state, 'coil'), 0.26);
+      if (fire > 0.1 && seg.length) lit(seg[0].x + Math.cos(a) * 130, seg[0].y + Math.sin(a) * 130, 150, 0.9 * fire, colorOf(state, 'coil'), 0.26);
     }
-    if (has('top') && tools.top.storm) lit(tools.top.storm.x, tools.top.storm.y - 50, 150, 0.8, colorOf(state, 'top'), 0.14);
+    for (const storm of evoAlive(state, 'top')) lit(storm.x, storm.y - 50, 150, 0.8, colorOf(state, 'top'), 0.14);
     if (has('orbit') && tools.sky) for (const orb of tools.sky.list) lit(orb.x, orb.y, 110, 0.95, colorOf(state, 'orbit'));
     if (has('hoop') && tools.hoop.ring) lit(tools.hoop.ring.x, tools.hoop.ring.y, tools.hoop.ring.r * 1.18, 0.6, colorOf(state, 'hoop'), 0.06);
   }
@@ -350,24 +354,30 @@ export function createCastFx({ ctx, camera, particles, strikes }) {
       caFlames(ctx, it.x, it.y, it.r * 0.92, clock, it.id, colorOf(state, it.weapon), 0.8 * clamp((state.t - it.t0) / 0.12, 0, 1) * clamp((it.until - state.t) / 0.45, 0, 1));
     }
     if (has('hoop') && tools.hoop.ring) drawSwords(state, tools);
-    if (has('top') && tools.top.storm) {
-      const s = tools.top.storm;
-      if (near(s.x, s.y, 200)) {
+    const storms = evoAlive(state, 'top');
+    if (storms.length) {
+      const k = rise('top');
+      for (const s of storms) {
+        if (!near(s.x, s.y, 200)) continue;
         const color = colorOf(state, 'top');
         const look = lookOf(state, 'top');
-        ctx.globalAlpha = 0.96 * rise('top') * offHero(player, s.x, s.y, 26, 60, 0.4);
+        ctx.globalAlpha = 0.96 * k * offHero(player, s.x, s.y, 26, 60, 0.4);
         avCyclone(ctx, s.x, s.y + 8, s.core * 0.96, 168, clock, color, 1, (g, px, py, a, size) => arPut(g, 'top', px, py, 15 * size, clock * 14 + a, color, look));
         ctx.globalAlpha = 1;
       }
     }
     if (has('orbit') && tools.sky) drawPlanets(state, tools.sky);
-    if (has('coil') && tools.coil.dragon && tools.coil.dragon.seg.length > 1) {
-      const d = tools.coil.dragon;
+    const dragons = evoAlive(state, 'coil');
+    if (dragons.length) {
       const color = colorOf(state, 'coil');
       const evo = evoSpec(state, 'coil');
       const k = rise('coil');
-      if (breathK > 0.04) caBreath(ctx, d.x, d.y, d.a, evo.range, evo.half, clock, color, breathK * 0.92);
-      caDragon(ctx, d.seg, d.a, clock, color, { alpha: k * offHero(player, d.x, d.y, 10, 40, 0.55), s: 0.96, fire: breathK });
+      for (const d of dragons) {
+        if (d.seg.length < 2) continue;
+        const { fire = 0 } = d;
+        if (fire > 0.04) caBreath(ctx, d.x, d.y, d.a, evo.range, evo.half, clock, color, fire * 0.92);
+        caDragon(ctx, d.seg, d.a, clock, color, { alpha: k * offHero(player, d.x, d.y, 10, 40, 0.55), s: 0.96, fire });
+      }
     }
     for (const it of tools.casts) drawCast(state, it);
   }

@@ -23,7 +23,7 @@ import { damageEnemy, damageBoss } from './damage.js';
 import { weaponLevel, byLevel } from './weapons.js';
 import { forgeMore, forgePace, forgeSize, gearMult, isEvolved, isFormB, itemLevel, metaMult, metaAdd } from './items.js';
 import { weaponPower, weaponHaste } from './items.js';
-import { EVO_SPEC, KIT_BUILD_EVERY, KIT_BUILD_WALK, KIT_HAMMER, KIT_SPLIT_PIERCE, fuseExtra, hammerShare } from './kit.js';
+import { KIT_BUILD_EVERY, KIT_BUILD_WALK, KIT_HAMMER, KIT_SPLIT_PIERCE, evoSpec, fuseExtra, hammerShare } from './kit.js';
 import { castArea } from './casts.js';
 import { updateFireTower, fireTowerHud } from './legend.js';
 import { fireShell, scatterBomblets, swirlTotem, walkScarecrow } from './evoForms.js';
@@ -525,9 +525,21 @@ function updateMines(state) {
 
 // 토템: 세운 뒤 0.4초부터 pulse초마다 불 고리. 3단계는 맞은 적이 1초 느려진다. 봉화대(진화)는 0.8초마다 반지름 130, 수명 ×2
 // 토템 불 고리 반지름(단계·봉화대·범위 장비). 포탑 불씨(turretBoost)도 같은 반지름을 쓴다
+// v0.36 바다의 배는 150~235만큼 떨어져 돈다: 불 고리가 거기까지 닿게 넓힌다(배 상대 초당 피해 91이었다)
+const BUILD_SEA_TOTEM = 1.5;
 function totemRadius(state) {
   const level = weaponLevel(state, 'totem') || 1;
-  return (isEvolved(state, 'totem') ? WEAPON_EVOLVE.totem.radius : byLevel(BUILDER.totem.radius, level)) * gearMult(state, 'area') * forgeSize(state, 'totem') * fuseExtra(state, 'totem', 'radius', 1);
+  return (isEvolved(state, 'totem') ? WEAPON_EVOLVE.totem.radius : byLevel(BUILDER.totem.radius, level)) * gearMult(state, 'area') * forgeSize(state, 'totem') * fuseExtra(state, 'totem', 'radius', 1) * (state.voyage ? BUILD_SEA_TOTEM : 1);
+}
+
+// 대장군이 칼로 땅을 찍는다: 둘레의 적이 떠오른다. second = 각성한 뒤의 둘째 칼
+function totemStrike(state, totem, r, damage, evolved, second) {
+  const { toss, stun } = evoSpec(state, 'totem');
+  const before = state.stats.kills;
+  castArea(state, totem.x, totem.y, r, r, damage, 'totem', { toss, stun, boss: WEAPON_FORMS.totem.bossScale });
+  state.stats.exp.totemKills += state.stats.kills - before;
+  totem.struckAt = state.t;
+  emit(state, 'totemPulse', { id: totem.id, x: totem.x, y: totem.y, r, evolved, second });
 }
 
 function updateTotems(state, dt) {
@@ -564,14 +576,17 @@ function updateTotems(state, dt) {
       emit(state, 'buildGone', { kind: 'totem', id: totem.id, x: totem.x, y: totem.y });
       continue;
     }
+    if (totem.echo && state.t >= totem.echo) { // v0.36 각성한 대장군: 두 번째 칼이 더 넓게 떨어진다
+      totem.echo = 0;
+      totemStrike(state, totem, radius * evoSpec(state, 'totem').echo, damage, evolved, true);
+    }
     if (state.t < totem.pulseAt) continue;
     totem.pulseAt = state.t + pulse;
     totem.pulseGap = pulse; // 그림: 마지막으로 울린 때를 거꾸로 센다
     if (whirl && state.draft) { // 대장군: 끌려온 적을 칼로 찍어 띄운다
-      const before = state.stats.kills;
-      castArea(state, totem.x, totem.y, radius, radius, damage, 'totem', { toss: EVO_SPEC.totem.toss, stun: EVO_SPEC.totem.stun, boss: WEAPON_FORMS.totem.bossScale });
-      exp.totemKills += state.stats.kills - before;
-      emit(state, 'totemPulse', { id: totem.id, x: totem.x, y: totem.y, r: radius, evolved });
+      const { echo, echoAt } = evoSpec(state, 'totem');
+      totemStrike(state, totem, radius, damage, evolved, false);
+      if (echo) totem.echo = state.t + echoAt;
       continue;
     }
     for (const enemy of state.grid.query(totem.x, totem.y, radius + 24, buildQuery)) {
@@ -593,7 +608,7 @@ function updateScarecrows(state, dt) {
   const spec = BUILDER.scarecrow;
   const level = weaponLevel(state, 'scarecrow') || 1;
   const evolved = isEvolved(state, 'scarecrow');
-  const walker = isFormB(state, 'scarecrow'); // v0.27 걷는 허수아비
+  const walker = isFormB(state, 'scarecrow') || Boolean(state.voyage); // v0.27 걷는 허수아비 · v0.36 바다에서는 처음부터 배로 헤엄쳐 간다
   const taunt = scarecrowTaunt(state, level);
   for (let i = builds.scarecrows.length - 1; i >= 0; i--) {
     const crow = builds.scarecrows[i];

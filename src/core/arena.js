@@ -4,7 +4,8 @@
 import { ARENA, META } from './config.js';
 import { clamp } from './math.js';
 import { spawnEnemy } from './enemies.js';
-import { fuseInto } from './fuse.js';
+import { fuseInto, updateFuse } from './fuse.js';
+import { KIT_AWAKE } from './kit.js';
 
 export const ARENA_EXP = Object.freeze({ pio: null, daol: 'weaver', dodam: 'builder' });
 
@@ -30,13 +31,17 @@ function arenaSpawn(state, ring, at = null) {
 }
 
 // 조용한 판에 무기 하나만 들린다. prev = 방금까지 돌던 시험장(선 자리와 떼를 잇는다)
-export function setupArena(state, { weapon, el = null, star = 0 }, prev = null) {
+export function setupArena(state, { weapon, el = null, star = 0, awake = false }, prev = null) {
   const { player, cards } = state;
-  state.arena = { weapon, el, star, sum: 0, room: 0, marks: [], markAt: 0, dps: 0, rest: ARENA.idle };
+  state.arena = { weapon, el, star, awake: Boolean(el && awake), sum: 0, room: 0, marks: [], markAt: 0, dps: 0, rest: ARENA.idle };
   state.t = ARENA.t;
   for (const id in cards.owned) cards.owned[id] = 0;
   cards.owned[weapon] = ARENA.level;
   if (el) fuseInto(state, weapon, el);
+  if (el && awake) { // 각성한 모습. 방금 누른 것이면 판에서처럼 바뀌는 장면부터 보여 준다
+    state.draft.fused[weapon].plus = KIT_AWAKE.at;
+    if (prev && !prev.arena.awake) state.draft.waking.push(weapon);
+  }
   state.meta = { ...(state.meta || {}), forge: { [weapon]: star } };
   if (star >= META.forge.max) state.draft.finish[weapon] = META.forge.finish.every - ARENA.finishIn; // 필살은 몇 번 휘두르면 곧 보인다
   // 고른 무기만 보인다: 피오의 탄환 · 다올의 실 · 도담의 망치처럼 늘 나가는 것은 쉰다(망치는 포탑의 몫이라 포탑을 들면 휘두른다)
@@ -73,6 +78,7 @@ export function updateArena(state, dt) {
   const { player, cards, arena, builds, lighthouse } = state;
   player.hearts = player.maxHearts;
   lighthouse.hp = lighthouse.maxHp;
+  updateFuse(state, false); // 각성하는 장면(등대가 쉬는 판이라 여기서 부른다)
   state.enemyShots.length = 0;
   state.pickups.length = 0;
   state.light = 0;

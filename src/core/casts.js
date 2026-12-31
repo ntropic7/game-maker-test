@@ -7,7 +7,7 @@ import { damageEnemy, damageBoss } from './damage.js';
 import { forgeMore } from './items.js';
 import { fusedEl } from './kit.js';
 import { dist2, wrapAngle } from './math.js';
-import { tlBig, tlBoss, tlLift, tlLive, tlPace, tlPush, tlStun, tlToss } from './toolBase.js';
+import { TL_TAU, tlBig, tlBoss, tlCrowd, tlLift, tlLive, tlPace, tlPush, tlStun, tlToss } from './toolBase.js';
 
 const castNear = [];
 
@@ -42,6 +42,21 @@ export function castFire(state, fx, every, id = null) {
   if (!id || !fusedEl(state, id) || !forgeMore(state, id)) return;
   fx.beat = ((fx.beat || 0) + 1) % 4;
   if (fx.beat === 3) fx.cd = Math.min(fx.cd, CAST_AGAIN);
+}
+
+// 떼 한 곳(first)에서 시작해 n곳까지 고른다: 각성한 무기는 한 번에 여러 곳을 때린다. 떼가 하나뿐이면 그 둘레에 흩는다
+export function castSpots(state, first, n, look, r) {
+  const spots = [first];
+  const { player } = state;
+  while (spots.length < n) {
+    const next = tlCrowd(state, player.x, player.y, look * 1.1, r, spots);
+    if (next) spots.push(next);
+    else {
+      const a = state.rng.range(0, TL_TAU);
+      spots.push({ x: first.x + Math.cos(a) * r * 0.9, y: first.y + Math.sin(a) * r * 0.75 });
+    }
+  }
+  return spots;
 }
 
 // 납작한 원(rx × ry) 안 모두에게. push = 바깥으로, squeeze = 가운데로, stun · toss = 멈춤 · 띄움, light = 떨어뜨리는 빛의 배수, boss = 보스에게 주는 배수

@@ -5,7 +5,7 @@
 // 층: 눕는 것(장판 · 연꽃 · 철길 · 그림자)은 인물 아래, 서 있는 것(분신 · 설치물 · 바위)은 몹과 앞뒤를 가리고, 나머지는 조명 위.
 // evoFx.js가 castFx.js와 함께 부른다. 인터페이스도 castFx와 같다. 상태는 읽기만 한다.
 import { TAU, clamp, easeInCubic, easeOutCubic, lerp } from '../core/math.js';
-import { evoSpec, KIT_ELEMENTS, KIT_WEAPONS, TOOL_SPEC, fusedEl, kitDef, kitFor } from '../core/kit.js';
+import { evoSpec, KIT_AWAKE, KIT_ELEMENTS, KIT_WEAPONS, TOOL_SPEC, fusedEl, fusePlus, kitDef, kitFor } from '../core/kit.js';
 import { forgeLook, forgeStar, itemChar } from '../core/items.js';
 import { trainAt } from '../core/charTools.js';
 import { isOnScreen, punchCamera } from './camera.js';
@@ -14,10 +14,11 @@ import { arPut, arSprite } from './armoryArt.js';
 import { avCut, avCutLine, avNova, avPlunge, avRoar, avSlash, avTrail, avWarm } from './armoryVfx.js';
 import { afChain } from './afflictArt.js';
 import { buPuff, buRails } from './buildArt.js';
-import { chAurora, chFlare, chReticle, chSpiritPut, chWarm } from './charArt.js';
+import { vqFoam } from './voyageBits.js';
+import { chAurora, chFlare, chReticle, chRibbon, chSpiritPut, chWarm } from './charArt.js';
 import { hvBed, hvBird, hvConstellation, hvCord, hvDraw, hvFalling, hvGuardian, hvLotus, hvNet, hvPetals, hvPin, hvRifle, hvShards, hvSnare, hvStatue, hvTrain, hvTurret } from './heroVfx.js';
-import { taColor } from './toolArt.js';
-import { VX_FORGED, vxPalette, vxPlain } from './vfxArt.js';
+import { taColor, taTint } from './toolArt.js';
+import { VX_FORGED, vxAwake, vxPalette, vxPlain } from './vfxArt.js';
 
 const HX_MAX = 40;
 const HX_NOVA = 4; // 한꺼번에 온전히 그리는 큰 폭발
@@ -59,7 +60,7 @@ export function createCharFx({ ctx, camera, particles, strikes }) {
     items.push(item);
   }
   const lookOf = (state, weapon) => forgeLook(forgeStar(state, weapon));
-  const colorOf = (state, weapon) => taColor(fusedEl(state, weapon)) || VX_FORGED[lookOf(state, weapon)]; // 진화 전에는 대장간 모습의 빛
+  const colorOf = (state, weapon) => taTint(state, weapon) || VX_FORGED[lookOf(state, weapon)]; // 진화 전에는 대장간 모습의 빛
   const has = (state, weapon) => state.cards.owned[weapon] > 0;
   const bare = (state, weapon) => has(state, weapon) && !fusedEl(state, weapon);
   // 내 몸에 겹치면 옅게: 어디서든 주인공은 보인다
@@ -256,7 +257,7 @@ export function createCharFx({ ctx, camera, particles, strikes }) {
       const mine = fusedEl(state, id);
       const list = [];
       if (!mine && (owned[id] || state.t > 2)) list.push(VX_FORGED[lookOf(state, id)]);
-      if (mine) list.push(taColor(mine));
+      if (mine) list.push(taColor(mine), ...(fusePlus(state, id) >= KIT_AWAKE.at - 1 ? [vxAwake(taColor(mine))] : [])); // 각성을 앞두면 금빛도
       else if ((owned[id] || 0) >= 4) for (const el of HX_ELEMENTS) if ((owned[el] || 0) >= 2) list.push(taColor(el));
       const look = lookOf(state, id);
       for (const color of list) {
@@ -317,7 +318,8 @@ export function createCharFx({ ctx, camera, particles, strikes }) {
         case 'embers': { // 활짝 핀 꽃이 바닥에 남아 태운다
           const k = clamp((it.until - state.t) / 0.5, 0, 1);
           const pop = clamp((state.t - it.t0) / 0.2, 0, 1);
-          hvLotus(ctx, it.x, it.y, it.r * 1.2 * (0.9 + 0.1 * pop), 1, clock * 0.5, color, look, 0.82 * k);
+          const calm = 1 - 0.6 * clamp((state.t - it.t0 - 0.25) / 0.35, 0, 1); // 터진 뒤에는 가라앉는다: 여럿이 피어 있으면 땅이 온통 꽃이었다
+          hvLotus(ctx, it.x, it.y, it.r * 1.2 * (0.9 + 0.1 * pop), 1, clock * 0.5, color, look, 0.82 * k * calm);
           break;
         }
         case 'rain':
@@ -412,7 +414,8 @@ export function createCharFx({ ctx, camera, particles, strikes }) {
     if (tools.kite && bare(state, 'kite')) for (const kite of tools.kite.list) lit(kite.x, kite.y, 66, 0.8, 'light', 0.08);
     if (tools.needle && bare(state, 'needle')) for (const seam of tools.needle.seams) for (const k of [0.25, 0.75]) lit(lerp(seam.x0, seam.x1, k), lerp(seam.y0, seam.y1, k), 60, 0.4, 'light', 0.04);
     if (veilK > 0.05 && state.thread) {
-      const { points } = state.thread;
+      const { points, sea } = state.thread;
+      if (sea) for (let i = 3; i < sea.points.length; i += 8) lit(sea.points[i].x, sea.points[i].y - 24, 74, 0.8 * veilK, colorOf(state, 'silk'), 0.12);
       for (let i = 0; i < points.length; i += 14) lit(points[i].x, points[i].y - 24, 66, 0.7 * veilK, colorOf(state, 'silk'), 0.1);
     }
     if (!builds) return;
@@ -442,6 +445,17 @@ export function createCharFx({ ctx, camera, particles, strikes }) {
     const left = item.until - state.t;
     ctx.globalAlpha = left < 2 && Math.floor(clock * (left < 0.7 ? 16 : 8)) % 2 ? 0.45 : 1;
     return q < 1 ? 1.18 * Math.sin(q * 1.9) / Math.sin(1.9) * (0.4 + 0.6 * q) + 0.02 : 1;
+  }
+  // v0.36 바다에 세운 것은 허리까지 잠겨 물살을 가른다: 발치를 거품이 두른다
+  function seaFoot(state, x, y, wide, seed) {
+    if (!state.voyage) return;
+    const was = ctx.globalAlpha;
+    ctx.globalAlpha = was * 0.92;
+    for (let i = -1; i <= 1; i++) {
+      const r = wide * (i ? 0.44 : 0.54) * (1 + 0.08 * Math.sin(clock * 5 + seed + i * 2));
+      ctx.drawImage(vqFoam(seed + i + 4), x + i * wide * 0.56 - r, y - r * 0.62 + (i ? -2 : 2), r * 2, r * 1.5);
+    }
+    ctx.globalAlpha = was;
   }
   const sinceK = (from, span) => (from === undefined ? 0 : clamp(1 - (clock - from) / span, 0, 1));
   function drawItem(item, state) {
@@ -475,7 +489,8 @@ export function createCharFx({ ctx, camera, particles, strikes }) {
         const s = standing(it, state);
         const level = state.cards.owned.turret || 1;
         const aim = it.aim === -Math.PI / 2 && !kicks.has(it.id) ? (it.id % 2 ? -0.42 : Math.PI + 0.42) : it.aim;
-        hvTurret(ctx, it.x, it.y, el ? 33 * s : (level >= 5 ? 23 : level >= 3 ? 21 : 19) * s, aim, sinceK(kicks.get(it.id), el ? 0.26 : 0.1), colorOf(state, 'turret'), lookOf(state, 'turret'), Boolean(el));
+        hvTurret(ctx, it.x, it.y, el ? 33 * s * evoSpec(state, 'turret').body : (level >= 5 ? 23 : level >= 3 ? 21 : 19) * s, aim, sinceK(kicks.get(it.id), el ? 0.26 : 0.1), colorOf(state, 'turret'), lookOf(state, 'turret'), Boolean(el));
+        seaFoot(state, it.x, it.y, el ? 40 : 24, it.id);
         break;
       }
       case 6: { // 토템 · 대장군
@@ -483,9 +498,10 @@ export function createCharFx({ ctx, camera, particles, strikes }) {
         const s = standing(it, state);
         const beat = it.pulseAt === undefined ? 9 : it.pulseAt - state.t;
         const every = Math.max(0.3, it.pulseGap || 0.8);
-        const since = every - beat; // 마지막으로 울린 뒤
+        const since = it.struckAt === undefined ? every - beat : state.t - it.struckAt; // 마지막으로 울린 뒤(대장군은 마지막으로 찍은 뒤)
         const stomp = clamp(1 - since / 0.24, 0, 1);
-        hvStatue(ctx, el ? 'general' : 'totem', it.x, it.y, (el ? 34 : 22) * s, clock + it.id, colorOf(state, 'totem'), lookOf(state, 'totem'), { stomp: since >= 0 ? stomp : 0, white: since >= 0 ? stomp * 0.5 : 0 });
+        hvStatue(ctx, el ? 'general' : 'totem', it.x, it.y, (el ? 34 * evoSpec(state, 'totem').body : 22) * s, clock + it.id, colorOf(state, 'totem'), lookOf(state, 'totem'), { stomp: since >= 0 ? stomp : 0, white: since >= 0 ? stomp * 0.5 : 0 });
+        seaFoot(state, it.x, it.y, el ? 36 : 20, it.id);
         break;
       }
       case 7: { // 철갑병 · 거신
@@ -493,7 +509,8 @@ export function createCharFx({ ctx, camera, particles, strikes }) {
         const s = standing(it, state);
         const stomp = it.stompedAt === undefined ? 0 : clamp(1 - (state.t - it.stompedAt) / 0.24, 0, 1);
         const shaky = it.touching > 0 ? Math.sin(clock * 34 + it.id) * 0.16 : 0;
-        hvStatue(ctx, el ? 'titan' : 'knight', it.x, it.y, (el ? 38 : 25) * s, clock + it.id, colorOf(state, 'scarecrow'), lookOf(state, 'scarecrow'), { stomp, walk: it.walking && !stomp ? Math.sin(clock * 8 + it.id) : shaky, flip: Boolean(it.flip) });
+        hvStatue(ctx, el ? 'titan' : 'knight', it.x, it.y, (el ? 38 * evoSpec(state, 'scarecrow').body : 25) * s, clock + it.id, colorOf(state, 'scarecrow'), lookOf(state, 'scarecrow'), { stomp, walk: it.walking && !stomp ? Math.sin(clock * 8 + it.id) : shaky, flip: Boolean(it.flip) });
+        seaFoot(state, it.x, it.y, el ? 46 : 26, it.id);
         if (it.maxHp && it.hp < it.maxHp) health(it, el ? 124 * s : 66 * s, colorOf(state, 'scarecrow'));
         break;
       }
@@ -550,7 +567,12 @@ export function createCharFx({ ctx, camera, particles, strikes }) {
     // 오로라: 실 위에 선 장막과 그 위를 달리는 빛
     if (veilK > 0.03 && state.thread && fusedEl(state, 'silk')) {
       const color = colorOf(state, 'silk');
-      chAurora(ctx, state.thread.points, 116 * (0.4 + 0.6 * veilK), clock, color, 0.95 * veilK);
+      const { points, sea } = state.thread;
+      chAurora(ctx, points, 116 * (0.4 + 0.6 * veilK) * (sea ? 0.62 : 1), clock, color, (sea ? 0.6 : 0.95) * veilK);
+      if (sea) { // 바다: 뱃머리에서 배들을 꿰며 뻗은 빛의 띠가 주인공이다
+        chRibbon(ctx, sea.points, 24 * veilK, clock, color, 0.95 * veilK);
+        chAurora(ctx, sea.points, 104 * (0.4 + 0.6 * veilK), clock, color, 0.6 * veilK);
+      }
       const { flare } = tools.silk || {};
       if (flare && near(flare.x, flare.y, 90)) chFlare(ctx, flare.x, flare.y, 56, 136, color);
     }

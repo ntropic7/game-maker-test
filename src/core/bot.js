@@ -8,7 +8,7 @@ import { lineMax, goldThresholds, lighthouseRecharge } from './run.js';
 import { burstRadius, countK } from './lighthouse.js';
 import { itemsOn, gearMult } from './items.js';
 import { fireTowerHud } from './legend.js';
-import { KIT_ELEMENT_BY_ID, KIT_WEAPONS } from './kit.js';
+import { KIT_AWAKE, KIT_ELEMENT_BY_ID, KIT_WEAPONS } from './kit.js';
 import { healMinOf } from './difficulty.js';
 import { arcAt, inGap } from './bossMoves.js';
 import { createVoyageBot } from './botVoyage.js';
@@ -252,7 +252,7 @@ function kitTier(state, card) {
     return level ? 1 : any ? 2.4 : 1.1;
   }
   if (card.cat === 'weapon') {
-    if (card.plus) return 2.1;
+    if (card.plus) return card.awake ? 0.3 : card.plus <= KIT_AWAKE.at ? 1.45 : 2.1; // 각성까지는 새 무기보다 먼저
     const others = KIT_WEAPONS.filter(item => !item.signature && owned[item.id] > 0).length;
     return level ? 1.4 - level * 0.05 : others < 3 ? 1.5 : 2.6;
   }

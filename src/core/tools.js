@@ -3,14 +3,15 @@
 // 무기마다 "어떻게 걸어야 잘 맞나"가 다르다: 지뢰는 도망칠 때, 칼바퀴는 앞으로 갈 때, 철퇴는 크게 돌 때, 수호진은 떼 속을 지날 때.
 // 진화한 무기는 여기 코드를 쓰지 않는다(evoTools.js · armory.js). 캐릭터마다 따로 나오는 무기는 charTools.js. 상태는 모두 state.tools 아래(그림은 읽기만 한다). 난수는 판의 시드 난수(state.rng)만 쓴다.
 // 사건: toolSwat · toolGong · toolMine { x, y, r, hits } · toolThrow { id, x, y } · toolHit { id, x, y } · toolPop { x, y, r, hits } · toolPulse { x, y, r }
-import { KIT_WEAPONS, TOOL_SPEC, fusedEl } from './kit.js';
+import { KIT_WEAPONS, SEA_THROW, TOOL_SPEC, fusedEl } from './kit.js';
 import { ENEMIES } from './config.js';
 import { clamp, dist2, wrapAngle } from './math.js';
 import { emit } from './run.js';
 import { damageEnemy, damageBoss } from './damage.js';
 import { forgeMore, gearMult } from './items.js';
 import { castSector } from './casts.js';
-import { TL_TAU, tlAgain, tlArea, tlBallHits, tlBlast, tlBoss, tlCrowd, tlDamage, tlFront, tlFrontBoss, tlHitBoss, tlLevel, tlLift, tlLive, tlNearest, tlPace, tlPush, tlSpark, tlSparkReset, tlSweepHits } from './toolBase.js';
+import { TL_TAU, tlAgain, tlArea, tlBallHits, tlBlast, tlBoss, tlCrowd, tlDamage, tlFront, tlFrontBoss, tlHitBoss, tlLevel, tlLift, tlLive, tlNearest, tlPace, tlPush, tlSeaLook, tlSpark, tlSparkReset, tlSweepHits } from './toolBase.js';
+import { seaLead } from './seaArms.js';
 import { ARM_RUN, ARM_STEP } from './armory.js';
 import { EVO_RUN, EVO_STEP } from './evoTools.js';
 import { CHAR_EVO, CHAR_RUN, CHAR_STEP } from './charTools.js';
@@ -81,7 +82,7 @@ function tlSwatter(state, fx, level, dt) {
   if (fx.swings.length && state.t > fx.swings[fx.swings.length - 1].at + 0.26) fx.swings.length = 0;
   fx.cd -= dt;
   if (fx.cd > 0) return;
-  const near = tlNearest(state, player.x, player.y, Math.min(spec.look, r + 40));
+  const near = tlNearest(state, player.x, player.y, Math.min(tlSeaLook(state, spec.look), r + 40));
   if (!near) {
     fx.cd = 0.12;
     return;
@@ -512,7 +513,7 @@ function tlBubble(state, tools, level, dt) {
   const taken = [];
   const count = tlLevel(spec.count, level) + forgeMore(state, 'bubble');
   for (let i = 0; i < count; i++) { // 저마다 다른 떼로
-    const spot = tlCrowd(state, player.x, player.y, spec.look, pop, taken) || taken[0];
+    const spot = tlCrowd(state, player.x, player.y, tlSeaLook(state, spec.look), pop, taken) || taken[0];
     if (!spot) break;
     taken.push(spot);
     const a = Math.atan2(spot.y - player.y + 12, spot.x - player.x) + (i ? state.rng.range(-0.1, 0.1) : 0);
@@ -526,7 +527,8 @@ function tlBubble(state, tools, level, dt) {
   emit(state, 'toolThrow', { id: 'bubble', x: Math.round(player.x), y: Math.round(player.y) });
 }
 
-// ── 지뢰 ── 걷는 동안 발밑에 놓는다. 적이 밟으면 터진다
+// ── 지뢰 ── 걷는 동안 발밑에 놓는다. 적이 밟으면 터진다. 바다에서는 배가 갈 자리로 던져 물에 띄운다(TL_MINE_SEA만큼 멀리서도 터진다)
+const TL_MINE_SEA = 30;
 function tlLandmine(state, tools, level, dt) {
   const spec = TOOL_SPEC.landmine;
   const fx = tools.landmine;
@@ -535,13 +537,14 @@ function tlLandmine(state, tools, level, dt) {
   const r = tlLevel(spec.radius, level) * tlArea(state, 'landmine');
   const damage = tlDamage(state, 'landmine', tlLevel(spec.damage, level));
   const boss = tlBoss(state);
+  const trigger = spec.trigger + (state.voyage ? TL_MINE_SEA : 0);
   for (let i = fx.list.length - 1; i >= 0; i--) {
     const mine = fx.list[i];
     if (state.t < mine.armAt) continue;
-    let stepped = Boolean(boss) && dist2(boss.x, boss.y, mine.x, mine.y) < (spec.trigger + boss.radius) ** 2;
+    let stepped = Boolean(boss) && dist2(boss.x, boss.y, mine.x, mine.y) < (trigger + boss.radius) ** 2;
     if (!stepped) {
-      for (const enemy of state.grid.query(mine.x, mine.y, spec.trigger + 60, tlNear)) {
-        if (!tlLive(enemy) || dist2(enemy.x, enemy.y, mine.x, mine.y) > (spec.trigger + enemy.radius) ** 2) continue;
+      for (const enemy of state.grid.query(mine.x, mine.y, trigger + 60, tlNear)) {
+        if (!tlLive(enemy) || dist2(enemy.x, enemy.y, mine.x, mine.y) > (trigger + enemy.radius) ** 2) continue;
         stepped = true;
         break;
       }
@@ -553,10 +556,21 @@ function tlLandmine(state, tools, level, dt) {
   }
   if (!state.cards.owned.landmine || fusedEl(state, 'landmine')) return;
   fx.cd -= dt;
-  if (fx.cd > 0 || Math.hypot(player.vx, player.vy) < spec.walk) return;
+  if (fx.cd > 0) return;
+  const pair = forgeMore(state, 'landmine'); // ★3: 걷는 길 양옆에 둘씩
+  if (state.voyage) {
+    const spot = tlCrowd(state, player.x, player.y, SEA_THROW, r, fx.list) || tlCrowd(state, player.x, player.y, SEA_THROW, r);
+    if (!spot) return;
+    const to = seaLead(state, spot, spec.arm);
+    fx.cd = tlLevel(spec.every, level) * tlPace(state, 'landmine');
+    for (const side of pair ? [-24, 24] : [0]) fx.list.push({ id: ++tools.seq, x: Math.round(to.x + side), y: Math.round(to.y), x0: player.x, y0: player.y - 16, armAt: state.t + spec.arm, at: state.t });
+    while (fx.list.length > tlLevel(spec.max, level) + pair * 6) fx.list.shift();
+    emit(state, 'toolThrow', { id: 'landmine', x: Math.round(player.x), y: Math.round(player.y) });
+    return;
+  }
+  if (Math.hypot(player.vx, player.vy) < spec.walk) return;
   for (const mine of fx.list) if (dist2(mine.x, mine.y, player.x, player.y) < spec.spacing ** 2) return;
   fx.cd = tlLevel(spec.every, level) * tlPace(state, 'landmine');
-  const pair = forgeMore(state, 'landmine'); // ★3: 걷는 길 양옆에 둘씩
   const v = Math.hypot(player.vx, player.vy) || 1;
   for (const side of pair ? [-20, 20] : [0]) fx.list.push({ id: ++tools.seq, x: Math.round(player.x - (player.vy / v) * side), y: Math.round(player.y + (player.vx / v) * side), armAt: state.t + spec.arm, at: state.t });
   while (fx.list.length > tlLevel(spec.max, level) + pair * 6) fx.list.shift();

@@ -2489,6 +2489,14 @@ export function createAudio(options = {}) {
       else if (detail?.el === 'gust') hiss({ dur: 1, vol: 0.075, type: 'bandpass', freq: 500, to: 2400, q: 1.2, attack: 0.3, delay: d, spin: { rate: 2.2, depth: 0.8 }, pri: 2 });
       else [0, 0.09, 0.2].forEach((t, i) => thump(160 - i * 20, 44, 0.18, 0.36, d + t, 2));
     },
+    // v0.36 각성(진화한 무기가 한 번 더 바뀐다): 속성이 날아드는 앞부분 없이 바로 터진다. 금빛 종이 한 옥타브 위에서 쏟아진다
+    awake: () => {
+      if (!canPlay('awake', 600)) return;
+      duck(0.6, 2);
+      thump(220, 52, 0.34, 0.5, 0, 3);
+      goldReveal(0.02);
+      [12, 19, 24, 28, 31].forEach((semi, i) => bell(semi, 0.04, 0.06 + i * 0.045, 1.1, 3));
+    },
     fuseWipe: () => {
       if (!canPlay('fuseWipe', 600)) return;
       thump(96, 28, 0.55, 0.85, 0, 3);

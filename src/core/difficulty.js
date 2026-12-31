@@ -21,6 +21,8 @@ export function deepScale(state, key) {
   const { scale: sea, grow } = state.night || {};
   if (sea) return (sea[stepInfo(state).n - 1][key] ?? 1) * (state.draft && grow[key] ? rowsAt(grow[key], state.t) : 1);
   const extra = state.draft ? draftScale(state, key) : emberScale(state, key);
+  const mine = state.draft && KIT_NIGHT.step[key]; // 줍는 판이 단계마다의 몫을 따로 정한 것(떼의 벌레 · 센 적의 수)
+  if (mine) return mine[stepInfo(state).n - 1] * extra;
   if (state.difficulty !== 'deep') {
     const scale = stepInfo(state).scale;
     return (scale ? scale[key] ?? 1 : 1) * extra;
@@ -57,7 +59,7 @@ function rowsAt(table, t) {
   return table[table.length - 1][1];
 }
 // v0.36 센 적이 얼마나 더 자주 오나(옛 판은 1). director.updateBeats가 간격을 나누고 상한에 곱한다
-export const draftGuests = state => (state.draft ? draftScale(state, 'guests') : 1);
+export const draftGuests = state => (state.draft ? (state.night?.scale ? draftScale : deepScale)(state, 'guests') : 1);
 
 // 빛갉이 무리마다 더할 수(깊은 밤 +1, 보통 0)
 export function deepGnawerExtra(state) {

@@ -25,7 +25,7 @@ export function updatePickups(state, dt) {
   if (state.phase !== 'playing' && state.phase !== 'cards') return;
   pickupMotes(state, dt);
   if (state.phase === 'playing') {
-    touchPickups(state);
+    touchPickups(state, dt);
     if (state.phase === 'playing') pickupLanterns(state);
   }
   flushMoteGain(state);
@@ -97,8 +97,11 @@ function flushMoteGain(state) {
   fx.at = state.t;
 }
 
+// v0.36 속성을 품은 상자는 wait초 뒤 피오에게 날아온다: 떼 한가운데 떨어져 못 줍고 지나가면 첫 진화가 한 막이나 늦어졌다(봇 27판에서 준 속성을 받은 판이 절반뿐)
+const CHEST_FLY = Object.freeze({ wait: 0.75, speed: 140, accel: 900, max: 640 });
+
 // 주먹밥·자석·폭죽·빛 주머니·상자: 피오가 닿으면 줍는다. 상자는 열림 창(phase 'chest')을 열고 이 틱을 끝낸다.
-function touchPickups(state) {
+function touchPickups(state, dt = 0) {
   const { player } = state;
   const pickups = state.pickups;
   const touch = PLAYER.radius + ECONOMY.pickups.touchR;
@@ -108,6 +111,16 @@ function touchPickups(state) {
     if (pickup.kind === 'mote') continue;
     const chest = pickup.kind === 'chest' || pickup.kind === 'goldChest';
     const r = chest ? chestTouch : touch;
+    if (chest && pickup.el && state.t - pickup.born >= CHEST_FLY.wait) {
+      const dx = player.x - pickup.x;
+      const dy = player.y - pickup.y;
+      const d = Math.hypot(dx, dy) || 1;
+      pickup.fly = true;
+      pickup.speed = Math.min(CHEST_FLY.max, (pickup.speed || CHEST_FLY.speed) + CHEST_FLY.accel * dt);
+      const step = Math.min(d, pickup.speed * dt);
+      pickup.x += (dx / d) * step;
+      pickup.y += (dy / d) * step;
+    }
     if (dist2(pickup.x, pickup.y, player.x, player.y) > r * r) continue;
     pickups.splice(i, 1);
     i--;

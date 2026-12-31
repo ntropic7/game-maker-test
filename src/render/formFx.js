@@ -11,7 +11,7 @@ import { eaGlow } from './emberArt.js';
 import { evBeams, evFountain, evRock, evShell, evTrail } from './evoArt.js';
 import { faShell, faSwirl } from './formArt.js';
 import { rxCrystalSprite, rxLanternSprite } from './rosterFx.js';
-import { taColor, taFire, taFleck, taZap } from './toolArt.js';
+import { taColor, taFire, taFleck, taTint, taZap } from './toolArt.js';
 
 const FF_MAX = 60;
 const FF_HOP = 0.24;
@@ -36,7 +36,7 @@ export function createFormFx({ ctx, camera, particles, strikes }) {
     items.push(item);
   }
   const near = (x, y, r = 60) => isOnScreen(camera, x, y, r);
-  const tint = (state, id) => taColor(fusedEl(state, id)) || '#ffb04a'; // 합친 속성의 색
+  const tint = (state, id) => taTint(state, id) || '#ffb04a'; // 합친 속성의 색
 
   function handle(event, state) {
     switch (event.type) {

@@ -133,6 +133,7 @@ const SOUND = {
   elBoom: 'elBoom',
   fuseReady: 'evoReady',
   fused: 'fused',
+  awake: 'awake',
   fuseWipe: 'fuseWipe',
   chestGain: 'chestClaimed',
   ashRain: 'ashRain',

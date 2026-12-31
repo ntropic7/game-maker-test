@@ -8,11 +8,12 @@ import assert from 'node:assert/strict';
 import { ACHIEVEMENT_BY_ID } from '../../src/achievements.js';
 import { drainEvents, runSummary, startArena, startNight, stepNight, STEP } from '../../src/core/sim.js';
 import { ARENA, ENEMIES, META } from '../../src/core/config.js';
-import { FUSE_SPEC, KIT_ELEMENTS, KIT_EVOLVED, KIT_NIGHT, KIT_WEAPONS, evoLeft, isElement } from '../../src/core/kit.js';
+import { EVO_AWAKE, EVO_SEA, EVO_SPEC, FUSE_SPEC, KIT_AWAKE, KIT_ELEMENTS, KIT_EVOLVED, KIT_NIGHT, KIT_WEAPONS, KIT_WEAPON_MAX, SEA_ARMS, evoLeft, evoSpec, isAwake, isElement } from '../../src/core/kit.js';
 import { applyFuse, fuseChoices, fusePairs } from '../../src/core/fuse.js';
-import { kitWindow } from '../../src/core/kitDraft.js';
+import { kitAura, kitCard, kitHud, kitLevelUp, kitStartWindow, kitWindow } from '../../src/core/kitDraft.js';
 import { deepScale, draftGuests } from '../../src/core/difficulty.js';
 import { spawnEnemy, toughUnit } from '../../src/core/enemies.js';
+import { voySpawn } from '../../src/core/voyage.js';
 import { damageEnemy } from '../../src/core/damage.js';
 import { forgeLook, forgeMore, forgePace, forgeSize, weaponPower } from '../../src/core/items.js';
 import { quietNight, placePlayer, FROZEN } from './helpers12.js';
@@ -235,4 +236,186 @@ test('시험장: 손을 놓고 있어도 2초(철갑병은 3초) 안에 맞히�
       assert.deepEqual(hit.filter(id => !(own[def.id] || [def.id]).includes(id)), [], name);
     }
   }
+});
+
+// ───────── 첫 진화를 앞당긴다 ─────────
+test('첫 진화까지의 길잡이: 가장 많이 키운 무기의 다음 단계는 창마다, 속성은 둘째 창부터 나온다. 여덟 창 안에 진화 준비가 끝나고, 진화한 뒤에는 보통 규칙으로 돌아간다', () => {
+  for (const seed of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]) {
+    const state = quiet({ seed });
+    const { owned } = state.cards;
+    // 가장 많이 키운 것(같으면 먼저 얻은 것)
+    const best = list => Object.keys(owned).filter(id => owned[id] > 0 && list.some(def => def.id === id)).reduce((top, id) => (top && owned[top] >= owned[id] ? top : id), null);
+    kitLevelUp(state, kitStartWindow(state)[0].id);
+    let windows = 0;
+    while (!fusePairs(state).length && windows < 20) {
+      windows++;
+      const lead = best(KIT_WEAPONS);
+      const el = best(KIT_ELEMENTS);
+      const offer = kitWindow(state);
+      const own = offer.find(card => card.id === lead);
+      const spark = offer.find(card => (el ? card.id === el : isElement(card.id)));
+      if (owned[lead] < KIT_WEAPON_MAX) assert.ok(own, `판 ${seed} ${windows}번째 창에 ${lead}의 다음 단계가 없다`);
+      if (windows >= 2 && !el) assert.ok(spark, `판 ${seed} ${windows}번째 창에 속성이 없다`);
+      kitLevelUp(state, (spark || own).id); // 속성이 보이면 속성을, 아니면 무기를 키운다
+    }
+    assert.ok(windows <= 8, `판 ${seed}: ${windows}창`);
+    const [{ weapon, el }] = fusePairs(state);
+    assert.ok(applyFuse(state, weapon, el));
+    Object.assign(owned, { gong: 2, spray: 2, bubble: 2 });
+    const seen = { gong: 0, spray: 0, bubble: 0 };
+    for (let i = 0; i < 16; i++) for (const card of kitWindow(state)) if (card.id in seen) seen[card.id]++;
+    assert.ok(Math.max(...Object.values(seen)) < 16, '첫 진화 뒤에는 어느 무기도 창마다 붙박이로 나오지 않는다');
+  }
+});
+
+test('속성을 품은 상자는 잠시 뒤 스스로 날아온다: 떼 한가운데 떨어져도 놓치지 않는다. 보통 상자는 주우러 가야 한다', () => {
+  const drop = el => {
+    const state = quiet();
+    state.pickups.push({ id: 9001, kind: 'chest', x: state.player.x + 420, y: state.player.y, born: state.t, ...(el ? { el } : {}) });
+    let near = false;
+    for (let i = 0; i < 4 / STEP; i++) {
+      stepNight(state, STEP, { x: 0, y: 0 });
+      near = near || drainEvents(state).some(e => e.type === 'chestGain');
+    }
+    return { near, left: state.pickups.find(p => p.id === 9001), state };
+  };
+  const spark = drop('flame');
+  assert.ok(spark.near && !spark.left, '날아와서 열린다');
+  assert.equal(spark.state.cards.owned.flame, 1);
+  const plain = drop(null);
+  assert.ok(!plain.near);
+  assert.equal(plain.left.x, plain.state.player.x + 420, '제자리에 있다');
+});
+
+// ───────── 각성 ─────────
+test('각성: 진화한 무기를 세 번 더 키우는 순간 한 번 더 바뀐다. 카드가 무엇이 달라지는지 말하고, 창이 닫히면 장면과 함께 둘레를 쓸어 버린다', () => {
+  const state = quiet();
+  Object.assign(state.cards.owned, { swatter: 5, flame: 3 });
+  assert.ok(applyFuse(state, 'swatter', 'flame'));
+  for (let i = 0; i < 4 / STEP; i++) stepNight(state, STEP, { x: 0, y: 0 });
+  assert.equal(KIT_AWAKE.at, 3);
+  const seen = [];
+  for (let plus = 1; plus <= 4; plus++) {
+    const card = kitCard(state, 'swatter');
+    assert.equal(card.plus, plus);
+    assert.equal(Boolean(card.awake), plus === KIT_AWAKE.at, `+${plus}`);
+    assert.equal(card.line, plus === KIT_AWAKE.at ? EVO_AWAKE.swatter.what : '공격력 +12%');
+    const power = weaponPower(state, 'swatter');
+    kitLevelUp(state, 'swatter');
+    assert.ok(weaponPower(state, 'swatter') > power * 1.05, '키울 때마다 세진다');
+    const mob = spawnEnemy(state, 'spider', state.player.x + 180, state.player.y, FROZEN);
+    drainEvents(state);
+    const events = [];
+    for (let i = 0; i < 2 / STEP; i++) { stepNight(state, STEP, { x: 0, y: 0 }); events.push(...drainEvents(state)); }
+    seen.push(events.filter(e => e.type === 'awake').length);
+    if (plus === KIT_AWAKE.at) {
+      assert.ok(events.some(e => e.type === 'fuseWipe' && e.awake), '둘레를 쓸어 버린다');
+      assert.ok(mob.dead, '덩치까지 쓰러진다');
+    }
+    assert.equal(isAwake(state, 'swatter'), plus >= KIT_AWAKE.at);
+    assert.equal(kitHud(state).weapons.find(item => item.id === 'swatter').awake, plus >= KIT_AWAKE.at);
+  }
+  assert.deepEqual(seen, [0, 0, 1, 0], '한 번만');
+});
+
+test('각성하면 스물여덟 무기 모두 숫자가 아니라 개수나 모양이 달라지고, 여섯 속성 어느 것으로 진화했든 그렇다', () => {
+  assert.deepEqual(Object.keys(EVO_AWAKE).sort(), Object.keys(EVO_SPEC).sort());
+  for (const def of KIT_WEAPONS) {
+    const change = EVO_AWAKE[def.id];
+    assert.match(change.what, /(니다|습니다)$/, def.id);
+    const fields = Object.keys(change).filter(key => key !== 'what' && key !== 'power');
+    assert.ok(fields.length > 0, `${def.id}: 세기만 오른다`);
+    for (const field of fields) assert.ok(EVO_SPEC[def.id][field] !== undefined, `${def.id}.${field}: 없는 수치`);
+    for (const { id: el } of KIT_ELEMENTS) {
+      const at = plus => { const state = quiet(); state.cards.owned[def.id] = 5; state.draft.fused[def.id] = { el, t: 0, plus }; return evoSpec(state, def.id); };
+      const [before, after] = [at(2), at(3)];
+      assert.ok(fields.some(field => (typeof after[field] === 'number' ? Math.abs(after[field] / (before[field] || 0.01) - 1) >= 0.2 : after[field] !== before[field])), `${def.id}·${el}: 눈에 띄지 않는다`);
+    }
+  }
+});
+
+test('시험장에서 각성한 모습을 켜 볼 수 있다: 켜는 순간 장면이 나오고, 같은 무기의 진화 직후보다 확실히 세다. 진화하지 않은 무기는 켤 수 없다', () => {
+  assert.equal(startArena({ weapon: 'coil', awake: true }).arena.awake, false);
+  const play = pick => {
+    const state = startArena(pick);
+    let sum = 0;
+    for (let i = 0; i < 7 / STEP; i++) { stepNight(state, STEP, stroll(state, i)); drainEvents(state); sum = state.arena.dps; }
+    return sum;
+  };
+  for (const [weapon, el] of [['coil', 'flame'], ['anvil', 'gust'], ['boomerang', 'thunder']]) {
+    const char = charOf(KIT_WEAPONS.find(def => def.id === weapon));
+    const [plain, awake] = [play({ char, weapon, el }), play({ char, weapon, el, awake: true })];
+    assert.ok(awake > plain * 1.2, `${weapon}: ${Math.round(plain)} → ${Math.round(awake)}`);
+  }
+  const first = startArena({ weapon: 'coil', el: 'flame' });
+  const next = startArena({ weapon: 'coil', el: 'flame', awake: true }, first);
+  assert.equal(next.arena.awake, true);
+  const events = [];
+  for (let i = 0; i < 1 / STEP; i++) { stepNight(next, STEP, { x: 0, y: 0 }); events.push(...drainEvents(next)); }
+  assert.equal(events.filter(e => e.type === 'awake').length, 1);
+});
+
+// ───────── 단계마다의 떼 ─────────
+test('떼의 벌레는 단계가 올라도 두 배쯤까지만 단단해진다: 어려운 단계의 난이도는 수와 센 적의 몫이고, 진화한 무기 한 방에 쓸리는 맛은 남는다', () => {
+  const { mothHp, guests } = KIT_NIGHT.step;
+  for (const row of [mothHp, guests]) {
+    assert.equal(row.length, 5);
+    assert.equal(row[0], 1);
+    for (let i = 1; i < 5; i++) assert.ok(row[i] >= row[i - 1]);
+  }
+  assert.ok(mothHp[4] <= 2.2);
+  const hp = (step, kind) => { const state = quiet({ step }); state.t = 480; return spawnEnemy(state, kind, 900, 900, FROZEN).maxHp; };
+  assert.ok(hp(5, 'moth') / hp(1, 'moth') < hp(5, 'spider') / hp(1, 'spider'), '센 적은 떼보다 더 단단해진다');
+});
+
+// ───────── 갯마을 바다의 무기 ─────────
+// 멀찍이(180~330) 도는 배 다섯. 쏘지 않고, 깨지지 않게 단단하다
+function fleet(char, weapon, el = null, plus = 0) {
+  const state = startNight({ seed: 7, night: 'shore', step: 1, firstNight: false, experiment: EXP[char], draft: { open: null } });
+  Object.assign(state.voyage.route, { phase: 'calm', until: 1e9, then: null });
+  state.draft.start = false;
+  state.voyage.lightK = 0;
+  for (const id in state.cards.owned) state.cards.owned[id] = 0;
+  state.cards.owned[weapon] = 5;
+  if (el) state.draft.fused[weapon] = { el, t: 0, plus };
+  state.t = 150;
+  const { player } = state;
+  for (let i = 0; i < 5; i++) voySpawn(state, 'sloop', player.x + (i - 2) * 84, player.y - 190 - (i % 2) * 110, { fireAt: 1e9, plan: 'pass', course: 0, side: 1, turn: 0, speed: 0 });
+  for (const foe of state.enemies) { foe.hp = foe.maxHp = 1e7; foe.hull = 1; foe.veiled = false; foe.airborne = false; }
+  const ships = [...state.enemies];
+  for (let i = 0; i < 8 / STEP; i++) {
+    player.inv = 9;
+    state.cards.pendingLevels = 0;
+    // 배는 함께 흐르므로 자리를 지켜 준다
+    ships.forEach((foe, n) => { foe.x = foe.hx = player.x + (n - 2) * 84; foe.y = foe.hy = player.y - 190 - (n % 2) * 110; });
+    stepNight(state, STEP, { x: 0, y: 0 });
+    drainEvents(state);
+  }
+  const own = state.stats.byWeapon[weapon];
+  return { dps: own ? own.dmg / 8 : 0, state, ships };
+}
+test('바다에서는 진화한 무기 스물여덟이 모두 멀찍이 도는 배까지 닿고, 각성하면 더 세진다', () => {
+  for (const id of [...Object.keys(EVO_SEA), ...Object.keys(SEA_ARMS)]) assert.ok(KIT_WEAPONS.some(def => def.id === id), id);
+  for (const [id, fields] of Object.entries(EVO_SEA)) for (const field of Object.keys(fields)) assert.equal(typeof EVO_SPEC[id][field], 'number', `${id}.${field}: 없는 수치`);
+  const rows = KIT_WEAPONS.map(def => {
+    const el = KIT_EVOLVED[def.id].show;
+    return [def.id, fleet(charOf(def), def.id, el).dps, fleet(charOf(def), def.id, el, 3).dps];
+  });
+  const text = rows.map(([id, ...n]) => `${id} ${n.map(Math.round).join('/')}`).join(' · ');
+  for (const [id, evolved, awake] of rows) {
+    assert.ok(evolved > 500, `${id}: 진화한 뒤 초당 ${Math.round(evolved)} (${text})`); // 태풍은 처음 휩쓴 배만 크게 때려 같은 배만 두면 가장 낮다
+    assert.ok(awake > evolved * 1.15, `${id}: 각성해도 ${(awake / evolved).toFixed(1)}배뿐 (${text})`);
+  }
+});
+
+test('바다의 실은 뱃머리에서 가까운 배로 뻗어 걸리고, 오로라가 되면 여러 척을 꿴다', () => {
+  const reach = (el, plus = 0) => {
+    const { state, ships } = fleet('daol', 'silk', el, plus);
+    const { points, foes } = state.thread.sea;
+    assert.ok(Math.hypot(points[0].x - state.player.x, points[0].y - state.player.y) < 60, '뱃머리에서 시작한다');
+    for (const foe of foes) assert.ok(points.some(p => Math.hypot(p.x - foe.x, p.y - foe.y) < 24), '실이 배에 닿는다');
+    return foes.filter(foe => ships.includes(foe)).length;
+  };
+  const [plain, aurora, awake] = [reach(null), reach('gust'), reach('gust', 3)];
+  assert.ok(plain >= 2 && aurora > plain && awake > aurora, `${plain} · ${aurora} · ${awake}척`);
 });

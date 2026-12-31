@@ -170,8 +170,11 @@ export function createToolFx({ ctx, camera, particles, strikes }) {
         if (!near(mine.x, mine.y)) continue;
         const armed = state.t >= mine.armAt;
         const drop = clamp(1 - (state.t - mine.at) / 0.16, 0, 1);
-        shade(mine.x, mine.y + 6, 15);
-        arPut(ctx, 'landmine', mine.x, mine.y - 3 - drop * 16, 15, mine.id * 0.7, VX_FORGED[look], look, 1, 0.86);
+        const fly = mine.x0 === undefined ? 1 : clamp((state.t - mine.at) / Math.max(0.05, mine.armAt - mine.at), 0, 1); // 바다: 배에서 던져 물에 떨어진다
+        const mx = mine.x0 === undefined ? mine.x : lerp(mine.x0, mine.x, fly);
+        const my = mine.x0 === undefined ? mine.y : lerp(mine.y0, mine.y, fly) - Math.sin(fly * Math.PI) * 74;
+        shade(mx, lerp(mine.y0 ?? mine.y, mine.y, fly) + 6, 15 * (0.5 + 0.5 * fly));
+        arPut(ctx, 'landmine', mx, my - 3 - (mine.x0 === undefined ? drop * 16 : 0), 15, mine.id * 0.7 + (1 - fly) * 9, VX_FORGED[look], look, 1, 0.86);
         if (armed) { // 켜진 불빛이 깜빡인다
           const beat = 0.5 + 0.5 * Math.sin(clock * 9 + mine.id);
           eaGlow(ctx, '#ffd25a', mine.x, mine.y - 4, 13 + 5 * beat, 0.35 + 0.4 * beat);

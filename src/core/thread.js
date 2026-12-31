@@ -17,6 +17,7 @@ import { forgeSize, gearMult, isEvolved, isFormB, itemLevel, metaMult, metaAdd }
 import { weaponPower } from './items.js';
 import { KIT_RING, KIT_RING_FIELD, TOOL_SPEC, fuseExtra } from './kit.js';
 import { threadTouch } from './charTools.js';
+import { seaThread } from './seaArms.js';
 import { triggerMoonHalo, updateMoonHalo, haloHeld } from './legend.js';
 import { silkHold, pillarField, netFields, seedFrost } from './evoForms.js';
 
@@ -135,6 +136,7 @@ export function updateThread(state, dt) {
   thread.length = headD - points[0].d;
   thread.canClose = thread.max >= THREAD.minLength;
   updateLure(state);
+  if (state.voyage) seaThread(state, dt, weaponLevel(state, 'silk')); // v0.36 바다의 실은 뱃머리에서 가까운 배로 뻗는다
   updateTangle(state, dt);
   findClosure(state, headD);
   thread.hx = player.x;
@@ -182,8 +184,9 @@ function updateTangle(state, dt) {
   // v0.31 주워 쓰는 판: 닿는 순간은 한 방, 그 뒤로는 틱마다(charTools.threadTouch). 초당 피해는 카드에 적힌 수치 그대로다
   const drafted = weaver && Boolean(state.draft);
   const dps = drafted ? byLevel(TOOL_SPEC.silk.damage, weaponLevel(state, 'silk') || 1) * gearMult(state, 'damage') * weaponPower(state, 'silk') : 0;
-  for (let i = points.length - 1; i >= 0; i -= 2) {
-    const point = points[i];
+  const { sea } = state.thread;
+  for (const line of sea ? [points, sea.points] : [points]) for (let i = line.length - 1; i >= 0; i -= 2) {
+    const point = line[i];
     for (const enemy of state.grid.query(point.x, point.y, range + 12, threadQuery)) {
       if (enemy.dead || enemy.practice) continue;
       if (!weaver && (enemy.kind !== 'moth' || enemy.tangledUntil >= until)) continue;
@@ -211,11 +214,13 @@ function updateTangle(state, dt) {
     const bodyY = boss.y - 30;
     // v0.31 주워 쓰는 판은 틱마다 모아서 준다: 프레임마다 때리면 보스가 내내 하얗게 번쩍인다
     if (drafted && state.t - (boss.silkT ?? -9) < TOOL_SPEC.silk.tick) return;
-    for (let i = points.length - 1; i >= 0; i -= 4) {
-      if (dist2(boss.x, bodyY, points[i].x, points[i].y) > reach) continue;
+    const touches = line => {
+      for (let i = line.length - 1; i >= 0; i -= 4) if (dist2(boss.x, bodyY, line[i].x, line[i].y) <= reach) return true;
+      return false;
+    };
+    if (touches(points) || (sea && touches(sea.points))) {
       boss.silkT = state.t;
       damageBoss(state, (drafted ? dps * TOOL_SPEC.silk.tick : burn) * WEAVER.trailBossScale * bigBurn, 'loop', 'burn');
-      break;
     }
   }
 }

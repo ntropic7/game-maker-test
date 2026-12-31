@@ -8,7 +8,7 @@ import { clamp, dist2, distToSegment, lerp, wrapAngle } from './math.js';
 import { emit } from './run.js';
 import { damageEnemy, damageBoss } from './damage.js';
 import { forgeMore, gearMult, metaAdd, metaMult } from './items.js';
-import { castAdd, castArea, castFire, castHit, castLine, castPatch, castReady, castSector, castStart, castTurn } from './casts.js';
+import { castAdd, castArea, castFire, castHit, castLine, castPatch, castReady, castSector, castSpots, castStart, castTurn } from './casts.js';
 import { TL_TAU, tlAgain, tlArea, tlBig, tlBlast, tlBoard, tlBoss, tlCrowd, tlDamage, tlHitBoss, tlLevel, tlLift, tlLive, tlNearest, tlPace, tlPush, tlSeaLook, tlStun, tlSweepHits, tlToss } from './toolBase.js';
 
 const ctNear = [];
@@ -196,7 +196,7 @@ export const CHAR_RUN = Object.freeze({
     const taken = [];
     const { x, y } = player;
     for (let i = 0; i < balls; i++) {
-      const target = tlNearest(state, x, y, spec.look, enemy => taken.includes(enemy)) || taken[0];
+      const target = tlNearest(state, x, y, tlSeaLook(state, spec.look), enemy => taken.includes(enemy)) || taken[0];
       if (!target) {
         fx.cd = 0.15;
         return;
@@ -374,7 +374,7 @@ export const CHAR_RUN = Object.freeze({
     const r = tlLevel(spec.r, level) * ctArea(state, 'anvil');
     const spots = [];
     for (let i = 0; i < ctMany(state, 'anvil', spec.count, level); i++) {
-      const spot = tlCrowd(state, player.x, player.y, spec.look, r, spots);
+      const spot = tlCrowd(state, player.x, player.y, tlSeaLook(state, spec.look), r, spots);
       if (!spot) break;
       spots.push(spot);
       castAdd(state, tools, { kind: 'anvil', weapon: 'anvil', x: Math.round(spot.x), y: Math.round(spot.y), at: state.t + spec.warn + i * 0.16, r, hit: false, damage: ctHit(state, 'anvil', level) });
@@ -394,7 +394,7 @@ export const CHAR_RUN = Object.freeze({
     const spots = [];
     const r = tlLevel(spec.r, level) * Math.sqrt(ctArea(state, 'cart'));
     for (let i = 0; i < ctMany(state, 'cart', spec.count, level); i++) {
-      const spot = tlCrowd(state, player.x, player.y, spec.look, 80, spots);
+      const spot = tlCrowd(state, player.x, player.y, tlSeaLook(state, spec.look), 80, spots);
       if (!spot) break;
       spots.push(spot);
       const a = Math.atan2(spot.y - player.y, spot.x - player.x);
@@ -443,9 +443,10 @@ export const CHAR_EVO = Object.freeze({
     const fx = ctFx(tools, 'snipe', () => ({ cd: 0.8, aims: [] }));
     fx.aims.length = 0;
     const { player } = state;
-    const spears = fx.spears || (fx.spears = Array.from({ length: evo.count }, (_, i) => ({ id: ++tools.seq, readyAt: state.t + 0.3 + i * 0.12, t0: state.t + i * 0.12 })));
+    const spears = fx.spears || (fx.spears = []);
+    while (spears.length < evo.count) spears.push({ id: ++tools.seq, readyAt: state.t + 0.3 + spears.length * 0.12, t0: state.t + spears.length * 0.12 }); // 각성하면 넷이 더 뜬다
     spears.forEach((spear, i) => {
-      const a = -Math.PI / 2 + (i - (evo.count - 1) / 2) * 0.5;
+      const a = -Math.PI / 2 + (i - (evo.count - 1) / 2) * (evo.count > 5 ? 0.36 : 0.5);
       spear.a = a;
       spear.x = player.x + Math.cos(a) * 54;
       spear.y = player.y - 30 + Math.sin(a) * 48;
@@ -473,6 +474,7 @@ export const CHAR_EVO = Object.freeze({
     fx.list.length = 0;
     const { player } = state;
     const area = Math.sqrt(ctArea(state, 'pong'));
+    if (fx.table && fx.table.posts.length !== evo.posts) fx.table = null; // 각성: 별이 늘었다
     const table = fx.table || (fx.table = { a: -Math.PI / 2, posts: Array.from({ length: evo.posts }, () => ({ x: player.x, y: player.y, hitAt: -9 })), at: 0, to: 2, k: 0, born: state.t });
     table.a = wrapAngle(table.a + evo.spin * dt);
     table.posts.forEach((post, i) => {
@@ -536,7 +538,7 @@ export const CHAR_EVO = Object.freeze({
     if (flare) {
       const was = flare.k;
       flare.k = Math.min(1, flare.k + dt / evo.run);
-      const { points } = thread;
+      const points = thread.sea && thread.sea.points.length > 8 ? thread.sea.points : thread.points; // 바다에서는 배로 뻗은 장막 위를 달린다
       const from = Math.floor(was * points.length);
       const to = Math.floor(flare.k * points.length);
       const damage = ctEvo(state, 'silk', level, evo.hit);
@@ -580,8 +582,10 @@ export const CHAR_EVO = Object.freeze({
     }
     if (!castTurn(state, tools)) return;
     castFire(state, fx, evo.every, 'lasso');
-    const t1 = state.t + 0.1 + evo.weave;
-    castAdd(state, tools, { kind: 'cradle', weapon: 'lasso', x: spot.x, y: spot.y, a: state.rng.range(0, TL_TAU), n: evo.nodes, i: 0, at: state.t + 0.1, tightAt: t1, until: t1 + evo.tight, r, now: r, to: evo.to, held: null, lineDamage: ctEvo(state, 'lasso', level, evo.lineHit), damage: ctEvo(state, 'lasso', level, evo.hit) });
+    castSpots(state, spot, evo.nets, tlSeaLook(state, evo.look), r * 0.9).forEach((to, i) => { // 각성: 그물 둘
+      const at = state.t + 0.1 + i * 0.24;
+      castAdd(state, tools, { kind: 'cradle', weapon: 'lasso', t0: at - 0.1, x: to.x, y: to.y, a: state.rng.range(0, TL_TAU), n: evo.nodes, i: 0, at, tightAt: at + evo.weave, until: at + evo.weave + evo.tight, r, now: r, to: evo.to, held: null, lineDamage: ctEvo(state, 'lasso', level, evo.lineHit), damage: ctEvo(state, 'lasso', level, evo.hit) });
+    });
     castStart(state, 'cradle', spot.x, spot.y);
   },
   // 봉황: 하늘에서 떼를 스치듯 내려왔다 올라간다. 떨어진 깃털이 터진다
@@ -601,8 +605,9 @@ export const CHAR_EVO = Object.freeze({
     castFire(state, fx, evo.every, 'kite');
     fx.dir = fx.dir === 1 ? -1 : 1;
     const area = Math.sqrt(ctArea(state, 'kite'));
-    const x0 = spot.x - (fx.dir * evo.wide) / 2;
-    castAdd(state, tools, { kind: 'phoenix', weapon: 'kite', x: x0, y: spot.y - evo.rise, cx: spot.x, cy: spot.y, dir: fx.dir, k: 0, vx: fx.dir, vy: 1, r: evo.r * area, hits: new Set(), bossAt: -9, dropped: 0, damage: ctEvo(state, 'kite', level, evo.hit), featherDamage: ctEvo(state, 'kite', level, evo.featherHit), featherR: evo.featherR * area });
+    castSpots(state, spot, evo.birds, evo.look, 90).forEach((to, i) => castAdd(state, tools, { // 각성: 두 마리가 양쪽에서 엇갈려 난다
+      kind: 'phoenix', weapon: 'kite', x: to.x - ((i ? -fx.dir : fx.dir) * evo.wide) / 2, y: to.y - evo.rise, cx: to.x, cy: to.y, dir: i ? -fx.dir : fx.dir, k: -0.22 * i, vx: i ? -fx.dir : fx.dir, vy: 1, r: evo.r * area, hits: new Set(), bossAt: -9, dropped: 0, damage: ctEvo(state, 'kite', level, evo.hit), featherDamage: ctEvo(state, 'kite', level, evo.featherHit), featherR: evo.featherR * area,
+    }));
     castStart(state, 'phoenix', spot.x, spot.y);
   },
   // 태산: 하늘에서 산이 떨어진다
@@ -619,7 +624,9 @@ export const CHAR_EVO = Object.freeze({
     }
     if (!castTurn(state, tools)) return;
     castFire(state, fx, evo.every, 'anvil');
-    castAdd(state, tools, { kind: 'house', weapon: 'anvil', x: Math.round(spot.x), y: Math.round(spot.y), at: state.t + evo.warn, r: evo.r * area, r2: evo.r2 * area, hit: 0, damage: ctEvo(state, 'anvil', level, evo.hit), damage2: ctEvo(state, 'anvil', level, evo.hit2) });
+    castSpots(state, spot, evo.peaks, evo.look, evo.r * area).forEach((to, i) => castAdd(state, tools, { // 각성: 산 셋이 잇달아
+      kind: 'house', weapon: 'anvil', t0: state.t + i * 0.24, x: Math.round(to.x), y: Math.round(to.y), at: state.t + evo.warn + i * 0.24, r: evo.r * area, r2: evo.r2 * area, hit: 0, damage: ctEvo(state, 'anvil', level, evo.hit), damage2: ctEvo(state, 'anvil', level, evo.hit2),
+    }));
     castStart(state, 'house', spot.x, spot.y);
   },
   // 철마: 떼와 떼를 잇는 철길이 깔리고 기차가 지나간다
@@ -794,6 +801,7 @@ export const CHAR_STEP = Object.freeze({
     const px = item.x;
     const py = item.y;
     item.k = Math.min(1, item.k + dt / evo.dive);
+    if (item.k < 0) return false; // 각성한 뒤의 둘째는 조금 늦게 들어온다
     // 가운데(떼가 있는 곳)를 낮고 빠르게 지난다
     const u = item.k * 2 - 1;
     item.x = item.cx + ((item.dir * evo.wide) / 2) * u;

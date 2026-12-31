@@ -3,8 +3,9 @@
 // 준비된 채 등대 원에 들어가면 진화 창이 열린다(사람을 데려오지 않아도 된다). 합치면 속성 칸이 비어 다음 무기를 준비할 수 있다.
 // 합치는 순간 화면이 멎었다가 둘레의 적을 한꺼번에 쓸어 버린다: 진화가 약해 보였던 것(오너 테스트 #8)을 눈으로도 뒤집는다.
 // 목록 · 수치 kit.js, 창 여는 순서 lighthouse.js, 맞은 적에게 하는 일 elements.js, 그림 render/toolFx.js
-// 사건: fuseReady { weapon, el } · fused { weapon, el, x, y } · fuseWipe { x, y, r, el, hits }
-import { FUSE_SPEC, KIT_EVOLVED, KIT_ELEMENTS, KIT_ELEMENT_MAX, KIT_WEAPONS, KIT_WEAPON_MAX, evoLeft, fusedEl, kitFor } from './kit.js';
+// v0.36 각성(kit.js KIT_AWAKE): 진화한 무기를 세 번 더 키우면 카드 창이 닫히는 순간 그 자리에서 한 번 더 바뀐다. 등대에 갈 필요가 없다.
+// 사건: fuseReady { weapon, el } · fused { weapon, el, x, y } · awake { weapon, el, x, y } · fuseWipe { x, y, r, el, hits }
+import { FUSE_SPEC, KIT_AWAKE, KIT_EVOLVED, KIT_ELEMENTS, KIT_ELEMENT_MAX, KIT_WEAPONS, KIT_WEAPON_MAX, evoLeft, fusedEl, kitFor } from './kit.js';
 import { dist2 } from './math.js';
 import { announce, emit } from './run.js';
 import { GROWTH_COPY } from './growthCopy.js';
@@ -79,6 +80,7 @@ export function updateFuse(state, inside) {
   if (!draft) return;
   if (!inside) draft.skip = false;
   if (inside && draft.readyAt !== null && !draft.skip && state.phase === 'playing') draft.want = true;
+  if (draft.waking.length && !draft.fusing && state.phase === 'playing') wake(state, draft.waking.shift());
   const fusing = draft.fusing;
   if (!fusing) return;
   if (!fusing.done && state.t >= fusing.blastAt) {
@@ -124,6 +126,17 @@ export function applyFuse(state, weapon, el) {
   return true;
 }
 
+// 각성하는 순간: 진화보다 짧은 장면(evoFx.js)과 함께 둘레를 한 번 쓸어 버린다
+function wake(state, weapon) {
+  const { cards, draft, player } = state;
+  const el = fusedEl(state, weapon);
+  draft.fusing = { weapon, el, x: player.x, y: player.y, t0: state.t, blastAt: state.t + 0.04, done: false, awake: true };
+  state.hitStop = Math.max(state.hitStop, KIT_AWAKE.stop);
+  player.inv = Math.max(player.inv, KIT_AWAKE.guard);
+  cards.holdUntil = Math.max(cards.holdUntil || 0, state.t + 1.2); // 밀린 창은 장면이 끝난 뒤에
+  emit(state, 'awake', { weapon, el, x: player.x, y: player.y });
+}
+
 // 화면을 쓸어 버리는 한 방. 가까운 것부터 퍼지는 그림은 렌더가 만든다
 const fuseHit = [];
 function fuseWipe(state, fusing) {
@@ -146,5 +159,5 @@ function fuseWipe(state, fusing) {
     damageBoss(state, boss.maxHp * spec.boss, 'shot', 'fuse');
     hits++;
   }
-  emit(state, 'fuseWipe', { x: Math.round(player.x), y: Math.round(player.y), r: spec.r, el: fusing.el, weapon: fusing.weapon, hits });
+  emit(state, 'fuseWipe', { x: Math.round(player.x), y: Math.round(player.y), r: spec.r, el: fusing.el, weapon: fusing.weapon, hits, awake: Boolean(fusing.awake) });
 }

@@ -3,10 +3,16 @@
 // 적의 공격 예고는 빨강이라 여기서는 빨강을 쓰지 않는다. 이 파일은 상태를 바꾸지 않는다.
 import { TAU } from '../core/math.js';
 import { eaBake, eaPut, eaGlow, eaFlame } from './emberArt.js';
-import { KIT_ELEMENT_BY_ID } from '../core/kit.js';
+import { KIT_ELEMENT_BY_ID, fusedEl, isAwake } from '../core/kit.js';
+import { vxAwake } from './vfxArt.js';
 import { penDot, penFigure, penLine, penOnly, penPart } from './pen.js';
 
 export const taColor = el => (el ? KIT_ELEMENT_BY_ID[el].color : null);
+// 진화한 무기의 빛. 각성하면 속이 금빛으로 바뀐다(vfxArt.js). 진화하지 않았으면 null
+export function taTint(state, weapon) {
+  const el = fusedEl(state, weapon);
+  return el && isAwake(state, weapon) ? vxAwake(taColor(el)) : taColor(el);
+}
 
 // ── 속성 조각 하나(지름 약 2s) ──
 export function taFleck(g, el, x, y, s, t, seed = 0, alpha = 1) {

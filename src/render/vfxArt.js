@@ -51,10 +51,18 @@ function vxParse(color) {
 }
 const vxHex = c => `#${c.map(v => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0')).join('')}`;
 const vxMix = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k);
+// v0.36 각성한 무기의 빛: 금빛 테를 두르고 속은 그 속성 색 그대로(통째로 금빛이면 여섯 속성이 한 가지로 보였다). 여덟 자리(#rrggbbff)로 적어 두면 그냥 색으로 쓰는 곳에서는 그 속성 색이다
+export const vxAwake = color => `${color}ff`;
+const vxIsAwake = color => color.length === 9 && color[0] === '#';
 export function vxPalette(color) {
   const named = VX_THEMES[color];
   if (named) return named;
   let P = vxPaletteCache.get(color);
+  if (!P && vxIsAwake(color)) {
+    const base = vxParse(color);
+    P = [vxHex(vxMix(base.map(v => v * 0.26), [48, 20, 8], 0.5)), '#ffb21e', vxHex(base), vxHex(vxMix(base, [255, 226, 122], 0.66)), '#fffdf0'];
+    vxPaletteCache.set(color, P);
+  }
   if (!P) {
     const base = vxParse(color);
     const deep = vxMix(base.map(v => v * 0.66), [90, 30, 90], 0.16);
