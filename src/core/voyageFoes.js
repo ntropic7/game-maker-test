@@ -5,7 +5,7 @@
 //   · voyPuff { x, y, r, dur } · voyBurst { x, y, r } · voyZap { x, y, r } · voySpit { x, y } · voyInk { x, y } · voySwallow { x, y, id } · voyFreed { x, y, n } · voyRise { x, y, id }
 import { VOYAGE, VOYAGE_BEAM, VOYAGE_FOES, VOYAGE_FRY, VOYAGE_PRESS, VOYAGE_WATER } from './voyageTable.js';
 import { SEA_STEER, actSpeedScale, addHazard, fieldSlow, spawnEnemy } from './enemies.js';
-import { SHELL_X, SHELL_Y, shellAngle, shellGap, shellPoint } from './voyageHull.js';
+import { SHELL_X, SHELL_Y, shellAngle, shellGap, shellPoint, voyHurt } from './voyageHull.js';
 import { voyLatch, voyPeople, voyShock, voySpawn } from './voyage.js';
 import { damageLighthouse } from './beacon.js';
 import { killEnemy } from './damage.js';
@@ -16,9 +16,8 @@ import { emit, newId } from './run.js';
 import { deepScale } from './difficulty.js';
 import { clamp, damp, wrapAngle } from './math.js';
 
-const FRY_GNAW = 0.15; // 작은 물고기 한 마리가 1초에 깎는 등대 체력(모두 합쳐 VOYAGE.latchCap까지)
+const FRY_GNAW = 0.2; // 작은 물고기 한 마리가 1초에 깎는 등대 체력(모두 합쳐 VOYAGE.latchCap까지)
 const vfAt = { x: 0, y: 0 };
-const vfHurt = state => VOYAGE_PRESS.hurt[state.step - 1];
 // 적의 빠르기에 곱하는 몫: 단계 · 돌풍 · 불빛 · 무기가 깐 장판
 export function vfPace(state, foe, big = true) {
   const gust = state.stepRun && state.stepRun.wind && state.stepRun.wind.on ? 1 + (VOYAGE_WATER.wind.foe - 1) * state.stepRun.wind.k : 1;
@@ -60,7 +59,7 @@ SEA_STEER.fry = (state, foe, dt) => {
   if (vfRising(state, foe)) return;
   if (foe.grip !== undefined) {
     // 붙어서 갉는다: 등대를 보고 파닥인다
-    const at = voyLatch(state, foe, FRY_GNAW * vfHurt(state));
+    const at = voyLatch(state, foe, FRY_GNAW * voyHurt(state));
     foe.x = damp(foe.x, at.x, 12, dt);
     foe.y = damp(foe.y, at.y, 12, dt);
     foe.turn = vfFace(foe, SHELL_X, SHELL_Y) + Math.sin(state.t * 13 + foe.ph) * 0.3;
@@ -111,7 +110,7 @@ SEA_STEER.crab = (state, foe, dt) => {
   foe.phase = 'knock';
   if (state.t < foe.knockAt) return;
   foe.knockAt = state.t + spec.every / pace;
-  damageLighthouse(state, spec.bite * vfHurt(state), 'crab');
+  damageLighthouse(state, spec.bite * voyHurt(state), 'crab');
   emit(state, 'voyKnock', { x: foe.x, y: foe.y, id: foe.id, kind: 'crab' });
 };
 
@@ -141,11 +140,21 @@ SEA_STEER.star = (state, foe, dt) => {
   if (state.t - foe.cling > spec.cling) killEnemy(state, foe, 'beam');
 };
 
-// ── 상어 ── 둘레를 돌다 빨간 길을 보이고 곧게 달려든다. 겨누는 동안 많이 맞으면 물러난다
+// 겨누다 물러난다: 많이 맞았거나 등대 불빛에 눈이 부셨다
+function vfFlinch(state, foe) {
+  const light = foe.glare >= VOYAGE_BEAM.glare;
+  foe.phase = 'swim';
+  foe.at = state.t;
+  foe.glare = 0;
+  foe.side = -(foe.side || 1);
+  emit(state, 'voyFlinch', { x: foe.x, y: foe.y, id: foe.id, light });
+}
+
+// ── 상어 ── 둘레를 돌다 빨간 길을 보이고 곧게 달려든다. 겨누는 동안 많이 맞거나 불빛을 쬐면 물러난다
 SEA_STEER.shark = (state, foe, dt) => {
   if (vfRising(state, foe)) return;
   const spec = VOYAGE_FOES.shark;
-  const { aim, speed, time, rest, near } = spec.charge;
+  const { aim, home: aimHome, speed, time, rest, near } = spec.charge;
   const { player } = state;
   const { home } = VOYAGE;
   const pace = vfPace(state, foe);
@@ -154,22 +163,24 @@ SEA_STEER.shark = (state, foe, dt) => {
     const a = Math.atan2(foe.y - home.y, foe.x - home.x) + (foe.side || 1) * 0.7;
     vfSwim(state, foe, home.x + Math.cos(a) * near * 0.72, home.y + Math.sin(a) * near * 0.95, foe.speed * pace, dt, 3.6, 0.18, 3);
     if (state.t < foe.at + rest / pace || Math.abs(foe.x - state.voyage.cam.x) > VOYAGE.view.w + 6 || Math.abs(foe.y - state.voyage.cam.y) > VOYAGE.view.h - 30) return;
-    foe.goal = state.rng.chance(0.58) ? 'home' : 'me';
+    foe.goal = state.rng.chance(0.5) ? 'home' : 'me';
     const tx = foe.goal === 'home' ? SHELL_X : player.x + player.vx * 0.4;
     const ty = foe.goal === 'home' ? SHELL_Y : player.y + player.vy * 0.4;
     foe.aim = Math.atan2(ty - foe.y, tx - foe.x);
     foe.len = Math.min(speed * time, Math.hypot(tx - foe.x, ty - foe.y) + (foe.goal === 'home' ? -VOYAGE.shell.ry * 0.7 : 130));
     foe.phase = 'aim';
     foe.at = state.t;
+    foe.aimFor = foe.goal === 'home' ? aimHome : aim;
+    foe.glare = 0;
     foe.aimHp = foe.hp;
-    emit(state, 'voySharkAim', { x: foe.x, y: foe.y, tx: foe.x + Math.cos(foe.aim) * foe.len, ty: foe.y + Math.sin(foe.aim) * foe.len, dur: aim, id: foe.id, home: foe.goal === 'home' });
+    emit(state, 'voySharkAim', { x: foe.x, y: foe.y, tx: foe.x + Math.cos(foe.aim) * foe.len, ty: foe.y + Math.sin(foe.aim) * foe.len, dur: foe.aimFor, id: foe.id, home: foe.goal === 'home' });
     return;
   }
   if (foe.phase === 'aim') {
     const want = foe.aim + Math.PI / 2;
     foe.turn = wrapAngle(foe.turn + clamp(wrapAngle(want - foe.turn), -7 * dt, 7 * dt));
-    if (foe.aimHp - foe.hp > foe.maxHp * 0.4) { foe.phase = 'swim'; foe.at = state.t; emit(state, 'voyFlinch', { x: foe.x, y: foe.y, id: foe.id }); return; }
-    if (state.t - foe.at < aim) return;
+    if (foe.aimHp - foe.hp > foe.maxHp * 0.4 || foe.glare >= VOYAGE_BEAM.glare) { vfFlinch(state, foe); return; }
+    if (state.t - foe.at < foe.aimFor) return;
     foe.phase = 'dash';
     foe.at = state.t;
     foe.gone = 0;
@@ -188,7 +199,7 @@ SEA_STEER.shark = (state, foe, dt) => {
   }
   if (foe.gone < foe.len - 1) return;
   if (foe.goal === 'home' && shellGap(foe.x, foe.y) < 40) {
-    damageLighthouse(state, spec.bite * vfHurt(state), 'shark');
+    damageLighthouse(state, spec.bite * voyHurt(state), 'shark');
     emit(state, 'voySharkBite', { x: foe.x, y: foe.y, id: foe.id });
     const d = Math.hypot(foe.x - SHELL_X, foe.y - SHELL_Y) || 1;
     foe.kvx = ((foe.x - SHELL_X) / d) * 300;
@@ -206,7 +217,7 @@ function vfBoom(state, foe) {
   foe.dead = true;
   foe.dissolved = true;
   emit(state, 'voyBurst', { x: foe.x, y: foe.y, r: boom.r });
-  if (shellGap(foe.x, foe.y) < boom.r * 0.7) damageLighthouse(state, bite * vfHurt(state), 'puffer');
+  if (shellGap(foe.x, foe.y) < boom.r * 0.7) damageLighthouse(state, bite * voyHurt(state), 'puffer');
   if (Math.hypot(player.x - foe.x, player.y - foe.y) < boom.r + 6) hurtPlayer(state, 'puffer');
   voyShock(state, foe.x, foe.y, boom.r, boom.hurt, 140, 'puffer', foe);
 }
@@ -240,8 +251,8 @@ SEA_STEER.jelly = (state, foe) => {
 };
 
 // ── 문어 ── 멀찍이 돌며 먹물을 뱉는다. 셋에 둘은 등대로, 하나는 나에게. 등대로 가는 먹물은 불빛에 닿으면 마른다
-export function voyInk(state, x, y, tx, ty, speed, home) {
-  const a = Math.atan2(ty - y, tx - x);
+export function voyInk(state, x, y, tx, ty, speed, home, off = 0) {
+  const a = Math.atan2(ty - y, tx - x) + off;
   state.enemyShots.push({ id: newId(state), x, y, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, life: 6, r: 8, kind: home ? 'ink' : 'inkball', from: 'octo', sea: true, home });
   if (state.enemyShots.length > VOYAGE.shotCap) state.enemyShots.splice(0, state.enemyShots.length - VOYAGE.shotCap);
 }
@@ -253,13 +264,15 @@ SEA_STEER.octo = (state, foe, dt) => {
   const d = Math.hypot(foe.x - home.x, foe.y - home.y);
   if (foe.phase === 'aim') {
     foe.turn = vfFace(foe, home.x, home.y);
+    if (foe.glare >= VOYAGE_BEAM.glare) { vfFlinch(state, foe); foe.fireAt = state.t + spec.spit.every / pace; return; }
     if (state.t - foe.at < spec.spit.aim) return;
     foe.phase = 'swim';
     foe.at = state.t;
     foe.fireAt = state.t + spec.spit.every / pace;
     const atMe = foe.goal === 'me';
     const { player } = state;
-    voyInk(state, foe.x, foe.y, atMe ? player.x + player.vx * 0.5 : home.x, atMe ? player.y + player.vy * 0.5 : home.y - 10, spec.spit.speed * pace, !atMe);
+    // 둘째 막부터 나에게 뱉는 먹물은 세 갈래다
+    for (const off of atMe && state.act > 1 ? spec.spit.fan : [0]) voyInk(state, foe.x, foe.y, atMe ? player.x + player.vx * 0.5 : home.x, atMe ? player.y + player.vy * 0.5 : home.y - 10, spec.spit.speed * pace, !atMe, off);
     emit(state, 'voySpit', { x: foe.x, y: foe.y, id: foe.id });
     return;
   }
@@ -269,7 +282,8 @@ SEA_STEER.octo = (state, foe, dt) => {
   if (state.t < foe.fireAt || d > spec.keep[1] + 60) return;
   foe.phase = 'aim';
   foe.at = state.t;
-  foe.goal = state.rng.chance(0.66) ? 'home' : 'me';
+  foe.glare = 0;
+  foe.goal = state.rng.chance(0.55) ? 'home' : 'me';
 };
 
 // ── 바다뱀 ── 크게 굽이치며 빠르게 와서 등딱지를 문다
@@ -284,7 +298,7 @@ SEA_STEER.eel = (state, foe, dt) => {
     foe.turn = vfFace(foe, SHELL_X, SHELL_Y) + Math.sin(state.t * 6 + foe.ph) * 0.2;
     if (state.t < foe.knockAt) return;
     foe.knockAt = state.t + spec.every / pace;
-    damageLighthouse(state, spec.bite * vfHurt(state), 'eel');
+    damageLighthouse(state, spec.bite * voyHurt(state), 'eel');
     emit(state, 'voyKnock', { x: foe.x, y: foe.y, id: foe.id, kind: 'eel' });
     return;
   }
@@ -310,7 +324,7 @@ SEA_STEER.hermit = (state, foe, dt) => {
     foe.push = k;
     if (k < 1) return;
     foe.at = state.t;
-    damageLighthouse(state, spec.bite * vfHurt(state), 'hermit');
+    damageLighthouse(state, spec.bite * voyHurt(state), 'hermit');
     emit(state, 'voyKnock', { x: to.x, y: to.y, id: foe.id, kind: 'hermit' });
     return;
   }
@@ -368,7 +382,7 @@ SEA_STEER.angler = (state, foe, dt) => {
   if (state.t < foe.knockAt) return;
   foe.knockAt = state.t + spec.every / pace;
   foe.snapAt = state.t;
-  damageLighthouse(state, spec.bite * vfHurt(state), 'angler');
+  damageLighthouse(state, spec.bite * voyHurt(state), 'angler');
   emit(state, 'voyKnock', { x: to.x, y: to.y, id: foe.id, kind: 'angler' });
 };
 
@@ -376,7 +390,7 @@ SEA_STEER.angler = (state, foe, dt) => {
 export function settleFoes(state, dt) {
   const { voyage } = state;
   if (voyage.gnaw) {
-    damageLighthouse(state, Math.min(voyage.gnaw, VOYAGE.latchCap * vfHurt(state)) * dt, 'gnaw');
+    damageLighthouse(state, Math.min(voyage.gnaw, VOYAGE.latchCap * voyHurt(state)) * dt, 'gnaw');
     voyage.gnaw = 0;
   }
   // 등대로 날아온 먹물
@@ -385,7 +399,7 @@ export function settleFoes(state, dt) {
     const shot = shots[i];
     if (shot.kind !== 'ink' || Math.hypot(shot.x - VOYAGE.home.x, shot.y - (VOYAGE.home.y - 8)) > 30) continue;
     shots.splice(i, 1);
-    damageLighthouse(state, VOYAGE_FOES.octo.spit.bite * vfHurt(state), 'ink');
+    damageLighthouse(state, VOYAGE_FOES.octo.spit.bite * voyHurt(state), 'ink');
     emit(state, 'voyInk', { x: shot.x, y: shot.y });
   }
   for (const foe of state.enemies) {

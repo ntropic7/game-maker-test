@@ -175,6 +175,7 @@ function voyBurnBeam(state) {
     foe.litUntil = state.t + VOYAGE_BEAM.tick * 1.6;
     if (!foe.litAt || state.t - foe.litAt > 1.2) emit(state, 'beamCatch', { x: foe.x, y: foe.y, id: foe.id, kind: foe.kind });
     foe.litAt = state.t;
+    if (foe.phase === 'aim') foe.glare = (foe.glare || 0) + VOYAGE_BEAM.tick;
     hits += 1;
     const soft = foe.kind === 'moth' && !foe.elite;
     damageEnemy(state, foe, (soft ? fry : tough * (foe.midboss ? VOYAGE_BEAM.boss * 3 : 1)) * k, 'beam', 0, 0, 0);
@@ -254,8 +255,7 @@ function voyGrow(state) {
   if (!next || state.stats.banked < next.need || state.phase !== 'playing' || lighthouse.pending) return;
   voyage.stage += 1;
   voyage.growAt = state.t;
-  player.maxHearts += next.hearts;
-  healPlayer(state, next.hearts);
+  healPlayer(state, next.heal);
   voyNote(state, next.id);
   emit(state, 'turtleGrow', { stage: voyage.stage, id: next.id, name: next.name, x: lighthouse.x, y: lighthouse.y });
   state.cards.openIn = VOY_CARD_HOLD;

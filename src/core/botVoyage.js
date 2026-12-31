@@ -36,7 +36,7 @@ export function createVoyageBot({ lag = 12, every = 6, care = 1 } = {}) {
         const off = Math.abs(wrapAngle(Math.atan2(foe.y - SEA_HOME.y, foe.x - SEA_HOME.x) - a));
         if (off > 0.5) continue;
         const spec = VOYAGE_FOES[foe.kind];
-        sum += (foe.midboss ? 6 : foe.bossPart ? 16 : foe.voy === 'fry' ? 1 : 3 + 2 * ((spec && spec.cost) || 1)) * (1 - off * 0.9) / (1 + gap / 130);
+        sum += (foe.midboss ? 6 : foe.bossPart ? 16 : foe.phase === 'aim' && foe.goal === 'home' ? 14 : foe.voy === 'fry' ? 1 : 3 + 2 * ((spec && spec.cost) || 1)) * (1 - off * 0.9) / (1 + gap / 130);
       }
       if (sum > most) { most = sum; best = a; }
     }
@@ -68,13 +68,19 @@ export function createVoyageBot({ lag = 12, every = 6, care = 1 } = {}) {
     let best = null;
     let score = -Infinity;
     const put = (x, y, worth, id) => {
-      if (Math.abs(x - SEA_HOME.x) > room.side - 4 || y > SEA_HOME.y + room.down - 6 || y < SEA_HOME.y - 330) return;
+      if (Math.abs(x - SEA_HOME.x) > room.side - 4 || y > SEA_HOME.y + room.down - 6 || y < SEA_HOME.y - 345) return;
       const d = Math.hypot(x - player.x, y - player.y);
       const s = worth * 300 - d + (target === id ? 40 : 0);
       if (s > score) { score = s; best = { x, y, id }; }
     };
     if (!full) for (const v of state.lost) if (v.afloat && v.status !== 'hiding') put(v.x + voyage.flowX * 0.4, v.y + voyage.flowY * 0.4, 1, v.id);
     for (const item of state.pickups) if (item.kind !== 'mote') put(item.x, item.y + voyage.flowY * 0.4, item.kind === 'heal' ? (low ? 2.4 : player.hearts < player.maxHearts ? 1.2 : 0.2) : 1.1, item.id);
+    // 보스와 싸울 때: 무기가 닿게 보스 옆구리에 붙는다(다올은 실을 두르려고 조금씩 오간다)
+    if (boss && !boss.airborne && boss.state !== 'enter' && !low) {
+      const s = Math.sign(player.x - boss.x) || 1;
+      const sway = state.experiment === 'weaver' ? Math.sin(state.t * 1.6) * 60 : 0;
+      put(boss.x + s * (boss.radius + 62), boss.y + 84 + sway, 0.9, 'boss');
+    }
     if (gripped) for (const part of boss.part) if (!part.dead) { const a = Math.atan2(part.y - SEA_HOME.y, part.x - SEA_HOME.x); put(SEA_HOME.x + Math.cos(a) * 172, SEA_HOME.y + Math.sin(a) * 160, 1.6, `part${part.id}`); }
     const press = hot ? hot.most : 0;
     target = best ? best.id : null;
@@ -98,7 +104,7 @@ export function createVoyageBot({ lag = 12, every = 6, care = 1 } = {}) {
       if (Math.abs(foe.x - player.x) > 380 || Math.abs(foe.y - player.y) > 420) continue;
       if (foe.midboss) { if (foe.state !== 'enter' && foe.state !== 'reel') T.foes.push({ x: foe.x, y: foe.y, vx: 0, vy: 0, r: foe.radius + 16, w: 2.6 }); continue; }
       if (foe.kind === 'shark' && (foe.phase === 'aim' || foe.phase === 'dash')) {
-        const left = foe.phase === 'aim' ? 0.95 - (state.t - foe.at) : 0;
+        const left = foe.phase === 'aim' ? foe.aimFor - (state.t - foe.at) : 0;
         T.bands.push({ x: foe.x, y: foe.y, dx: Math.cos(foe.aim), dy: Math.sin(foe.aim), len: foe.len, w: foe.radius + 18, from: Math.max(0, left - 0.05), to: left + foe.len / 480 + 0.1, k: 2.4 });
         continue;
       }

@@ -23,6 +23,8 @@ export function damageLighthouse(state, amount, cause = 'gnaw', cap = Infinity) 
   if (!(amount > 0) || state.phase !== 'playing' || lighthouse.hp <= 0) return;
   lighthouse.hp = Math.max(0, lighthouse.hp - amount);
   state.stats.beaconLost = (state.stats.beaconLost || 0) + amount;
+  const by = state.stats.beaconBy ||= {}; // 까닭마다 깎인 몫(재는 틀 · 판 기록)
+  by[cause] = (by[cause] || 0) + amount;
   // 갉을 때마다 내지 않고 0.5초에 한 번까지(연출·소리 과부하 방지)
   if (state.t - (lighthouse.hitAt ?? -9) >= BEACON.hitEventGap || lighthouse.hp <= 0) {
     lighthouse.hitAt = state.t;

@@ -113,7 +113,8 @@ export function createSeaMobFx({ ctx, camera, particles, sprites, water }) {
         addTrauma(camera, 0.2);
         return true;
       case 'voyFlinch':
-        particles.burst(x, y - 8, 10, { kind: 'star', color: '#ffe08a', speed: 190, life: 0.5, size: 3 });
+        particles.burst(x, y - 8, event.light ? 14 : 10, { kind: 'star', color: event.light ? '#fff2c0' : '#ffe08a', speed: event.light ? 240 : 190, life: 0.5, size: 3 });
+        if (event.light) water.ring(x, y, 10, 62, 0.34, '#fff0b8', 7); // 눈이 부셔 물러난다
         return true;
       case 'voyBurst': {
         if (!near) return true;
@@ -525,7 +526,7 @@ export function createSeaMobFx({ ctx, camera, particles, sprites, water }) {
         const k = (now - foe.at) / boom.fuse;
         dangerRing(foe.x, foe.y, boom.r, k, k > 0.55 && blinkOn);
       } else if (foe.kind === 'shark' && foe.phase === 'aim') {
-        const k = clamp((now - foe.at) / VOYAGE_FOES.shark.charge.aim, 0, 1);
+        const k = clamp((now - foe.at) / (foe.aimFor || 1), 0, 1);
         const hot = k > 0.7 && blinkOn;
         const half = foe.radius + 3;
         ctx.save();

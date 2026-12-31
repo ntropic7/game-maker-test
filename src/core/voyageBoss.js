@@ -5,7 +5,7 @@
 // 상태(boss.state): 'enter' 솟는다 · 'walk' 겨눈다 · 'reel' 끊겨서 젖혀졌다 · 그 밖은 공격마다(VB_MOVES의 이름 그대로)
 // 사건: voyBossPart { x, y, id, kind, dur } · voyBossCut { x, y, id, kind } · voyBossBite { x, y, kind } · voyBossDown { x, y, kind, last } · voySurge { x, y }
 import { SEA_HOME, VOYAGE_BOSS, VOYAGE_PRESS } from './voyageTable.js';
-import { SHELL_X, SHELL_Y, shellPoint } from './voyageHull.js';
+import { SHELL_X, SHELL_Y, shellPoint, voyHurt } from './voyageHull.js';
 import { voyLight, voyNote, voyPeople, voyShock, voySpawn } from './voyage.js';
 import { voyBall, voyEnter, voyLead } from './voyageFoes.js';
 import { addHazard, spawnEnemy, syncMidboss } from './enemies.js';
@@ -48,7 +48,6 @@ export function voyBossSpawn(state, kind) {
 const vbQuick = boss => (boss.enraged ? 1.28 : boss.phase2 ? 1.12 : 1);
 const vbMore = (state, from) => (state.step >= from ? 1 : 0);
 const vbFree = state => state.phase === 'playing';
-const vbHurt = state => VOYAGE_PRESS.hurt[state.step - 1];
 
 // ── 등대를 치는 몸(금빛) ── 무기가 저절로 겨누는 적이다. 쓰러뜨리면 그 공격이 끊긴다
 function vbPart(state, boss, kind, x, y, dur, weak, extra = {}) {
@@ -81,7 +80,7 @@ function vbCut(state, boss, stun, share = 0.02) {
 const vbPartsLeft = boss => boss.part.reduce((n, part) => n + (part.dead ? 0 : 1), 0);
 function vbBite(state, boss, amount) {
   state.voyage.bites = (state.voyage.bites || 0) + 1;
-  damageLighthouse(state, amount * vbHurt(state), boss.kind);
+  damageLighthouse(state, amount * voyHurt(state), boss.kind);
   emit(state, 'voyBossBite', { x: SEA_HOME.x, y: SEA_HOME.y, kind: boss.kind, id: boss.id });
 }
 // 등대가 터지면 등대에 붙은 것이 모두 떨어져 나간다(voyageStep이 맡기기 결과를 보고 부른다)
