@@ -60,7 +60,7 @@ export function computeRank(state) {
   const growth = { id: 'growth', label: '성장', max: 10, score: Math.min(10, evolutions * RANK.evoEach + Math.max(0, state.level - RANK.levelFrom) * 0.5), note: `레벨 ${state.level} · 진화 ${evolutions}` };
   // v0.35 항해: 등대와 대폭발 대신 들이받아 부순 배와 이어 부순 배를 센다
   const parts = (voyage ? [
-    { id: 'rescue', label: '구출', max: 35, score: 35 * Math.min(1, voyage.saved / VOYAGE_RANK.saved), note: `${voyage.saved}명` },
+    { id: 'rescue', label: '구출', max: 35, score: 35 * Math.min(1, voyage.saved / VOYAGE_RANK.saved), note: `${voyage.saved.toLocaleString('en-US')}명` },
     { id: 'dawn', label: '클리어', max: 20, score: dawn ? 20 : 10 * progress, note: dawn ? '성공' : '실패' },
     { id: 'ram', label: '충파', max: 15, score: 15 * Math.min(1, voyage.rams / VOYAGE_RANK.rams), note: `${voyage.rams}번` },
     { id: 'chain', label: '연속', max: 10, score: 10 * Math.min(1, voyage.bestChain / VOYAGE_RANK.chain), note: `${voyage.bestChain}척` },

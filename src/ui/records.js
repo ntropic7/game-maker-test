@@ -3,7 +3,7 @@
 // 데이터는 Core-M runHistory(profile)(최신 먼저, 사본, rescued · char 채움). 이 모듈은 마크업과 기록 → 결과 요약 바꾸기만 맡는다(순수).
 import { formatTime } from '../save.js';
 import { icon, uiCharFace } from './icons.js';
-import { uiEsc, uiShardIcon } from './bag.js';
+import { uiCount, uiEsc, uiShardIcon } from './bag.js';
 import { UI_RANK_GRADES, uiCharById } from './result.js';
 import { uiV22Text } from './v22copy.js';
 
@@ -43,7 +43,7 @@ export function uiRecordCells(entry) {
     result: entry && entry.result === 'dawn' ? R.dawn : entry && entry.result ? R.fallen : '',
     act: act ? uiV22Text('records.act', { n: act }) : '',
     time: time != null ? uiV22Text('records.time', { time: formatTime(time) }) : '',
-    rescued: rescued != null ? uiV22Text('records.rescued', { n: rescued }) : '',
+    rescued: rescued != null ? uiV22Text('records.rescued', { n: uiCount(rescued) }) : '',
     shards,
     grade: rank ? rank.grade : null,
     date: uiRecordDate(entry && entry.at),

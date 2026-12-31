@@ -299,7 +299,7 @@ export function uiVillageMarkup(profile, opts = {}) {
         <header class="vl-top">
           <span class="vl-chip vl-shards" id="village-shards" role="img" aria-label="${uiEsc(uiVShardsLabel(view.shards))}"><i aria-hidden="true">${uiShardIcon()}</i><b aria-hidden="true">${uiCount(view.shards)}</b></span>
           <h2 class="vl-title" id="village-title" tabindex="-1">${uiGx(V.name)}</h2>
-          <span class="vl-chip vl-people" id="village-people" role="img" aria-label="${uiEsc(uiVPeopleLabel(view.people))}"><i aria-hidden="true">${icon('people')}</i><b aria-hidden="true">${view.people}</b></span>
+          <span class="vl-chip vl-people" id="village-people" role="img" aria-label="${uiEsc(uiVPeopleLabel(view.people))}"><i aria-hidden="true">${icon('people')}</i><b aria-hidden="true">${uiCount(view.people)}</b></span>
         </header>
       </div>
       ${opts.firstVisit && V.firstVisit ? `<p class="vl-first" id="village-first">${uiEsc(V.firstVisit)}</p>` : ''}
