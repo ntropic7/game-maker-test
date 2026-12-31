@@ -434,7 +434,7 @@ export function createTurtleFx({ ctx, camera, particles, sprites, water }) {
     if (!fill) {
       const c = white ? '255,238,176' : hot ? '255,158,48' : '255,190,84';
       fill = ctx.createLinearGradient(0, 0, reach + 26, 0);
-      for (const [at, k] of [[0, 0.05], [0.1, 0.62], [0.2, 1], [0.66, 0.86], [0.9, 0.42], [1, 0]]) fill.addColorStop(at, `rgba(${c},${k})`);
+      for (const [at, k] of [[0, 0.05], [0.1, 0.62], [0.2, 1], [0.58, 0.88], [0.78, 0.5], [0.9, 0.17], [1, 0]]) fill.addColorStop(at, `rgba(${c},${k})`);
       if (grads.size > 60) grads.clear();
       grads.set(key, fill);
     }

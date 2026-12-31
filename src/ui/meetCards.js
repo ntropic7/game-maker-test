@@ -55,10 +55,10 @@ export const UI_MEET_CARDS = Object.freeze({
   fish: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.fish, icon: 'fish', what: '불빛을 보고 떼로 몰려듭니다. 등대에 붙어서 갉아먹습니다.', how: '' }), // FRY_GNAW · latchCap
   crab: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.crab, icon: 'kingCrab', what: '거북 등으로 기어올라 등대를 두드립니다.', how: '' }), // bite 0.8 · every 1.1
   star: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.star, icon: 'star', what: '등대 꼭대기에 달라붙어서 불빛을 가립니다.', how: '' }), // cling 7초
-  shark: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.shark, icon: 'fish', what: '등대 주변을 돌다가 붉은 길을 따라 달려듭니다.', how: '겨누고 있을 때 많이 때리면 물러납니다.' }), // charge.aim 0.95초 · 체력의 4할
+  shark: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.shark, icon: 'fish', what: '등대 주변을 돌다가 붉은 길을 따라 달려듭니다.', how: '겨누고 있을 때 불빛을 비추면 물러납니다.' }), // charge.aim 0.95초(등대로는 1.5초) · VOYAGE_BEAM.glare 0.3초 · 많이 때려도(체력의 4할) 물러난다
   puffer: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.puffer, icon: 'fish', what: '떠다니다가 가까이 오면 부풀어서 터집니다.', how: '멀리서 잡으면 주변 적이 다칩니다.' }), // boom r 78 · hurt 1.5
   jelly: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.jelly, icon: 'jelly', what: '물에 떠 있습니다. 붉은 고리가 다 차면 번쩍합니다.', how: '번쩍할 때만 떨어져 있으면 됩니다.' }), // zap r 62
-  octo: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.octo, icon: 'octo', what: '멀리서 등대와 배에 먹물을 뱉습니다.', how: '등대로 날아가는 먹물은 불빛에 닿으면 사라집니다.' }), // spit · voyInk home
+  octo: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.octo, icon: 'octo', what: '멀리서 등대와 배에 먹물을 뱉습니다.', how: '불빛을 비추면 뱉지 못합니다. 등대로 날아가는 먹물도 사라집니다.' }), // VOYAGE_BEAM.glare 0.3초 · voyInk home
   eel: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.eel, icon: 'fish', what: '굽이치면서 빠르게 다가와 거북을 뭅니다.', how: '' }), // speed 128
   hermit: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.hermit, icon: 'kingCrab', what: '느리지만 아주 단단합니다. 거북을 들이받습니다.', how: '' }), // units 5.5 · bite 3.2
   angler: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.angler, icon: 'fish', what: '가짜 등불로 물에 빠진 주민을 꾀어서 삼킵니다.', how: '잡으면 삼킨 주민이 모두 풀려납니다.' }), // lure 250 · belly
