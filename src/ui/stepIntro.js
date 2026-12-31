@@ -30,7 +30,7 @@ export function uiStepIntroHtml(night, n) {
     ? `<div class="si-card mob"><img src="${mob}" alt="" draggable="false"><p><small>새 몬스터</small><b>${uiEsc(MONSTER_NAMES[mobId] || mobId)}</b><span>${uiEsc(uiStepRule(n, night))}</span></p></div>`
     : uiStepRule(n, night) ? `<div class="si-card"><p>${step.id === 'moon' ? '<small>보스</small>' : ''}<b>${uiEsc(uiStepRule(n, night))}</b></p></div>` : '';
   const penalty = uiStepPenalty(n, night) ? `<div class="si-card bad"><p><small>페널티</small><b>${uiEsc(uiStepPenalty(n, night))}</b></p></div>` : '';
-  const hard = [uiStepHard(n, night), uiStepHeal(n, night)].filter(Boolean);
+  const hard = [uiStepHard(n), uiStepHeal(n)].filter(Boolean);
   return `<div class="si-body s-${step.id}">
       <i class="si-icon" aria-hidden="true">${icon(UI_STEP_ICON[step.id])}</i>
       <p class="si-no">${uiEsc(uiNodeName(night, step.n))}</p>

@@ -28,31 +28,18 @@ const OBJ_TEXT = Object.freeze({
 
 const objMake = (key, text, tone, icon, extra = {}) => ({ key, text, tone, icon, ...extra });
 
-// v0.35 항해하는 밤에는 등대로 오라는 말이 없다. 금빛이면 들이받는다는 것 하나만 말하고, 한 번 해 본 것은 다시 말하지 않는다
+// 갯마을: 보스가 등대를 붙들었을 때만 말한다(그 밖에는 과수원과 같은 말)
 const OBJ_SEA = Object.freeze({
-  finish: objMake('sea:finish', '들이받아 끝내세요!', 'gold', 'sea-ram'),
-  crack: objMake('sea:crack', '빛나는 배를 들이받으세요!', 'gold', 'sea-ram'),
-  claw: objMake('sea:claw', '빛나는 집게를 들이받으세요!', 'gold', 'sea-ram'),
-  arm: objMake('sea:arm', '빛나는 다리를 들이받으세요!', 'gold', 'sea-ram'),
-  head: objMake('sea:head', '빛나는 머리를 들이받으세요!', 'gold', 'sea-ram'),
+  grip: objMake('sea:claw', '등대를 움켜쥔 집게를 떼어 내세요!', 'danger', 'tower'),
+  hug: objMake('sea:arm', '등대를 감은 다리를 끊으세요!', 'danger', 'tower'),
 });
-function objSea(state) {
-  const { voyage } = state;
-  const { boss } = voyage;
-  if (boss && !boss.dead) {
-    if (boss.cracked) return OBJ_SEA.finish;
-    if (boss.ramOpen > state.t) return voyage.rammed.head ? null : OBJ_SEA.head;
-    const part = boss.part.find(item => !item.dead && item.ramOpen > state.t);
-    return part && !voyage.rammed[part.kind] ? OBJ_SEA[part.kind] : null;
-  }
-  return !voyage.rams && state.enemies.some(foe => foe.cracked && !foe.dead) ? OBJ_SEA.crack : null;
-}
 
 export function objectiveFor(state) {
   if (!state || !state.player || ['dawn', 'fallen', 'ended'].includes(state.phase)) return null;
-  if (state.voyage) return objSea(state);
   if (state.firstNight && state.tutorial && !state.tutorial.done && OBJ_STEP[state.tutorial.step]) return OBJ_STEP[state.tutorial.step];
   const enemies = state.enemies || [];
+  const foe = state.voyage && state.voyage.boss;
+  if (foe && !foe.dead && OBJ_SEA[foe.state]) return OBJ_SEA[foe.state];
   const owl = enemies.find(enemy => enemy.kind === 'owl' && !enemy.dead && enemy.state === 'carry' && enemy.carrying);
   if (owl) return owl.carrying.seal ? objMake('owl:seal', OBJ_TEXT.owlSeal, 'danger', 'seal') : objMake('owl', OBJ_TEXT.owl, 'danger', 'moth');
   if ((state.lost || []).some(item => item.nest && !item.seal)) return objMake('nest', OBJ_TEXT.nest, 'danger', 'nest');

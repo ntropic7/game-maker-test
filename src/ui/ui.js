@@ -1146,7 +1146,7 @@ export function createUI(root, handlers) {
     const info = uiStepOf(step);
     const line = '<i class="nc-line" aria-hidden="true"></i>';
     card.innerHTML = step > 1
-      ? `<span class="nc-top">${line}<span class="nc-icon" aria-hidden="true">${icon(UI_STEP_ICON[info.id])}</span><span class="nc-name">${uiEsc(uiStepName(step))}</span>${line}</span><span class="nc-rule">${uiStepMob(step, night) || uiEsc(uiStepRule(step, night))}</span>${uiStepPenalty(step, night) ? `<span class="nc-penalty"><small>페널티</small>${uiEsc(uiStepPenalty(step, night))}</span>` : ''}<span class="nc-hard">${uiEsc([uiStepHard(step, night), uiStepHeal(step, night)].filter(Boolean).join(' · '))}</span>`
+      ? `<span class="nc-top">${line}<span class="nc-icon" aria-hidden="true">${icon(UI_STEP_ICON[info.id])}</span><span class="nc-name">${uiEsc(uiStepName(step))}</span>${line}</span><span class="nc-rule">${uiStepMob(step, night) || uiEsc(uiStepRule(step, night))}</span>${uiStepPenalty(step, night) ? `<span class="nc-penalty"><small>페널티</small>${uiEsc(uiStepPenalty(step, night))}</span>` : ''}<span class="nc-hard">${uiEsc([uiStepHard(step), uiStepHeal(step)].filter(Boolean).join(' · '))}</span>`
       : `${line}<span class="nc-icon" aria-hidden="true">${icon(UI_NIGHT_ICON[night] || 'tree')}</span><span class="nc-name">${uiEsc(name)}</span>${line}`;
     card.className = `night-card night-${night}${step > 1 ? ` has-step s-${info.id}` : ''}`;
     card.hidden = false;

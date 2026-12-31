@@ -117,7 +117,7 @@ export function uiStartBlock(profile, selected, opts = {}) {
   const char = uiCharById(selected);
   const night = opts.night || 'orchard';
   const step = Math.max(1, Number(opts.step) || 1);
-  const sub = step > 1 ? `<small class="sb-sub">${uiEsc(`${uiStepHard(step, night)} · ${uiStepGain(step)}`)}</small>` : ''; // 단계 이름은 바로 위 칸에 있다
+  const sub = step > 1 ? `<small class="sb-sub">${uiEsc(`${uiStepHard(step)} · ${uiStepGain(step)}`)}</small>` : ''; // 단계 이름은 바로 위 칸에 있다
   // 캐릭터 정보(무기 넷 · 진화 · 요령)는 세 캐릭터 모두
   const info = `<button class="icon-button char-info" id="char-info" type="button" aria-label="${uiEsc(`${char.name} 정보 보기`)}">${icon('info')}</button>`;
   return `<p class="char-desc" id="char-desc"><b>${uiEsc(char.name)}</b>${uiEsc(char.desc)}</p>

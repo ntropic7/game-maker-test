@@ -40,7 +40,7 @@ function noteHit(state, target, amount, real, cause, source, dead, boss) {
 // 때린 것(한 방)과 스치는 것(불 · 안개 · 장판처럼 조금씩 계속 들어가는 피해)을 가른다.
 // 한 방: 방향과 세기를 적에게 적어 두고(그림이 읽어 납작 눌렸다 튕긴다) 작은 몹은 아주 짧게 움찔한다.
 // 스치는 것: 번쩍이지 않는다. 0.5초마다 모인 만큼을 숫자로만 알린다(전에는 이것까지 번쩍여 떼 전체가 깜빡였다).
-const HIT_TICKS = new Set(['burn', 'ember', 'emberPool', 'breath', 'hole', 'halo', 'crater', 'fire', 'stitch', 'veil', 'kiteLine']);
+const HIT_TICKS = new Set(['burn', 'ember', 'emberPool', 'breath', 'hole', 'halo', 'crater', 'fire', 'stitch', 'veil', 'kiteLine', 'beam']);
 const HIT_STAGGER = Object.freeze({ moth: 0.13, gnawer: 0.12, apple: 0.1, worm: 0.12, spiderling: 0.13, biter: 0.09, spider: 0.08, burr: 0.08, hopper: 0.1, starbug: 0.08 });
 const HIT_STAGGER_GAP = 0.5; // 한 번 움찔한 뒤 이만큼은 다시 움찔하지 않는다(빠른 무기가 적을 세워 두지 못하게)
 const HIT_TICK_SHOW = 0.5;
@@ -82,7 +82,7 @@ function markHit(state, enemy, amount, cause, dirX, dirY) {
 // v0.28 주워 쓰는 판은 상한이 더 낮다(kit.KIT_SOAK). loose = 기절처럼 더 받는 때의 배율
 function soakBoss(state, b, amount, loose = 1) {
   const spec = state.draft ? KIT_SOAK : BOSS_SOAK;
-  const cap = b.maxHp * (b.soakCap || spec.perSec) * loose; // soakCap = v0.35 바다의 보스(voyageTable.js)
+  const cap = b.maxHp * (b.soakCap || spec.perSec) * loose; // soakCap = 바다의 보스(voyageTable.js)
   b.soak = Math.max(0, (b.soak || 0) - cap * (state.t - (b.soakAt ?? state.t)));
   b.soakAt = state.t;
   const full = Math.min(amount, Math.max(0, cap * spec.burst - b.soak));
@@ -107,7 +107,6 @@ export function damageEnemy(state, enemy, amount, cause, dirX = 0, dirY = 0, kno
   // v0.22 어둠 껍데기(captives.js): 닫힌 동안 무기 피해 ×0.2(금 간 뒤 ×0.6), "팅" 사건. 등대 폭발은 껍데기와 상관없다.
   if (enemy.shell && enemy.shell.on && cause !== 'burst') amount *= shellHit(state, enemy);
   if (enemy.midboss && cause !== 'burst' && state.night.acts) amount = soakBoss(state, enemy, amount);
-  if (enemy.hull) amount = Math.min(amount, Math.max(0, enemy.hp - enemy.hull)); // v0.35 해적선: 탄으로는 금이 갈 만큼까지만 깎인다. 부수는 것은 뱃머리(voyage.js)
   enemy.hp -= amount;
   const tick = markHit(state, enemy, amount, cause, dirX, dirY);
   if (state.draft) noteHit(state, enemy, amount, Math.max(0, Math.min(amount, enemy.hp + amount)), cause, null, enemy.hp <= 0, false);
@@ -131,7 +130,7 @@ export function killEnemy(state, enemy, cause, amount = 0) {
     if (state.stats.byCause) state.stats.byCause[cause] = (state.stats.byCause[cause] || 0) + 1; // v0.18 원인별 처치(무기 몫)
     // v0.19 종류별 처치(도감·결과). 우두머리는 elite로 따로 센다.
     const kinds = state.stats.kinds || (state.stats.kinds = {});
-    const kindKey = enemy.skin === 'ghost' ? 'ghostShip' : enemy.elite && !enemy.hull ? 'elite' : (!enemy.midboss && enemy.look) || enemy.kind; // v0.33 마을마다 다른 몹은 도감도 따로다(보스의 look은 단계 숫자). v0.35 유령선과 기함도 제 이름으로
+    const kindKey = enemy.elite && !enemy.voy ? 'elite' : (!enemy.midboss && enemy.look) || enemy.kind; // v0.33 마을마다 다른 몹은 도감도 따로다(보스의 look은 단계 숫자). v0.35 유령선과 기함도 제 이름으로
     kinds[kindKey] = (kinds[kindKey] || 0) + 1;
     if (state.stats.firstKillAt === null) state.stats.firstKillAt = state.t;
     state.combo.count = state.combo.timer > 0 ? state.combo.count + 1 : 1;

@@ -97,25 +97,6 @@ export function tlCrowd(state, x, y, range, r, skip = null) {
   }
   return { x: best.x, y: best.y, n: bestN };
 }
-// 바다의 배는 멀리서부터 보이고 그 거리에서 쏜다: 가까이 와야 닿던 다올의 장판 · 침 · 올가미는 바다에서 더 멀리 던진다
-// (쪽배가 보인 뒤 금이 갈 때까지 피오 1.4초 · 도담 1.2초인데 다올만 2.7초였다)
-const TL_SEA_LOOK = 1.6;
-export const tlSeaLook = (state, look) => (state.voyage ? look * TL_SEA_LOOK : look);
-// 바다의 배는 한자리에 서 있지 않다: 배를 겨눠 던진 것(다올의 장판 · 연꽃)은 그 배에 올라붙어 함께 간다. 물 위에 깔면 배가 그냥 지나가 버린다
-export function tlBoard(state, item) {
-  if (!state.voyage) return;
-  if (item.ship === undefined) {
-    item.ship = null;
-    let near = 14 ** 2;
-    for (const enemy of state.grid.query(item.x, item.y, 60, tlQuery)) {
-      const d = enemy.hull && tlLive(enemy) ? dist2(enemy.x, enemy.y, item.x, item.y) : Infinity;
-      if (d < near) { near = d; item.ship = enemy; }
-    }
-  }
-  if (!item.ship || item.ship.dead) return;
-  item.x = item.ship.x;
-  item.y = item.ship.y;
-}
 // (x, y)를 지나는 길이 len의 줄 가운데 적이 가장 많이 걸리는 방향. from부터 n가지를 견준다(일섬)
 const tlLined = [];
 export function tlBestLine(state, x, y, len, half, n, from = 0) {

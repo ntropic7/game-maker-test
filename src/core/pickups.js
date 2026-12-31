@@ -12,6 +12,7 @@ import { damageEnemy, damageBoss } from './damage.js';
 import { healPlayer } from './player.js';
 import { addPickup } from './loot.js';
 import { applyChestRewards, resumeAfterChest, openChestWindow } from './lighthouse.js';
+import { VOYAGE } from './voyageTable.js';
 
 const pickupBombHits = [];
 const SIM_HZ_FOR_CHEST = 60; // 상자 저절로 받기: stepNight 한 번 = 1/60초로 센다(상자 창에서는 게임 시간이 멈춰 있다)
@@ -32,7 +33,9 @@ export function updatePickups(state, dt) {
 }
 
 // 빛 방울: 줍기 반지름(40 × 바람 방울) 안에 들면 가속해 날아와 먹힌다. 자석이 붙인 방울(eta)은 남은 시간 안에 도착한다.
+// v0.38 갯마을: 빼앗겼던 등대의 빛이라 저절로 등대로 돌아간다(잠깐 떠 있다가 VOYAGE.motes만큼 빨라지며)
 function pickupMotes(state, dt) {
+  if (state.voyage) { pickupHome(state, dt); return; }
   const spec = ECONOMY.motes;
   const { player } = state;
   const reach = spec.pickR * gearMult(state, 'magnet');
@@ -83,6 +86,34 @@ function pickupMotes(state, dt) {
   }
 }
 
+function pickupHome(state, dt) {
+  const spec = VOYAGE.motes;
+  const { x, y } = VOYAGE.home;
+  const top = y - 60; // 등대 몸통 가운데로 빨려 든다
+  const { pickups } = state;
+  let gained = 0;
+  let write = 0;
+  for (const pickup of pickups) {
+    if (pickup.kind === 'mote' && state.t - pickup.born >= spec.wait) {
+      pickup.fly = true;
+      const dx = x - pickup.x;
+      const dy = top - pickup.y;
+      const d = Math.hypot(dx, dy) || 1;
+      pickup.speed = (pickup.speed || spec.speed) + spec.gain * dt;
+      const step = Math.min(d, pickup.speed * dt);
+      pickup.x += (dx / d) * step;
+      pickup.y += (dy / d) * step;
+      if (d - step <= spec.near) { gained += pickup.value; continue; }
+    }
+    pickups[write++] = pickup;
+  }
+  pickups.length = write;
+  if (!gained) return;
+  state.stats.motes += gained;
+  addLight(state, gained, 'mote');
+  moteGainState(state).amount += gained;
+}
+
 function moteGainState(state) {
   if (!state.moteFx) state.moteFx = { amount: 0, at: -1 };
   return state.moteFx;
@@ -92,7 +123,8 @@ function moteGainState(state) {
 function flushMoteGain(state) {
   const fx = state.moteFx;
   if (!fx || fx.amount <= 0 || state.t - fx.at < ECONOMY.motes.gainGap) return;
-  emit(state, 'moteGain', { amount: fx.amount, x: state.player.x, y: state.player.y, total: state.light });
+  const at = state.voyage ? VOYAGE.home : state.player; // 갯마을의 빛은 등대로 든다
+  emit(state, 'moteGain', { amount: fx.amount, x: at.x, y: at.y, total: state.light });
   fx.amount = 0;
   fx.at = state.t;
 }

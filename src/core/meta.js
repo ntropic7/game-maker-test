@@ -10,7 +10,6 @@ import { META, WEAPON_SEALS, STAGE_STEPS, EMBER_POWERS } from './config.js';
 import { GAME_VERSION } from './config.js';
 import { ITEM_BY_ID, itemChar, charWeapons, addTrialWeapon } from './items.js';
 import { emit, announce } from './run.js';
-import { VOYAGE_PAY } from './voyageTable.js';
 import { GROWTH_COPY } from './growthCopy.js';
 import { KIT_SALE, KIT_WEAPON_BY_ID, KIT_LEGENDS, kitFor, kitForgeIds, kitOpen } from './kit.js';
 
@@ -254,7 +253,6 @@ export function metaSummary(state) {
     difficulty: state.difficulty,
     step: state.step, // 빠뜨리면 2~4단계 엽전이 1단계와 같아진다(v0.27 개발 중 실제로 그랬다)
     embers: state.embers,
-    voyage: Boolean(state.voyage), // 빠뜨리면 바다에서 태운 사람이 한 명 한 닢으로 세어진다
   });
   return out;
 }
@@ -277,7 +275,7 @@ export function shardsFor(summary) {
   // 옛 요약(중간 보스 수가 없다)은 중간 보스 처치 시각이 있으면 1마리로 센다
   const midbosses = s.midbossKills != null ? count(s.midbossKills) : s.midbossDefeatedAt != null ? 1 : 0;
   const sealCash = count(s.sealCash);
-  add('villagers', banked, Math.floor(banked * spec.perVillager * (s.voyage ? VOYAGE_PAY : 1))); // v0.35 항해는 태우는 사람이 네 배쯤이다
+  add('villagers', banked, Math.floor(banked * spec.perVillager));
   add('time', time, Math.floor(time / spec.perSeconds));
   add('kills', kills, Math.floor(kills / spec.perKills));
   add('midboss', midbosses, midbosses * spec.midboss);

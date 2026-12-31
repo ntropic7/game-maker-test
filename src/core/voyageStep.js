@@ -1,10 +1,12 @@
-// v0.35 항해하는 밤의 한 틱. 등대를 오가는 밤(sim.stepNight)과 하는 일이 달라 순서를 따로 둔다: 막 · 떼 · 사건 · 물때 · 습격 · 맡기기가 없고
-// 길(voyageRoute.js) → 적 → 배(voyage.js) → 보스(voyageBoss.js) → 무기의 차례로 돈다. 무기와 카드 창은 두 밤이 같은 것을 쓴다.
+// v0.38 갯마을 한 틱. 과수원(sim.stepNight)과 같은 규칙 파일을 쓰되 다섯이 다르다: 막 · 떼 · 사건표 자리에 바닷길(voyageRoute.js),
+// 단계 규칙 자리에 물과 하늘(voyageWater.js)이 돌고, 등대 불빛과 거북(voyage.js) · 거북의 장비(voyageParts.js) · 바다의 보스(voyageBoss.js)가 더 있다.
+// 줄 · 맡기기 · 대폭발 · 등대 체력 · 무기와 카드는 과수원의 것을 그대로 부른다.
 import { updatePlayer } from './player.js';
-import { recordTrail, updateLine } from './line.js';
-import { mothUnit, updateEnemies, updateHazards, settleEnemyDeaths } from './enemies.js';
+import { recordTrail, updateLine, updateLost } from './line.js';
+import { updateEnemies, updateHazards, settleEnemyDeaths } from './enemies.js';
 import { updateFiring, updateShots, updateTailLantern, updateCannon, updateComet, updateTwinCannon } from './combat.js';
 import { startDawn, updateLighthouse } from './lighthouse.js';
+import { updateBeacon } from './beacon.js';
 import { updateMoves } from './bossMoves.js';
 import { updateThread } from './thread.js';
 import { updatePractice } from './practice.js';
@@ -17,27 +19,31 @@ import { updateEmbers } from './emberRun.js';
 import { updateForms } from './evoForms.js';
 import { updateTools } from './tools.js';
 import { updateElements } from './elements.js';
-import { smashElement } from './traits.js';
-import { setupVoyage, updateVoyage, voyAfterDeaths } from './voyage.js';
+import { setupVoyage, updateVoyage, voyJoin, voySpin, voyTow } from './voyage.js';
+import { settleFoes } from './voyageFoes.js';
 import { setupRoute, updateRoute, voyageOver } from './voyageRoute.js';
-import { updateVoyBoss } from './voyageBoss.js';
+import { settleVoyBoss, updateVoyBoss, voyBossBurst } from './voyageBoss.js';
 import { updateWater } from './voyageWater.js';
-import { partsOnRam, partsThorn, updateParts } from './voyageParts.js';
+import { partsOnBank, updateParts } from './voyageParts.js';
 
 // 판을 열 때(sim.startNight)
 export function startVoyage(state) {
   setupVoyage(state);
-  if (!state.voyage) return;
-  setupRoute(state);
-  state.voyage.onRam.push(partsOnRam, (st, foe) => smashElement(st, foe, mothUnit(st))); // 배의 장비 · 진화한 무기의 속성
-  state.voyage.onBump = partsThorn;
+  if (state.voyage) setupRoute(state);
 }
 
-// 도담이 세운 것은 배에 매달려 함께 간다(바다에 두고 가면 8초 만에 화면 밖이다)
-function voyTow(state, dt) {
-  const { builds, voyage } = state;
-  if (!builds) return;
-  for (const list of [builds.turrets, builds.mines, builds.totems, builds.scarecrows, builds.fires, builds.afterBursts]) for (const item of list) item.y += voyage.vy * dt;
+// 등대가 한 일(맡기기 시작 · 터짐)을 보고 불빛 · 북 · 폭탄이 뒤따른다. 이번 틱에 새로 난 사건만 읽는다
+function vsAnswer(state, from) {
+  const { events } = state;
+  for (let i = from; i < events.length; i++) {
+    const event = events[i];
+    if (event.type === 'bankStart') voySpin(state);
+    else if (event.type === 'bankResult' && event.charged) {
+      if (event.tier === 'gold' || event.tier === 'dazzling') voySpin(state, true); // 대폭발 뒤에는 불빛이 잠깐 굵고 뜨겁다
+      voyBossBurst(state);
+      partsOnBank(state);
+    }
+  }
 }
 
 export function stepVoyage(state, dt, scaled, input) {
@@ -45,7 +51,9 @@ export function stepVoyage(state, dt, scaled, input) {
   recordTrail(state);
   if (state.thread) updateThread(state, scaled);
   updateLine(state, scaled);
-  voyTow(state, scaled);
+  voyTow(state);
+  voyJoin(state);
+  updateLost(state, scaled);
   updateRoute(state, scaled);
   updateEnemies(state, scaled);
   updateWater(state, scaled);
@@ -67,10 +75,14 @@ export function stepVoyage(state, dt, scaled, input) {
   updateTwinCannon(state, scaled);
   updateHazards(state, scaled);
   if (state.experiment) updatePractice(state);
+  const mark = state.events.length;
   updateLighthouse(state, scaled);
+  vsAnswer(state, mark);
+  updateBeacon(state, scaled);
   updatePickups(state, scaled);
   updateFlares(state);
-  voyAfterDeaths(state);
+  settleFoes(state, scaled);
+  settleVoyBoss(state);
   settleEnemyDeaths(state);
   if (state.enemies.some(enemy => enemy.dead)) state.enemies = state.enemies.filter(enemy => !enemy.dead);
   state.combo.timer = Math.max(0, state.combo.timer - scaled);

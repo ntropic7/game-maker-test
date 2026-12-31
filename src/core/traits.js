@@ -12,7 +12,6 @@ import { emit } from './run.js';
 import { damageEnemy, damageBoss } from './damage.js';
 import { gearMult } from './items.js';
 import { tlBig, tlBoss, tlLift, tlLive, tlToss } from './toolBase.js';
-import { VOYAGE_SPARK } from './voyageTable.js';
 
 const TR_BIG = 4; // 보스 · 대장이 받는 몫
 const trNear = [];
@@ -81,74 +80,8 @@ function trBossExtra(state, hit, amount, cause) {
 // ── 진화한 무기가 맞힌 적(elements.js가 무기마다 한 틱에 한 번 부른다) ──
 // hits: { enemy, amount(그 적에게 모인 피해), weapon, el, x, y, dead, boss }
 export function fuseHits(state, fx, weapon, el, hits) {
-  if (state.voyage) for (const { enemy, boss } of hits) if (!boss && !enemy.midboss) { enemy.seaEl = el; enemy.seaBy = weapon; }
   TR_HIT[el](state, fx, weapon, hits, ELEMENT_SPEC[el].fuse);
 }
-
-// ── v0.35 바다: 부순 배에서 속성이 한 번 더 터진다 ──
-// 진화한 무기에 맞은 배(seaEl)를 들이받아 부수면 그 속성이 둘레의 배로 옮아간다. 무엇으로 진화했느냐에 따라 이어 부수는 모습이 달라진다.
-// unit = 벌레 한 마리의 체력. 사건은 속성의 것을 그대로 쓰고, 바람만 새로 낸다: elGust { x, y, r }
-export function smashElement(state, foe, unit) {
-  const fx = state.elems;
-  if (!foe.seaEl || !fx) return;
-  const spec = VOYAGE_SPARK[foe.seaEl];
-  foe.frozenUntil = 0; // 쓰러질 때 저절로 깨지는 얼음 · 저절로 남는 독구름과 겹치지 않게
-  foe.crackAt = undefined;
-  if (foe.venom) foe.venom.done = true;
-  TR_SMASH[foe.seaEl](state, fx, foe, spec, (foe.radius >= 40 ? 1.4 : 1) * unit, `et:${foe.seaBy}`);
-}
-const trAround = (state, foe, r) => state.grid.query(foe.x, foe.y, r + 60, trNear).filter(other => other !== foe && tlLive(other) && dist2(other.x, other.y, foe.x, foe.y) < (r + other.radius * 0.6) ** 2);
-const TR_SMASH = Object.freeze({
-  thunder(state, fx, foe, spec, unit, cause) {
-    const points = [{ x: Math.round(foe.x), y: Math.round(foe.y) }];
-    const used = new Set([foe]);
-    for (let i = 0; i < spec.jumps; i++) {
-      const from = points[points.length - 1];
-      let next = null;
-      let bestD = spec.reach ** 2;
-      for (const other of state.grid.query(from.x, from.y, spec.reach, trNear)) {
-        const d = dist2(other.x, other.y, from.x, from.y);
-        if (used.has(other) || !tlLive(other) || d >= bestD) continue;
-        next = other;
-        bestD = d;
-      }
-      if (!next) break;
-      used.add(next);
-      points.push({ x: Math.round(next.x), y: Math.round(next.y - tlLift(next)) });
-      if (!damageEnemy(state, next, unit * spec.hit, cause, 0, 0, 0)) trShock(state, next, ELEMENT_SPEC.thunder.fuse);
-    }
-    if (points.length < 2) points.unshift({ x: points[0].x + 26, y: points[0].y - 230 }); // 옆에 아무도 없으면 하늘에서 내리친다
-    emit(state, 'elChain', { points });
-  },
-  flame(state, fx, foe, spec, unit) {
-    const heat = unit * spec.hit;
-    if (foe.fire) Object.assign(foe.fire, { heat, r: spec.r, wide: true }); // 타던 배는 stepBurning이 다음 틱에 터뜨린다
-    else fx.bursts.push({ x: foe.x, y: foe.y, heat, r: spec.r, weapon: foe.seaBy, gen: 0 });
-  },
-  frost(state, fx, foe, spec, unit, cause) {
-    emit(state, 'elShatter', { x: Math.round(foe.x), y: Math.round(foe.y), r: spec.r, big: true });
-    for (const other of trAround(state, foe, spec.r)) if (!damageEnemy(state, other, unit * spec.hit, cause, 0, 0, 0) && !other.midboss) traitFreeze(state, other, spec.freeze, spec.shatter, 0, foe.seaBy);
-  },
-  venom(state, fx, foe, spec, unit) {
-    trCloud(state, fx, foe.x, foe.y, unit * spec.pool, foe.seaBy, { ...ELEMENT_SPEC.venom.fuse, ...spec });
-  },
-  gust(state, fx, foe, spec, unit, cause) {
-    emit(state, 'elGust', { x: Math.round(foe.x), y: Math.round(foe.y), r: spec.r });
-    for (const other of trAround(state, foe, spec.r)) {
-      const d = Math.hypot(other.x - foe.x, other.y - foe.y) || 1;
-      if (!other.midboss) {
-        other.pushX = (other.pushX || 0) + ((other.x - foe.x) / d) * spec.push;
-        other.pushY = (other.pushY || 0) + ((other.y - foe.y) / d) * spec.push;
-      }
-      damageEnemy(state, other, unit * spec.hit, cause, 0, 0, 0);
-    }
-    const shots = state.enemyShots;
-    for (let i = shots.length - 1; i >= 0; i--) if (dist2(shots[i].x, shots[i].y, foe.x, foe.y) < spec.r ** 2) shots.splice(i, 1);
-  },
-  blast(state, fx, foe, spec, unit) {
-    trMark(state, fx, foe.x, foe.y, spec.r, state.t + spec.delay, unit * spec.hit, 0, foe.seaBy, 1);
-  },
-});
 
 // 얼린다: 언 적은 다음 한 방이 더 아프다(damage.js shatter). 언 적이 세게 맞거나 쓰러지면 깨지며 파편이 튄다(stepFrozen). ice = 파편 하나의 피해. elements.js도 쓴다
 export function traitFreeze(state, enemy, time, shatter, ice = 0, cause = null) {

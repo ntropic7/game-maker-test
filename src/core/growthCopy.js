@@ -159,8 +159,8 @@ export const GROWTH_COPY = gcFreeze({
   },
   enemies: {
     spider: '거미', spiderling: '새끼 거미', wisp: '도깨비불', boar: '멧돼지', queenSpider: '왕거미', hopper: '메뚜기', starbug: '별벌레', bat: '박쥐', spiderEgg: '거미 알',
-    // v0.35 갯마을의 바다
-    sloop: '해적 쪽배', galley: '해적 전선', powder: '화약배', battery: '해안 포대', flagship: '해적 기함', ghostShip: '유령선', shark: '상어', fish: '날치', jelly: '해파리', octo: '주꾸미', puffer: '복어',
+    // 갯마을의 바다(v0.38)
+    crab: '돌게', star: '불가사리', shark: '상어', puffer: '복어', jelly: '해파리', octo: '주꾸미', eel: '바다뱀', hermit: '소라게', angler: '초롱아귀', fish: '날치',
     kingCrab: '무쇠집게', kingOcto: '대왕문어', imugi: '이무기',
   },
   eliteNames: { boar: '대장 멧돼지' },

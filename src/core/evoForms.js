@@ -398,17 +398,12 @@ export function swirlTotem(state, totem, dt) {
 
 // 걷는 허수아비: 적이 몰린 쪽으로 걸어가되 도담 곁(near)으로는 오지 않는다(적을 도담에게 끌고 오면 약해진다, v0.21 QA).
 // stomp초마다 발을 굴러 둘레를 때린다. 반환: 쓰러뜨린 수
-// v0.36 바다에서는 가장 가까운 배로 물살을 가르며 가서(EV_CROW_SEA) 뱃전에 붙어 두드린다. 진화하기 전의 철갑병도 바다에서는 그렇게 한다
-const EV_CROW_SEA = Object.freeze({ speed: 4.2, near: 40, look: 420, base: 0.5 });
-const evCrowSea = Object.freeze({ ...WEAPON_FORMS.scarecrow, speed: WEAPON_FORMS.scarecrow.speed * EV_CROW_SEA.speed, near: EV_CROW_SEA.near, look: EV_CROW_SEA.look, retarget: 0.2 });
-const evNearAny = (state, x, y, r) => Boolean(evCrowded(state, x, y, r, r, 1));
 export function walkScarecrow(state, crow, dt) {
-  const { voyage } = state;
-  const spec = voyage ? evCrowSea : WEAPON_FORMS.scarecrow;
+  const spec = WEAPON_FORMS.scarecrow;
   const { player } = state;
   if (crow.walkAt === undefined || state.t >= crow.walkAt) {
     crow.walkAt = state.t + spec.retarget;
-    const spot = evCrowded(state, crow.x, crow.y, spec.look, voyage ? 60 : 110, 10);
+    const spot = evCrowded(state, crow.x, crow.y, spec.look, 110, 10);
     crow.tx = spot ? spot.x : player.x + 150;
     crow.ty = spot ? spot.y : player.y;
     // 가려는 곳이 도담 곁이면 도담에게서 near만큼 떨어진 자리로 돌린다
@@ -444,13 +439,9 @@ export function walkScarecrow(state, crow, dt) {
   if (state.t < crow.stompAt) return 0;
   crow.stompAt = state.t + spec.stomp * gearMult(state, 'cooldown') * weaponHaste(state) * forgePace(state, 'scarecrow') * elMold(state, 'scarecrow', 'every');
   const { size, push, toss, stun, echo, echoAt } = evoSpec(state, 'scarecrow');
-  if (voyage && !evNearAny(state, crow.x, crow.y, spec.stompR * size)) { // 헤엄쳐 가는 동안에는 헛발질하지 않는다
-    crow.stompAt = state.t + 0.1;
-    return 0;
-  }
   crow.stompedAt = state.t;
   const r = spec.stompR * gearMult(state, 'area') * forgeSize(state, 'scarecrow') * elMold(state, 'scarecrow', 'size') * (state.draft ? size : 1);
-  const damage = spec.stompDamage * gearMult(state, 'damage') * weaponPower(state, 'scarecrow') * (isFormB(state, 'scarecrow') ? 1 : EV_CROW_SEA.base);
+  const damage = spec.stompDamage * gearMult(state, 'damage') * weaponPower(state, 'scarecrow');
   const before = state.stats.kills;
   if (state.draft) castArea(state, crow.x, crow.y, r, r * 0.86, damage, 'stomp', { push, toss, stun });
   const kills = state.draft ? state.stats.kills - before : evBlast(state, crow.x, crow.y, r, damage, 'stomp');

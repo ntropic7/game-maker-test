@@ -17,7 +17,6 @@ import { forgeSize, gearMult, isEvolved, isFormB, itemLevel, metaMult, metaAdd }
 import { weaponPower } from './items.js';
 import { KIT_RING, KIT_RING_FIELD, TOOL_SPEC, fuseExtra } from './kit.js';
 import { threadTouch } from './charTools.js';
-import { seaThread } from './seaArms.js';
 import { triggerMoonHalo, updateMoonHalo, haloHeld } from './legend.js';
 import { silkHold, pillarField, netFields, seedFrost } from './evoForms.js';
 
@@ -136,7 +135,6 @@ export function updateThread(state, dt) {
   thread.length = headD - points[0].d;
   thread.canClose = thread.max >= THREAD.minLength;
   updateLure(state);
-  if (state.voyage) seaThread(state, dt, weaponLevel(state, 'silk')); // v0.36 바다의 실은 뱃머리에서 가까운 배로 뻗는다
   updateTangle(state, dt);
   findClosure(state, headD);
   thread.hx = player.x;
@@ -837,7 +835,6 @@ function updateGuide(state, dt) {
   thread.guide = null;
   const practice = state.practice;
   if (practice && (practice.phase === 'show' || practice.phase === 'ready')) return;
-  if (state.voyage) return; // v0.35 바다에서는 원이 아니라 들이받기다
   if (state.t - thread.lastLoopAt < THREAD.guideIdle || state.t < EXPERIMENT.practice.at + 2) return;
   // v0.31 장판은 저절로 깔린다. 원 그리기는 덤이라 처음 한 번만 권한다(오너 테스트 #10 "원을 그려야지만 뭔가 되는 건 페널티가 너무 크긴 해")
   if (state.draft && (state.stats.exp.loops > 0 || state.t > 75)) return;

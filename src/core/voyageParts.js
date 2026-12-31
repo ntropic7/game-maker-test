@@ -1,23 +1,25 @@
-// v0.35 배에 다는 장비(갯마을 항해). 배가 커질 때와 막 보스를 잡은 뒤에 셋 가운데 하나를 고른다(창 · 뽑기는 embers.js와 lighthouse.js의 능력 창을 함께 쓴다).
-// 고른 장비는 배의 모습에 보이고(voyage.parts → render/voyageShipArt.js) 저마다 혼자서 큰일을 한다: 숫자가 아니라 싸우는 법이 달라진다.
-// 숫자는 voyageTable.js SHIP_GEAR, 이름과 글은 embers.js SHIP_PARTS.
-// 상태: voyage.parts { id: 단 때 } · rockets[] 신기전 · bombs[] 비격진천뢰 · hook { id, t, x, y } 작살 · flame 용의 불(0~1) · drumK · drumUntil 북 · thornAt · plateAt 다음 막을 때
-// 사건: voyPart { id } · voyCannon { x, y, dx, dy } · voyRocket { x, y } · voyRocketHit { x, y, r } · voyThorn { x, y, id } · voyFlame { on } · voyHook { x, y, id } · voyHooked { x, y, id }
-//   · voyDrum { x, y, k } · voyBombs { x, y, n } · voyBombHit { x, y, r } · voyBlock { x, y }
-import { SHIP_GEAR } from './voyageTable.js';
-import { voyDeck, voyShip } from './voyageHull.js';
+// v0.38 거북에 다는 장비(갯마을). 거북이 자랄 때와 막 보스를 잡은 뒤에 셋 가운데 하나를 고른다(창 · 뽑기는 embers.js와 lighthouse.js의 능력 창을 함께 쓴다).
+// 고른 장비는 거북의 모습에 보이고(voyage.parts → render/turtleArt.js) 저마다 등대를 지키는 법을 하나씩 바꾼다.
+// 숫자는 voyageTable.js SHIP_GEAR, 이름과 글은 embers.js SHIP_PARTS. 불빛을 바꾸는 둘(mirror · lens)은 voyage.beamShape가, 구명줄(net)은 voyage.voyJoin이 읽는다.
+// 상태: voyage.parts { id: 단 때 } · partAt { id: 다음 때 } · shells[] 포탄 · rockets[] 신기전 · bombs[] 비격진천뢰 · flame(0~1) · flameA 불의 방향 · drumK · drumUntil 북
+// 사건: voyPart { id } · voyCannon { x, y, dx, dy } · voyShellHit { x, y } · voyRocket { x, y } · voyRocketHit { x, y, r } · voyThorn { x, y, n } · voyFlame { on }
+//   · voyDrum { x, y, k } · voyBombs { x, y, n } · voyBombHit { x, y, r }
+import { SHIP_GEAR, VOYAGE } from './voyageTable.js';
+import { SHELL_X, SHELL_Y, shellGap } from './voyageHull.js';
 import { voyShock, voyUnit } from './voyage.js';
+import { mothUnit } from './enemies.js';
 import { damageEnemy } from './damage.js';
 import { healPlayer } from './player.js';
 import { emit, newId } from './run.js';
 import { clamp, damp, wrapAngle } from './math.js';
 
-const vpAt = { x: 0, y: 0 };
-const vpBow = (state, f = 1) => { const ship = voyShip(state); return voyDeck(vpAt, state.player.x, state.player.y, state.voyage.turn, 0, ship.bow * f); };
-const vpSeen = (state, foe) => Math.abs(foe.x - state.voyage.cam.x) < 250 && foe.y > state.voyage.cam.y - 500 && foe.y < state.voyage.cam.y + 420;
+const { home } = VOYAGE;
 const vpOpen = foe => !foe.dead && !foe.airborne && !foe.practice;
+const vpSeen = (state, foe) => Math.abs(foe.x - state.voyage.cam.x) < VOYAGE.view.w + 20 && Math.abs(foe.y - state.voyage.cam.y) < VOYAGE.view.h + 10;
+// 장비가 때리는 피해: 작은 물고기는 한 방, 나머지는 units만큼
+const vpHit = (state, foe, units, boss = 1) => (foe.kind === 'moth' && !foe.elite ? mothUnit(state) * 2.2 : units * voyUnit(state) * (foe.midboss ? boss : 1));
 
-// 새로 고른 장비를 배에 단다(그 자리에서 듣는 것도 여기서)
+// 새로 고른 장비를 거북에 단다(그 자리에서 듣는 것도 여기서)
 function vpFit(state) {
   const { voyage, embers, player } = state;
   if (!embers) return;
@@ -25,46 +27,68 @@ function vpFit(state) {
     if (!SHIP_GEAR[id] || voyage.parts[id]) continue;
     voyage.parts[id] = state.t || 0.01;
     const spec = SHIP_GEAR[id];
-    if (id === 'plates') {
+    if (id === 'sails') {
+      voyage.sails = spec.speed;
       player.maxHearts += spec.hearts;
       healPlayer(state, spec.hearts);
-    } else if (id === 'sails') voyage.sails = spec.speed;
+    } else if (id === 'net') voyage.netReach = spec.reach;
     if (spec.first) voyage.partAt[id] = state.t + spec.first;
-    emit(state, 'voyPart', { id, x: player.x, y: player.y });
+    emit(state, 'voyPart', { id, x: home.x, y: home.y });
   }
 }
 const vpReady = (state, id) => state.voyage.parts[id] && state.phase === 'playing' && state.t >= (state.voyage.partAt[id] || 0);
+// 북이 울리는 동안 거북의 장비도 함께 빨라진다
+export const vpDrum = state => (state.voyage.drumUntil > state.t ? state.voyage.drumK : 0);
 
-// ── 천자총통 ── 가장 큰 적을 겨눠 꿰뚫는 포탄 한 발
-function vpCannon(state) {
-  if (!vpReady(state, 'cannon')) return;
-  const spec = SHIP_GEAR.cannon;
+// ── 천자총통 ── 거북의 어깨에서 가장 큰 적을 겨눠 꿰뚫는 포탄 한 발
+function vpCannon(state, dt) {
   const { voyage } = state;
-  const from = vpBow(state, 0.8);
-  const { x, y } = from;
-  let best = null;
-  let score = -Infinity;
-  for (const foe of state.enemies) {
-    if (!vpOpen(foe) || !vpSeen(state, foe)) continue;
-    const d = Math.hypot(foe.x - x, foe.y - y);
-    if (d > spec.reach) continue;
-    const s = Math.log(foe.maxHp / voyUnit(state) + 1) * 90 - d * 0.35;
-    if (s > score) { score = s; best = foe; }
+  const spec = SHIP_GEAR.cannon;
+  if (vpReady(state, 'cannon')) {
+    let best = null;
+    let score = -Infinity;
+    for (const foe of state.enemies) {
+      if (!vpOpen(foe) || !vpSeen(state, foe)) continue;
+      const d = Math.hypot(foe.x - home.x, foe.y - home.y);
+      if (d > spec.reach) continue;
+      const s = Math.log(foe.maxHp / voyUnit(state) + 1) * 90 - d * 0.35;
+      if (s > score) { score = s; best = foe; }
+    }
+    if (best) {
+      voyage.partAt.cannon = state.t + spec.every / (1 + vpDrum(state));
+      const side = best.x < home.x ? -1 : 1;
+      const x = home.x + side * 58;
+      const y = home.y - 44;
+      const a = Math.atan2(best.y - y, best.x - x);
+      const dx = Math.cos(a);
+      const dy = Math.sin(a);
+      voyage.shells.push({ id: newId(state), x: x + dx * 22, y: y + dy * 22, vx: dx * spec.speed, vy: dy * spec.speed, life: spec.life, r: spec.r, seen: [], born: state.t });
+      voyage.kick = { side, at: state.t };
+      emit(state, 'voyCannon', { x: x + dx * 22, y: y + dy * 22, dx, dy, side });
+    }
   }
-  if (!best) return;
-  voyage.partAt.cannon = state.t + spec.every / (1 + vpDrum(state));
-  const a = Math.atan2(best.y - y, best.x - x);
-  const dx = Math.cos(a);
-  const dy = Math.sin(a);
-  voyage.shells.push({ id: newId(state), x, y, vx: dx * spec.speed, vy: dy * spec.speed + voyage.vy, life: spec.life, r: spec.r, damage: spec.hit, bossK: spec.boss, big: true, pierce: 99, seen: [], splash: spec.splash, cause: 'cannonball', born: state.t });
-  voyage.pushX -= dx * 70;
-  voyage.pushY -= dy * 70;
-  emit(state, 'voyCannon', { x, y, dx, dy });
+  const list = voyage.shells;
+  let write = 0;
+  for (let i = 0; i < list.length; i++) {
+    const shell = list[i];
+    shell.x += shell.vx * dt;
+    shell.y += shell.vy * dt;
+    shell.life -= dt;
+    if (shell.life <= 0) continue;
+    for (const foe of state.enemies) {
+      if (!vpOpen(foe) || shell.seen.includes(foe.id) || Math.hypot(foe.x - shell.x, foe.y - shell.y) > foe.radius + shell.r) continue;
+      shell.seen.push(foe.id);
+      damageEnemy(state, foe, vpHit(state, foe, spec.hit, spec.boss), 'cannonball', shell.vx / spec.speed, shell.vy / spec.speed, 120);
+      emit(state, 'voyShellHit', { x: foe.x, y: foe.y, id: foe.id });
+    }
+    list[write++] = shell;
+  }
+  list.length = write;
 }
 
-// ── 신기전 ── 고물에서 솟아 부채처럼 퍼졌다가 저마다 적을 찾아간다
+// ── 신기전 ── 등딱지 뒤의 화차에서 솟아 부채처럼 퍼졌다가 저마다 적을 찾아간다
 function vpRockets(state, dt) {
-  const { voyage, player } = state;
+  const { voyage } = state;
   const spec = SHIP_GEAR.rockets;
   if (vpReady(state, 'rockets') && state.enemies.some(foe => vpOpen(foe) && vpSeen(state, foe))) {
     voyage.partAt.rockets = state.t + spec.every / (1 + vpDrum(state));
@@ -75,9 +99,10 @@ function vpRockets(state, dt) {
     const i = spec.n - voyage.rocketLeft;
     voyage.rocketLeft -= 1;
     voyage.rocketAt += spec.gap;
-    voyDeck(vpAt, player.x, player.y, voyage.turn, (i % 4) * 5 - 8, -voyShip(state).back * 0.3);
-    voyage.rockets.push({ id: newId(state), x: vpAt.x, y: vpAt.y - 14, a: -Math.PI / 2 + voyage.turn + (((i * 5) % spec.n) / (spec.n - 1) - 0.5) * 2.1, v: spec.speed * 0.7, t: 0, target: null, i });
-    emit(state, 'voyRocket', { x: vpAt.x, y: vpAt.y - 14, i });
+    const x = home.x + (i % 4) * 7 - 10;
+    const y = home.y + 34;
+    voyage.rockets.push({ id: newId(state), x, y, a: -Math.PI / 2 + (((i * 5) % spec.n) / (spec.n - 1) - 0.5) * 2.6, v: spec.speed * 0.7, t: 0, target: null, i });
+    emit(state, 'voyRocket', { x, y, i });
   }
   const list = voyage.rockets;
   let write = 0;
@@ -93,7 +118,7 @@ function vpRockets(state, dt) {
     }
     shot.v = damp(shot.v, spec.speed * 1.25, 3, dt);
     shot.x += Math.cos(shot.a) * shot.v * dt;
-    shot.y += (Math.sin(shot.a) * shot.v + voyage.vy) * dt;
+    shot.y += Math.sin(shot.a) * shot.v * dt;
     if (foe && Math.hypot(foe.x - shot.x, foe.y - shot.y) < foe.radius + 12) {
       const { x, y } = shot;
       emit(state, 'voyRocketHit', { x, y, r: spec.r });
@@ -110,28 +135,48 @@ function vpRocketTarget(state, shot) {
   const near = [];
   for (const foe of state.enemies) if (vpOpen(foe) && vpSeen(state, foe)) near.push(foe);
   if (!near.length) return null;
-  // 배와 보스를 먼저, 같은 적에게 몰리지 않게 순번으로 나눈다
-  near.sort((a, b) => (b.hull || b.midboss ? 1 : 0) - (a.hull || a.midboss ? 1 : 0) || Math.hypot(a.x - shot.x, a.y - shot.y) - Math.hypot(b.x - shot.x, b.y - shot.y));
-  return near[shot.i % Math.min(near.length, 7)];
+  // 등대에 가까운 것과 큰 것을 먼저, 같은 적에게 몰리지 않게 순번으로 나눈다
+  const rank = foe => Math.hypot(foe.x - home.x, foe.y - home.y) - (foe.midboss ? 400 : foe.voy !== 'fry' ? 130 : 0);
+  near.sort((a, b) => rank(a) - rank(b));
+  return near[shot.i % Math.min(near.length, 9)];
 }
 
-// ── 용머리 ── 앞의 부채꼴이 탄다
+// ── 철갑 가시 ── 등딱지에 붙거나 들이받는 적을 찌른다
+function vpThorns(state) {
+  if (!vpReady(state, 'thorns')) return;
+  const spec = SHIP_GEAR.thorns;
+  const near = state.enemies.filter(foe => vpOpen(foe) && !foe.midboss && !foe.cling && shellGap(foe.x, foe.y) < spec.reach + foe.radius * 0.5);
+  if (!near.length) return;
+  state.voyage.partAt.thorns = state.t + spec.every / (1 + vpDrum(state));
+  for (const foe of near) {
+    const d = Math.hypot(foe.x - SHELL_X, foe.y - SHELL_Y) || 1;
+    damageEnemy(state, foe, vpHit(state, foe, spec.hit), 'thorns', (foe.x - SHELL_X) / d, (foe.y - SHELL_Y) / d, 0);
+  }
+  emit(state, 'voyThorn', { x: SHELL_X, y: SHELL_Y, n: near.length });
+}
+
+// ── 용머리 ── 거북이 고개를 돌려 가까운 적에게 불을 뿜는다
+export function turtleMouth(state, out) { // 거북 입의 자리(그림도 이 자리에서 불을 뿜는다)
+  out.x = home.x + state.voyage.head * 34;
+  out.y = home.y - 148 + Math.abs(state.voyage.head) * 10;
+  return out;
+}
+const vpAt = { x: 0, y: 0 };
 function vpDragon(state, dt) {
   const { voyage } = state;
   if (!voyage.parts.dragon) return;
   const spec = SHIP_GEAR.dragon;
-  const { x, y } = vpBow(state, 0.95);
-  const aim = voyage.turn - Math.PI / 2;
-  const inFire = (foe, wide) => {
-    const dx = foe.x - x;
-    const dy = (foe.y - y) / 0.86;
-    const d = Math.hypot(dx, dy);
-    if (d - foe.radius > spec.reach * wide) return false;
-    if (d < foe.radius) return true;
-    return Math.abs(wrapAngle(Math.atan2(dy, dx) - aim)) < spec.half * wide + Math.asin(Math.min(1, foe.radius / Math.max(d, 1)));
-  };
-  let hot = false;
-  if (state.phase === 'playing') for (const foe of state.enemies) if (vpOpen(foe) && inFire(foe, 1.12)) { hot = true; break; }
+  const { x, y } = turtleMouth(state, vpAt);
+  if (voyage.flameA === undefined) voyage.flameA = -Math.PI / 2;
+  let best = null;
+  let near = Infinity;
+  if (state.phase === 'playing') for (const foe of state.enemies) {
+    if (!vpOpen(foe)) continue;
+    const d = Math.hypot(foe.x - x, foe.y - y) - foe.radius;
+    if (d < spec.reach && d < near) { near = d; best = foe; }
+  }
+  if (best) voyage.flameA += clamp(wrapAngle(Math.atan2(best.y - y, best.x - x) - voyage.flameA), -spec.turn * dt, spec.turn * dt);
+  const hot = Boolean(best);
   if (hot !== voyage.flameOn && (hot || state.t > (voyage.flameHold || 0))) {
     voyage.flameOn = hot;
     emit(state, 'voyFlame', { on: hot });
@@ -141,59 +186,18 @@ function vpDragon(state, dt) {
   voyage.flameTick = (voyage.flameTick || 0) - dt * (1 + vpDrum(state));
   if (!voyage.flameOn || voyage.flameTick > 0) return;
   voyage.flameTick = spec.tick;
-  for (const foe of state.enemies) if (vpOpen(foe) && inFire(foe, 1)) damageEnemy(state, foe, spec.hit * (foe.midboss ? spec.boss : 1) * voyUnit(state), 'dragonfire', 0, -1, 0);
-}
-
-// ── 작살 ── 멀쩡한 배 하나를 걸어 끌어온다. 끌려온 배는 금이 간다
-function vpHarpoon(state, dt) {
-  const { voyage, player } = state;
-  if (!voyage.parts.harpoon) return;
-  const spec = SHIP_GEAR.harpoon;
-  const { hook } = voyage;
-  if (hook) {
-    const foe = state.enemies.find(enemy => enemy.id === hook.id);
-    hook.t += dt;
-    if (!foe || foe.dead || foe.cracked || hook.t > spec.pull + 0.3) { voyage.hook = null; return; }
-    hook.x = foe.x;
-    hook.y = foe.y;
-    const fly = clamp(hook.t / 0.16, 0, 1);
-    if (fly < 1) return;
-    if (!hook.hit) {
-      hook.hit = true;
-      emit(state, 'voyHooked', { x: foe.x, y: foe.y, id: foe.id });
-    }
-    const dx = player.x - foe.x;
-    const dy = player.y - foe.y;
-    const d = Math.hypot(dx, dy) || 1;
-    const heavy = foe.radius >= 50 ? 0.16 : foe.radius >= 40 ? 0.5 : 1;
-    const go = Math.min(Math.max(0, d - spec.near - foe.radius), 620 * heavy * dt);
-    foe.x += (dx / d) * go;
-    foe.y += (dy / d) * go;
-    if (foe.hx !== undefined) { foe.hx = foe.x; foe.hy = foe.y; }
-    if (hook.t >= spec.pull) {
-      damageEnemy(state, foe, foe.maxHp * (foe.radius >= 50 ? spec.big * 0.5 : foe.radius >= 40 ? spec.big : spec.hit), 'harpoon', dx / d, dy / d, 0);
-      voyage.hook = null;
-    }
-    return;
-  }
-  if (!vpReady(state, 'harpoon') || voyage.lunge) return;
-  let best = null;
-  let near = spec.reach;
   for (const foe of state.enemies) {
-    if (!vpOpen(foe) || !foe.hull || foe.midboss || foe.bossPart || foe.moored || !vpSeen(state, foe)) continue;
-    const d = Math.hypot(foe.x - player.x, foe.y - player.y);
-    if (d < near) { near = d; best = foe; }
+    if (!vpOpen(foe)) continue;
+    const dx = foe.x - x;
+    const dy = foe.y - y;
+    const d = Math.hypot(dx, dy);
+    if (d - foe.radius > spec.reach) continue;
+    if (d > foe.radius && Math.abs(wrapAngle(Math.atan2(dy, dx) - voyage.flameA)) > spec.half + Math.asin(Math.min(1, foe.radius / d))) continue;
+    damageEnemy(state, foe, foe.kind === 'moth' && !foe.elite ? mothUnit(state) * 0.7 : vpHit(state, foe, spec.hit, spec.boss), 'dragonfire', 0, 0, 0);
   }
-  if (!best) return;
-  voyage.partAt.harpoon = state.t + spec.every / (1 + vpDrum(state));
-  voyage.hook = { id: best.id, t: 0, x: best.x, y: best.y, hit: false };
-  emit(state, 'voyHook', { x: player.x, y: player.y, id: best.id, tx: best.x, ty: best.y });
 }
 
-// ── 북 ── 배를 부술 때마다 잠깐 모든 무기가 빨라진다(items.gearMult 'cooldown' → emberMult.js가 읽는다)
-export const vpDrum = state => (state.voyage.drumUntil > state.t ? state.voyage.drumK : 0);
-
-// ── 비격진천뢰 ── 부순 자리에서 폭탄이 튀어 나가 굴러가다 터진다
+// ── 비격진천뢰 ── 등대에서 튀어 나가 떨어진 자리에서 터진다
 function vpBombs(state) {
   const { bombs } = state.voyage;
   const spec = SHIP_GEAR.bombs;
@@ -201,8 +205,8 @@ function vpBombs(state) {
     const bomb = bombs[i];
     const k = clamp((state.t - bomb.at) / spec.fuse, 0, 1);
     bomb.x = bomb.sx + (bomb.tx - bomb.sx) * k;
-    bomb.y = bomb.sy + (bomb.ty - bomb.sy) * k + state.voyage.vy * (state.t - bomb.at);
-    bomb.z = Math.sin(k * Math.PI) * 46;
+    bomb.y = bomb.sy + (bomb.ty - bomb.sy) * k;
+    bomb.z = 40 * (1 - k) + Math.sin(k * Math.PI) * 70;
     if (k < 1) continue;
     bombs.splice(i, 1);
     emit(state, 'voyBombHit', { x: bomb.x, y: bomb.y, r: spec.r });
@@ -210,69 +214,33 @@ function vpBombs(state) {
   }
 }
 
-// 배를 부순 순간(voyage.voySmashShip · voyageBoss가 부른다)
-export function partsOnRam(state, foe, x, y) {
+// 충전된 등대에 사람을 올려 터뜨린 순간(voyageStep이 부른다): 북이 울리고 폭탄이 날아간다
+export function partsOnBank(state) {
   const { voyage, rng } = state;
   if (voyage.parts.drum) {
     const spec = SHIP_GEAR.drum;
-    voyage.drumK = Math.min(spec.max, spec.base + spec.per * Math.max(0, voyage.chain - 1));
+    voyage.drumK = spec.rate;
     voyage.drumUntil = state.t + spec.time;
-    voyage.guns = Math.min(voyage.guns, 0.6);
-    emit(state, 'voyDrum', { x: state.player.x, y: state.player.y, k: voyage.drumK });
+    emit(state, 'voyDrum', { x: home.x, y: home.y, k: spec.rate });
   }
-  if (voyage.parts.bombs) {
-    const spec = SHIP_GEAR.bombs;
-    const near = state.enemies.filter(e => vpOpen(e) && Math.hypot(e.x - x, e.y - y) < spec.reach).sort((a, b) => (b.hull || b.midboss ? 1 : 0) - (a.hull || a.midboss ? 1 : 0) || a.id - b.id);
-    const spin = rng.range(0, Math.PI * 2);
-    for (let i = 0; i < spec.n; i++) {
-      const mark = near[i];
-      const a = spin + (i / spec.n) * Math.PI * 2;
-      const d = rng.range(spec.out[0], spec.out[1]);
-      voyage.bombs.push({ id: newId(state), at: state.t + i * 0.05, sx: x, sy: y, x, y, z: 0, tx: mark ? mark.x : x + Math.cos(a) * d, ty: mark ? mark.y : y + Math.sin(a) * d * 0.8 });
-    }
-    emit(state, 'voyBombs', { x, y, n: spec.n });
+  if (!voyage.parts.bombs) return;
+  const spec = SHIP_GEAR.bombs;
+  const near = state.enemies.filter(foe => vpOpen(foe) && Math.hypot(foe.x - home.x, foe.y - home.y) < spec.reach).sort((a, b) => (b.voy !== 'fry' ? 1 : 0) - (a.voy !== 'fry' ? 1 : 0) || a.id - b.id);
+  const spin = rng.range(0, Math.PI * 2);
+  for (let i = 0; i < spec.n; i++) {
+    const mark = near[i];
+    const a = spin + (i / spec.n) * Math.PI * 2;
+    const d = rng.range(spec.out[0], spec.out[1]);
+    voyage.bombs.push({ id: newId(state), at: state.t + i * 0.05, sx: home.x, sy: home.y - 60, x: home.x, y: home.y - 60, z: 40, tx: mark ? mark.x : home.x + Math.cos(a) * d, ty: mark ? mark.y : home.y + Math.sin(a) * d * 1.1 });
   }
+  emit(state, 'voyBombs', { x: home.x, y: home.y, n: spec.n });
 }
 
-// ── 철갑 가시 ── 멀쩡한 배에 부딪칠 때 voyage.voyBumpShip이 묻는다: 막아 냈으면 true
-export function partsThorn(state, foe) {
-  const { voyage } = state;
-  if (!voyage.parts.thorns || state.t < (voyage.thornAt || 0)) return false;
-  const spec = SHIP_GEAR.thorns;
-  voyage.thornAt = state.t + spec.every;
-  emit(state, 'voyThorn', { x: (foe.x + state.player.x) / 2, y: (foe.y + state.player.y) / 2, id: foe.id });
-  if (foe.maxHp) damageEnemy(state, foe, foe.maxHp * (foe.radius >= 50 ? 0.25 : spec.hit), 'thorns', 0, -1, 0);
-  return true;
-}
-
-// ── 방패판 ── 배에 닿기 직전의 포탄 한 발을 튕긴다
-function vpPlates(state) {
-  const { voyage, player } = state;
-  if (!voyage.parts.plates || state.t < (voyage.plateAt || 0)) return;
-  const spec = SHIP_GEAR.plates;
-  const ship = voyShip(state);
-  const shots = state.enemyShots;
-  for (let i = 0; i < shots.length; i++) {
-    const shot = shots[i];
-    if (shot.kind === 'surge') continue;
-    const dx = shot.x - player.x;
-    const dy = (shot.y - player.y) / 0.8;
-    if (Math.hypot(dx, dy) > ship.bow * 0.8 + spec.reach) continue;
-    shots.splice(i, 1);
-    voyage.plateAt = state.t + spec.every;
-    emit(state, 'voyBlock', { x: shot.x, y: shot.y, a: Math.atan2(dy, dx) });
-    return;
-  }
-}
-
-// 한 틱(배가 움직이고 부순 다음)
 export function updateParts(state, dt) {
   vpFit(state);
-  vpCannon(state);
+  vpCannon(state, dt);
   vpRockets(state, dt);
+  vpThorns(state);
   vpDragon(state, dt);
-  vpHarpoon(state, dt);
   vpBombs(state);
-  vpPlates(state);
-  if (state.voyage.parts.drum) state.voyage.gunRate = 1 + vpDrum(state);
 }

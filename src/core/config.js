@@ -2,12 +2,12 @@
 // 밸런스 봇·사람 테스트 결과로 이 파일만 고쳐 조정한다.
 // v0.21: 새 이름 있는 주민(모루)의 글은 작가 파일 GROWTH_COPY에서 읽는다(growthCopy.js는 아무것도 import하지 않아 순환이 없다).
 import { GROWTH_COPY } from './growthCopy.js';
-// v0.35 갯마을 항해의 숫자표(그 파일은 아무것도 import하지 않는다)
-import { VOYAGE, VOYAGE_ENEMIES, VOYAGE_GROW, VOYAGE_LEVELS, VOYAGE_SCALE } from './voyageTable.js';
+// 갯마을의 숫자표(그 파일은 아무것도 import하지 않는다)
+import { VOYAGE, VOYAGE_ENEMIES } from './voyageTable.js';
 
 // v0.22 게임 판(버전) 하나. 기록 복사(main.js getLog)·판 요약(summary.version)·package.json이 같은 값을 쓴다(설계 v022 §12.5).
 // 판을 올릴 때는 여기와 package.json을 함께 고친다.
-export const GAME_VERSION = '0.37.0';
+export const GAME_VERSION = '0.38.0';
 
 // v0.31(오너 테스트 #10 "맵은 좀더 크게하면 좋을것같고"): 1000×1400 → 1600×2200. 등대 둘레의 옛 마을은 그대로 두고(모두 +300, +400) 사방으로 넓혔다.
 export const WORLD = Object.freeze({
@@ -191,7 +191,7 @@ export const ENEMIES = Object.freeze({
   // 갯마을 바다의 1막 · 2막 보스. 여기 값은 처치 셈과 도감이 읽는 바탕이고, 바다에서의 체력과 싸움은 voyageTable.js VOYAGE_BOSS가 정한다
   kingCrab: { hp: 1900, speed: 70, radius: 56 },
   kingOcto: { hp: 5600, speed: 46, radius: 60 },
-  ...VOYAGE_ENEMIES, // v0.35 갯마을 바다의 배와 상어(수치 voyageTable.js, 움직임 voyageFoes.js)
+  ...VOYAGE_ENEMIES, // 갯마을 바다의 적(수치 voyageTable.js, 움직임 voyageFoes.js)
   queenSpider: { hp: 6200, speed: 54, radius: 58 }, // v0.27 몸집 40 → 58. // v0.21 QA(docs/qa/afterlight-v021-balance.md): 3500 → 5500(왕거미전 16~18초 → 20~45초). v0.22 QA 2차(docs/qa/afterlight-v022-balance.md): 5500 → 8500(중간 보스전 40~80초). v0.23(docs/qa/afterlight-v023-balance.md): 8500 → 6200(껍데기를 빼고 목표 30~45초. 마지막 측정 46초: 피오 54 · 다올 41 · 도담 37초. 더 내리면 중반 새벽이 위 끝을 넘는다)
 });
 
@@ -671,7 +671,7 @@ export const ONBOARDING = Object.freeze({
 });
 
 
-// ── v0.35 갯마을 항해의 진행표 ── 구간과 보스가 오는 때는 voyageRoute.js가 정한다. 여기서는 몹 체력 곡선과, 화면 위 막대가 막의 길이를 짐작하는 명목 시각만 읽는다
+// ── 갯마을의 진행표 ── 구간과 보스가 오는 때는 voyageRoute.js가 정한다. 여기서는 몹 체력 곡선과, 화면 위 막대가 막의 길이를 짐작하는 명목 시각만 읽는다
 const SHORE_TIMELINE = Object.freeze({ ...TIMELINE, bossWarning: 525, bossArrive: 535 });
 const SHORE_BEATS = Object.freeze({ midbosses: Object.freeze([Object.freeze({ kind: 'kingCrab', at: 178 }), Object.freeze({ kind: 'kingOcto', at: 372 })]) });
 const SHORE_ACTS = Object.freeze(ACTS.map((act, i) => Object.freeze({ ...act, boss: ['kingCrab', 'kingOcto', 'imugi'][i] })));
@@ -688,12 +688,12 @@ export const NIGHTS = Object.freeze({
     // v0.31 손주 넷이 숨은 자리: 큰길 넷의 끝이 아니라 네 모퉁이 가까운 쪽(먼 끝 넷을 45초에 돌 수는 없다)
     kidSpots: Object.freeze([{ x: 790, y: 590 }, { x: 1250, y: 1040 }, { x: 820, y: 1640 }, { x: 350, y: 1150 }]),
     raidBox: Object.freeze({ x: 500, y: 700 }) }), // 등대로 기어오는 벌레는 맵 끝이 아니라 등대에서 이만큼 떨어진 네모의 가장자리에서 나온다(옛 맵 크기: 걸어오는 시간이 그대로)
-  // v0.35 갯마을은 등대를 오가지 않는다: 배를 몰아 북쪽 바다로 나아가며 해적선과 싸운다(voyage*.js, 수치 voyageTable.js, 설계 docs/design/afterlight-v035-voyage.md).
-  // 진행표(timeline)에서는 몹 체력 곡선만 읽는다. 구간과 보스는 voyageRoute.js가 정한다
+  // v0.38 갯마을: 돌거북이 과수원의 그 등대를 업고 밤바다를 건넌다. 나는 작은 배로 그 둘레를 돌며 등대를 지킨다(voyage*.js, 수치 voyageTable.js, 설계 docs/design/afterlight-v038-turtle.md).
+  // 좌표는 거북과 함께 간다: 등대는 언제나 home에 서 있고 바다가 흘러온다. 진행표(timeline)에서는 몹 체력 곡선만 읽는다. 구간과 보스는 voyageRoute.js가 정한다
   shore: Object.freeze({ id: 'shore', name: '갯마을', short: '갯마을', voyage: true,
-    world: Object.freeze({ width: VOYAGE.width, height: VOYAGE.height, lighthouse: Object.freeze({ x: VOYAGE.width / 2, y: VOYAGE.height - VOYAGE.start }), ruins: Object.freeze([]) }),
+    world: Object.freeze({ width: VOYAGE.width, height: VOYAGE.height, lighthouse: VOYAGE.home, ruins: Object.freeze([]) }),
     zones: Object.freeze([]), timeline: SHORE_TIMELINE, beats: SHORE_BEATS, acts: SHORE_ACTS, boss: 'imugi', events: Object.freeze([]),
-    scale: VOYAGE_SCALE, grow: VOYAGE_GROW, levels: VOYAGE_LEVELS, playerStart: Object.freeze({ x: VOYAGE.width / 2, y: VOYAGE.height - VOYAGE.start }) }),
+    playerStart: Object.freeze({ x: VOYAGE.home.x + VOYAGE.rest.x, y: VOYAGE.home.y + VOYAGE.rest.y }) }),
 });
 
 // ── v0.20 깊은 밤(어려움, Core-N) ── 판 옵션 difficulty: 'normal' | 'deep'(createRun → state.difficulty). 첫 판(튜토리얼)은 언제나 보통.

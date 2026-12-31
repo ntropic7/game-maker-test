@@ -31,18 +31,20 @@ export const EMBER_LIST = Object.freeze([
   ebDef('guard', '물방울 방패', '공격을 한 번 막아 줍니다', '20초마다 다시 생깁니다', { step: 3 }),
   ebDef('swirl', '물 소용돌이', '6초마다 적을 한곳으로 끌어모읍니다', '', { step: 4 }),
 ]);
-// v0.35 배에 다는 장비(갯마을 항해): 배가 커질 때와 막 보스를 잡은 뒤에 고른다. 창 · 가방 · 결과 화면은 불씨 능력의 것을 함께 쓴다.
+// v0.38 거북에 다는 장비(갯마을): 거북이 자랄 때와 막 보스를 잡은 뒤에 고른다. 창 · 가방 · 결과 화면은 보스 능력의 것을 함께 쓴다.
 // 처음부터 모두 나온다(단계로 열지 않는다). 규칙은 voyageParts.js, 숫자는 voyageTable.js SHIP_GEAR
 export const SHIP_PARTS = Object.freeze([
-  ebDef('cannon', '천자총통', '거대한 포탄이 배를 꿰뚫고 날아갑니다', '3.4초마다 한 발 쏩니다'),
+  ebDef('cannon', '천자총통', '거북이 거대한 포탄을 쏩니다', '가장 큰 적을 노리고, 맞은 적을 꿰뚫고 날아갑니다'),
   ebDef('rockets', '신기전', '로켓 화살 12발이 적을 찾아갑니다', '5초마다 쏩니다'),
-  ebDef('thorns', '철갑 가시', '멀쩡한 배를 들이받아도 다치지 않습니다', '8초마다 한 번, 부딪친 배가 크게 부서집니다'),
-  ebDef('dragon', '용머리', '뱃머리에서 불을 뿜습니다', '앞에 있는 적이 계속 탑니다'),
-  ebDef('harpoon', '작살', '해적선을 끌어와 부서지기 직전으로 만듭니다', '4초마다 던집니다'),
-  ebDef('drum', '전투북', '배를 부수면 4초 동안 모든 무기가 빨라집니다', '이어서 부술수록 더 빨라집니다'),
-  ebDef('bombs', '비격진천뢰', '배를 부수면 폭탄 3개가 튀어 나가 터집니다', ''),
-  ebDef('plates', '방패판', '최대 하트 +2, 날아오는 포탄을 막습니다', '2.6초마다 한 발씩 막습니다'),
-  ebDef('sails', '쌍돛', '배가 20% 빨라집니다', '더 멀리 있는 배도 들이받습니다'),
+  ebDef('thorns', '철갑 가시', '등딱지에 달라붙은 적을 찌릅니다', ''),
+  ebDef('dragon', '용머리', '거북이 가까운 적에게 불을 뿜습니다', ''),
+  ebDef('mirror', '뒷거울', '등대 불빛이 반대쪽도 비춥니다', ''),
+  ebDef('lens', '큰 유리', '등대 불빛이 훨씬 굵어집니다', ''),
+  ebDef('net', '구명줄', '멀리 있는 주민도 건져 올립니다', '주민을 4명 더 데리고 다닙니다'),
+  ebDef('drum', '북', '등대가 터지면 7초 동안 모든 무기가 빨라집니다', ''),
+  ebDef('bombs', '비격진천뢰', '등대가 터질 때 폭탄 7개가 날아갑니다', ''),
+  ebDef('plates', '방패판', '등대 체력 +25, 등대가 받는 피해 -35%', ''),
+  ebDef('sails', '쌍돛', '배가 18% 빨라지고 최대 하트 +1', ''),
 ]);
 export const EMBER_BY_ID = Object.freeze(Object.fromEntries([...EMBER_LIST, ...SHIP_PARTS].map(item => [item.id, item])));
 
@@ -112,7 +114,7 @@ export function drawEmbers(state, exclude = null) {
   return out;
 }
 
-// 배에 달 장비 셋(v0.35): 이번 판에 아직 안 보인 것을 먼저 보여 준다
+// 거북에 달 장비 셋: 이번 판에 아직 안 보인 것을 먼저 보여 준다
 function ebDrawParts(state, owned, exclude) {
   const seen = new Set([...state.embers.offers.flat(), ...(exclude || [])]);
   const left = SHIP_PARTS.filter(item => !owned.has(item.id));
@@ -141,11 +143,11 @@ export function gainPower(state, id) {
 // HUD · 가방 · 요약이 읽는 목록
 export function embersHud(state) {
   const embers = state.embers;
-  const title = state.voyage ? '배 장비' : '보스 능력';
+  const title = state.voyage ? '거북 장비' : '보스 능력';
   if (!embers) return { got: 0, title, powers: [] };
   return { got: embers.got, title, powers: embers.powers.map(id => ({ id, name: EMBER_BY_ID[id].name, line: EMBER_BY_ID[id].line, tip: EMBER_BY_ID[id].tip })) };
 }
 export function embersSummary(state) {
   const embers = state.embers;
-  return embers && embers.open ? { got: embers.got, title: state.voyage ? '배 장비' : '보스 능력', powers: [...embers.powers], offers: embers.offers.map(list => [...list]) } : null;
+  return embers && embers.open ? { got: embers.got, title: state.voyage ? '거북 장비' : '보스 능력', powers: [...embers.powers], offers: embers.offers.map(list => [...list]) } : null;
 }

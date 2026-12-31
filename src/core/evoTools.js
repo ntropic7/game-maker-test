@@ -4,12 +4,11 @@
 // → 바탕 무기의 움직임을 이어받지 않는다. 수호진은 용이 되어 날아다니고, 지뢰는 화산이 되어 터진다.
 // 늘 떠 있는 것은 tools 아래 제자리에, 나타났다 사라지는 것은 tools.casts에 산다(casts.js). 난수는 state.rng만 쓴다.
 import { PIO_WEAPONS } from './config.js';
-import { SEA_THROW, TOOL_SPEC, evoSpec, fusedEl, isAwake } from './kit.js';
+import { TOOL_SPEC, evoSpec, fusedEl, isAwake } from './kit.js';
 import { clamp, dist2, lerp, wrapAngle } from './math.js';
 import { damageEnemy, damageBoss } from './damage.js';
 import { forgeMore } from './items.js';
 import { castAdd, castArea, castFire, castHit, castReady, castStart, castTurn } from './casts.js';
-import { seaLead } from './seaArms.js';
 import { TL_TAU, tlAgain, tlArea, tlBig, tlBlast, tlBoss, tlCrowd, tlDamage, tlHitBoss, tlLevel, tlLift, tlLive, tlNearest, tlPace, tlPush, tlSweepHits, tlToss } from './toolBase.js';
 
 const evoNear = [];
@@ -100,23 +99,18 @@ export const EVO_RUN = Object.freeze({
     fx.list.length = 0;
     fx.cd = Math.max(0, fx.cd - dt);
     const { player } = state;
-    if (fx.cd > 0 || state.phase !== 'playing' || (!state.voyage && Math.hypot(player.vx, player.vy) < TOOL_SPEC.landmine.walk)) return;
+    if (fx.cd > 0 || state.phase !== 'playing' || Math.hypot(player.vx, player.vy) < TOOL_SPEC.landmine.walk) return;
     const vents = tools.casts.filter(item => item.kind === 'vent' && !item.goneAt);
-    let at = player;
-    if (state.voyage) {
-      const spot = tlCrowd(state, player.x, player.y, SEA_THROW, evo.r, vents) || tlCrowd(state, player.x, player.y, SEA_THROW, evo.r);
-      if (!spot) return;
-      at = seaLead(state, spot, evo.arm);
-    } else if (vents.some(item => dist2(item.x, item.y, player.x, player.y) < evo.spacing ** 2)) return;
+    if (vents.some(item => dist2(item.x, item.y, player.x, player.y) < evo.spacing ** 2)) return;
     castFire(state, fx, evo.every, 'landmine');
     if (vents.length >= evo.max) vents[0].holdAt = state.t; // 넘치면 가장 오래된 것이 먼저 터진다
     const area = tlArea(state, 'landmine');
     const base = tlLevel(TOOL_SPEC.landmine.damage, level);
     castAdd(state, tools, {
-      kind: 'vent', weapon: 'landmine', x: Math.round(at.x), y: Math.round(at.y + 6), armAt: state.t + evo.arm, holdAt: state.t + evo.hold, goneAt: 0, boomAt: 0,
+      kind: 'vent', weapon: 'landmine', x: Math.round(player.x), y: Math.round(player.y + 6), armAt: state.t + evo.arm, holdAt: state.t + evo.hold, goneAt: 0, boomAt: 0,
       r: evo.r * area, bombR: evo.bombR * area, damage: evoDamage(state, 'landmine', base, evo.hit), bombDamage: evoDamage(state, 'landmine', base, evo.bombHit),
     });
-    castStart(state, 'vent', at.x, at.y);
+    castStart(state, 'vent', player.x, player.y);
   },
   // 행성: 큰 행성 둘이 마주 보고 돈다. ★3이면 셋
   orbit(state, tools, level, dt) {

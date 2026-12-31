@@ -2,16 +2,19 @@
 // 설계: docs/design/afterlight-v019-stage1.md §6. 상태는 state.lighthouse.hp / maxHp.
 import { BEACON } from './config.js';
 import { emit } from './run.js';
+import { voyShellHp } from './voyageHull.js';
+import { SHIP_GEAR } from './voyageTable.js';
 
 // 튼튼한 등대 단계별 최대치 더하기·초당 회복. v0.21 공통 훈련 beacon(state.meta.beacon, meta.applyMeta)도 더한다.
 export function beaconMax(state) {
   const sturdy = state.cards?.owned?.sturdy || 0;
-  return BEACON.hp + (sturdy ? BEACON.sturdyHp[Math.min(BEACON.sturdyHp.length, sturdy) - 1] : 0) + (state.meta?.beacon || 0);
+  return (state.voyage ? voyShellHp(state) : BEACON.hp) + (sturdy ? BEACON.sturdyHp[Math.min(BEACON.sturdyHp.length, sturdy) - 1] : 0) + (state.meta?.beacon || 0);
 }
 
 // cap = 이번 틱에 같은 까닭(cause)으로 깎일 수 있는 합계의 한도(갉는 벌레가 몇 마리든)
 export function damageLighthouse(state, amount, cause = 'gnaw', cap = Infinity) {
   const lighthouse = state.lighthouse;
+  if (state.voyage && state.voyage.parts.plates) amount *= 1 - SHIP_GEAR.plates.guard; // 갯마을: 거북에 두른 방패판
   if (cap < Infinity) {
     if (lighthouse.capAt !== state.t) { lighthouse.capAt = state.t; lighthouse.capSum = 0; }
     amount = Math.min(amount, cap - lighthouse.capSum);
@@ -76,6 +79,6 @@ export function beaconSnapshot(state) {
     hp: Math.ceil(lighthouse.hp),
     maxHp: lighthouse.maxHp,
     low: lighthouse.hp <= lighthouse.maxHp * BEACON.lowAt,
-    gnawers: state.enemies.reduce((sum, enemy) => sum + (enemy.kind === 'gnawer' && enemy.state === 'gnaw' && !enemy.dead ? 1 : 0), 0),
+    gnawers: state.enemies.reduce((sum, enemy) => sum + (!enemy.dead && ((enemy.kind === 'gnawer' && enemy.state === 'gnaw') || enemy.grip !== undefined || enemy.phase === 'knock') ? 1 : 0), 0), // grip · knock = 거북에 붙은 바다의 적
   };
 }

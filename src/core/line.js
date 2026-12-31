@@ -198,6 +198,7 @@ export function dropFrom(state, index, cause) {
     villager.timer = time;
     villager.timerMax = time;
     villager.joining = false;
+    if (state.voyage) villager.afloat = true; // 갯마을: 물에 떠서 흘러간다(voyageWater.js)
     villager.netUntil = net ? state.t + EVOLVE.net.rejoinAfter : undefined;
     // 넘어지듯 바깥으로 조금 밀려난다.
     const angle = state.rng.range(0, Math.PI * 2);
@@ -236,7 +237,8 @@ export function updateLost(state, dt) {
         else villager.timer = Math.max(villager.timer, 0);
         continue;
       }
-      if (villager.timer <= 0 && villager.netUntil === undefined) {
+      if (villager.timer <= 0 && villager.afloat) villager.status = 'lost'; // 바다에는 숨을 덤불이 없다: 그대로 떠 있다
+      else if (villager.timer <= 0 && villager.netUntil === undefined) {
         // 시간이 지나면 피오에게서 먼 쪽 근처 덤불로 걸어가 다시 웅크린다.
         const away = Math.atan2(villager.y - state.player.y, villager.x - state.player.x) + state.rng.range(-0.6, 0.6);
         villager.status = 'hiding';

@@ -1,76 +1,67 @@
-// v0.35 배 몰기와 바다 창: 화면(창)이 북쪽으로 흐르고, 엄지는 그 안에서 배를 민다. 손을 떼면 배는 화면의 그 자리에 머문다.
-// player.updatePlayer가 부른다. 그래서 이 파일은 player.js를 읽지 않는다(들이받기 · 하트 · 사람은 voyage.js).
-// state.voyage = {
-//   cam {x, y}, vy(창이 이 틱에 가는 빠르기, 음수 = 북쪽), pace(0 = 보스 앞에서 멈춤), flow(그림: 물이 흘러온 거리),
-//   stage(배 단계), turn(뱃머리, 0 = 북쪽), lunge{ id, until, fx, fy } | null, safeUntil, galeUntil, …  나머지는 voyage.js }
+// v0.38 배 몰기(갯마을). player.updatePlayer가 부른다. 그래서 이 파일은 player.js를 읽지 않는다.
+// 배는 엄지가 미는 쪽으로, 미는 만큼만 간다. 바람 · 물살 · 부딪침 · 자동으로 내닫는 것은 하나도 없다
+// (오너 테스트 #14 "배가 제멋대로 움직여 … 알아서 박으러가서 조정이 안되는데?"). 거북과 바위에는 막혀 미끄러질 뿐이다.
+// 좌표는 거북과 함께 가므로(voyageTable.js VOYAGE) 엄지를 떼면 배는 화면의 그 자리에 선다.
 import { VOYAGE } from './voyageTable.js';
 import { gearMult } from './items.js';
-import { voyShip } from './voyageHull.js';
+import { shellPush } from './voyageHull.js';
 import { clamp, damp, wrapAngle } from './math.js';
 
 export function voyageOn(state) {
   return Boolean(state.voyage);
 }
 
-// 창 가운데에서 배가 갈 수 있는 끝(세계 좌표)
-function voyRoom(state) {
-  const { cam } = state.voyage;
-  const { room } = VOYAGE;
-  return { left: Math.max(34, cam.x - room.side), right: Math.min(VOYAGE.width - 34, cam.x + room.side), top: cam.y - room.up, bottom: cam.y + room.down };
-}
+export const boatSpeed = state => VOYAGE.boat.speed * gearMult(state, 'speed') * state.voyage.sails;
 
 export function voyageMove(state, dt, input) {
-  const voyage = state.voyage;
-  const player = state.player;
-  const ship = voyShip(state);
-  const { steer, ram } = VOYAGE;
-  // 창이 먼저 간다: 멈췄다 갈 때도 부드럽게
-  const want = -VOYAGE.scroll * voyage.pace * (state.phase === 'dawn' ? 0.6 : 1);
-  voyage.vy = damp(voyage.vy, want, 1.6, dt);
-  voyage.cam.y += voyage.vy * dt;
-  voyage.flow += (VOYAGE.scroll + voyage.vy) * voyage.stream * dt; // 창이 멈춘 동안에도(보스) 물은 같은 빠르기로 흐른다
-  voyage.trip += -voyage.vy * dt;
-
-  const magnitude = Math.min(1, Math.hypot(input.x, input.y));
-  const ux = magnitude > 0 ? input.x / Math.max(1e-6, Math.hypot(input.x, input.y)) : 0;
-  const uy = magnitude > 0 ? input.y / Math.max(1e-6, Math.hypot(input.x, input.y)) : 0;
-  voyage.stick = magnitude;
-  voyage.stickX = ux;
-  voyage.stickY = uy;
-  const lunge = voyage.lunge;
-  if (lunge) {
-    // 충파: 겨눈 배로 내닫는다. 방향은 매 틱 다시 겨눈다(그 배도 흘러가고 있다)
-    player.vx = damp(player.vx, lunge.fx * ram.speed, 26, dt);
-    player.vy = damp(player.vy, lunge.fy * ram.speed, 26, dt);
-  } else {
-    const gale = voyage.galeUntil > state.t ? ram.galeSpeed : 1;
-    const k = ship.speed * gearMult(state, 'speed') * gale * (voyage.slowUntil > state.t ? voyage.slow : 1) * voyage.sails;
-    const sharp = magnitude > 0 ? steer.sharp : steer.sharp * 0.8;
-    player.vx = damp(player.vx, ux * magnitude * steer.side * k, sharp, dt);
-    player.vy = damp(player.vy, uy * magnitude * (uy < 0 ? steer.up : steer.down) * k, sharp, dt);
+  const { voyage, player } = state;
+  const { boat, room, home, cam } = VOYAGE;
+  const size = Math.hypot(input.x, input.y);
+  const push = Math.min(1, size);
+  const ux = size > 1e-6 ? input.x / size : 0;
+  const uy = size > 1e-6 ? input.y / size : 0;
+  const speed = boatSpeed(state) * push;
+  voyage.stick = push;
+  const sharp = push > 0 ? (player.vx * ux + player.vy * uy < 0 ? boat.sharp * 1.4 : boat.sharp) : boat.stop;
+  player.vx = damp(player.vx, ux * speed, sharp, dt);
+  player.vy = damp(player.vy, uy * speed, sharp, dt);
+  const fromX = player.x;
+  const fromY = player.y;
+  player.x = clamp(player.x + player.vx * dt, home.x - room.side, home.x + room.side);
+  player.y = clamp(player.y + player.vy * dt, home.y - room.up, home.y + room.down);
+  // 막힌 곳: 바위는 둥글게, 거북은 등딱지 모양대로 비켜 미끄러진다
+  for (const rock of voyage.rocks) {
+    if (rock.soft || rock.gone) continue;
+    const dx = player.x - rock.x;
+    const dy = player.y - rock.y;
+    const near = rock.r + boat.r * 0.8;
+    const d = Math.hypot(dx, dy);
+    if (d >= near) continue;
+    const k = d > 1e-6 ? near / d : 0;
+    player.x = k ? rock.x + dx * k : rock.x + near;
+    player.y = k ? rock.y + dy * k : rock.y;
   }
-  player.x += (player.vx + voyage.pushX + voyage.driftX) * dt;
-  player.y += (player.vy + voyage.vy + voyage.pushY + voyage.driftY) * dt;
-  const back = Math.exp(-4.2 * dt);
-  voyage.pushX *= back;
-  voyage.pushY *= back;
-  const room = voyRoom(state);
-  player.x = clamp(player.x, room.left, room.right);
-  player.y = clamp(player.y, room.top, room.bottom);
-  // 창은 좌우로만 배를 따라간다(바다가 화면보다 넓다). 갈림길에서는 양쪽 물길이 함께 보이게 바위섬에 맞춘다
-  const half = VOYAGE.view.w;
-  const { route } = voyage;
-  const mid = route && route.fork ? route.fork.x : player.x;
-  voyage.cam.x = damp(voyage.cam.x, clamp(mid, half, VOYAGE.width - half), route && route.fork ? 1.9 : 3.4, dt);
+  shellPush(player, boat.r);
+  if (dt > 0) { // 막혔으면 막힌 만큼 느려진다(뱃머리와 물살 그림이 실제로 간 쪽을 본다)
+    voyage.goX = (player.x - fromX) / dt;
+    voyage.goY = (player.y - fromY) / dt;
+  }
 
-  // 뱃머리: 늘 북쪽을 보고 가는 배라 좌우로 기울 뿐 뒤로는 돌지 않는다
-  const ahead = lunge ? Math.max(120, -player.vy) : 175 - Math.min(0, player.vy) * 0.35 - Math.max(0, player.vy) * 0.2;
-  const aim = clamp(Math.atan2(player.vx, ahead), -steer.turn, steer.turn);
-  voyage.turn += clamp(wrapAngle(aim - voyage.turn), -1, 1) * Math.min(1, (lunge ? 16 : steer.turnRate) * dt);
-  voyage.lean = damp(voyage.lean, clamp(player.vx / steer.side, -1, 1), 6, dt);
-
-  player.moving = false; // 갑판에 서 있다(걷는 자세를 쓰지 않는다)
+  // 뱃머리: 배가 물을 가르는 쪽. 서 있으면 바다가 흘러오는 쪽(북쪽)을 본다
+  const wx = voyage.goX - voyage.flowX * 0.55;
+  const wy = voyage.goY - voyage.flowY * 0.55;
+  const aim = Math.atan2(wx, -wy);
+  voyage.turn = wrapAngle(voyage.turn + clamp(wrapAngle(aim - voyage.turn), -1, 1) * Math.min(1, boat.turn * dt));
+  voyage.lean = damp(voyage.lean, clamp(wrapAngle(aim - voyage.turn) * 1.4, -1, 1), 6, dt);
   if (Math.abs(player.vx) > 24) player.facing = player.vx > 0 ? 1 : -1;
+
+  // 창: 등대와 배 사이. 등대가 언제나 화면 안에 있다
+  const tx = home.x + (player.x - home.x) * cam.x;
+  const ty = home.y - 40 + (player.y - home.y) * cam.y + (voyage.boss ? cam.boss : 0);
+  voyage.cam.x = damp(voyage.cam.x, tx, cam.rate, dt);
+  voyage.cam.y = damp(voyage.cam.y, ty, voyage.boss ? 2.4 : cam.rate, dt);
+
+  player.moving = false; // 배에 타고 있다(걷는 자세를 쓰지 않는다)
   player.inv = Math.max(0, player.inv - dt);
   player.hurt = Math.max(0, player.hurt - dt);
 }
