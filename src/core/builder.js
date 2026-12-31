@@ -17,13 +17,13 @@
 // v0.21(Core-W): 설치물 5단계(포탑 세 발·지뢰 큰 불·토템 다섯·허수아비 셋) + 전설 불꽃 요새(fireTower, legend.js: 멈춘 지 1.5초면 세운다).
 import { BUILDER, WEAPON_EVOLVE, WEAPON_FORMS } from './config.js';
 import { dist2 } from './math.js';
-import { tlBig } from './toolBase.js';
+import { tlBig, tlCrowd } from './toolBase.js';
 import { emit, showRuleTip } from './run.js';
 import { damageEnemy, damageBoss } from './damage.js';
 import { weaponLevel, byLevel } from './weapons.js';
 import { forgeMore, forgePace, forgeSize, gearMult, isEvolved, isFormB, itemLevel, metaMult, metaAdd } from './items.js';
 import { weaponPower, weaponHaste } from './items.js';
-import { KIT_BUILD_EVERY, KIT_BUILD_WALK, KIT_HAMMER, KIT_SPLIT_PIERCE, evoSpec, fuseExtra, fusedEl, hammerShare } from './kit.js';
+import { KIT_BUILD_EVERY, KIT_BUILD_WALK, KIT_CROW, KIT_HAMMER, KIT_SPLIT_PIERCE, evoSpec, fuseExtra, fusedEl, hammerShare } from './kit.js';
 import { castArea } from './casts.js';
 import { updateFireTower, fireTowerHud } from './legend.js';
 import { fireShell, scatterBomblets, swirlTotem, walkScarecrow } from './evoForms.js';
@@ -194,7 +194,7 @@ function raiseBuild(state, kind, still = true) {
   if (!level) return;
   const list = builds[BUILD_LIST_KEY[kind]];
   const near = nearestOwn(list, player.x, player.y, BUILDER[kind].spacing || 40);
-  builds.cds[kind] = byLevel(BUILDER[kind].every, level) * buildScale(state) * ((state.draft && KIT_BUILD_EVERY[kind]) || 1) * forgePace(state, kind);
+  builds.cds[kind] = byLevel(BUILDER[kind].every, level) * buildScale(state) * (kind === 'scarecrow' && crowEager(state) ? KIT_CROW.every : (state.draft && KIT_BUILD_EVERY[kind]) || 1) * forgePace(state, kind);
   builds.readyAt[kind] = null;
   refreshReady(builds);
   if (still) {
@@ -212,8 +212,9 @@ function raiseBuild(state, kind, still = true) {
   else {
     // 멈춰 세운 설치물이 모두 발밑 한 점에 겹치지 않게 종류마다 살짝 비켜 세운다(포탑 뒤, 토템 왼쪽 앞, 허수아비 오른쪽 앞. Art-2 제안)
     const off = BUILD_OFFSET[kind] || BUILD_OFFSET.turret;
-    const x = Math.round(Math.max(20, Math.min(state.world.width - 20, player.x + off[0])));
-    const y = Math.round(Math.max(30, Math.min(state.world.height - 16, player.y + off[1])));
+    const dive = kind === 'scarecrow' && crowEager(state) ? tlCrowd(state, player.x, player.y, KIT_CROW.look, crowBlast(state, level)) : null; // 떼 한가운데로 뛰어든다
+    const x = Math.round(Math.max(20, Math.min(state.world.width - 20, dive ? dive.x : player.x + off[0])));
+    const y = Math.round(Math.max(30, Math.min(state.world.height - 16, dive ? dive.y : player.y + off[1])));
     placeBuild(state, kind, level, x, y, still && builds.built === 1);
   }
 }
@@ -248,8 +249,10 @@ function totemLife(state) {
   return BUILDER.totem.life * long * buildLifeScale(state);
 }
 
+// v0.36 뭍의 철갑병(진화 전): 짧게 서고, 떼가 모이면 바로 터진다(kit.js KIT_CROW)
+const crowEager = state => Boolean(state.draft) && !state.voyage && !isFormB(state, 'scarecrow');
 function scarecrowLife(state, level) {
-  return (byLevel(BUILDER.scarecrow.life, level) + (isFormB(state, 'scarecrow') ? WEAPON_FORMS.scarecrow.lifeAdd : 0)) * buildLifeScale(state);
+  return (byLevel(BUILDER.scarecrow.life, level) * (crowEager(state) ? KIT_CROW.life : 1) + (isFormB(state, 'scarecrow') ? WEAPON_FORMS.scarecrow.lifeAdd : 0)) * buildLifeScale(state);
 }
 function scarecrowHp(state, level) {
   return byLevel(BUILDER.scarecrow.hp, level) * (isFormB(state, 'scarecrow') ? WEAPON_FORMS.scarecrow.hpMult : 1);
@@ -261,7 +264,7 @@ function buildLifeScale(state) {
 }
 
 function scarecrowTaunt(state, level) {
-  return (isEvolved(state, 'scarecrow') ? WEAPON_EVOLVE.scarecrow.taunt : byLevel(BUILDER.scarecrow.taunt, level)) * gearMult(state, 'area') * forgeSize(state, 'scarecrow');
+  return (isEvolved(state, 'scarecrow') ? WEAPON_EVOLVE.scarecrow.taunt : byLevel(BUILDER.scarecrow.taunt, level) * (crowEager(state) ? byLevel(KIT_CROW.taunt, level) : 1)) * gearMult(state, 'area') * forgeSize(state, 'scarecrow');
 }
 
 function buildMax(state, kind, level) {
@@ -308,7 +311,7 @@ function placeBuild(state, kind, level, x, y, first = false) {
     exp.totems += 1;
   } else {
     const hp = scarecrowHp(state, level);
-    item = { id, x, y, until: state.t + scarecrowLife(state, level), hp, maxHp: hp, taunt: scarecrowTaunt(state, level), evolved: isEvolved(state, 'scarecrow'), touching: 0 };
+    item = { id, x, y, until: state.t + scarecrowLife(state, level), hp, maxHp: hp, taunt: scarecrowTaunt(state, level), evolved: isEvolved(state, 'scarecrow'), touching: 0, bornAt: state.t };
     exp.scarecrows += 1;
   }
   if (first) item.glowUntil = state.t + BUILDER.still.firstGlow; // 연습 성공: 첫 설치물이 2초 동안 크게 빛난다(아트)
@@ -610,20 +613,25 @@ function updateScarecrows(state, dt) {
   const evolved = isEvolved(state, 'scarecrow');
   const walker = isFormB(state, 'scarecrow') || Boolean(state.voyage); // v0.27 걷는 허수아비 · v0.36 바다에서는 처음부터 배로 헤엄쳐 간다
   const taunt = scarecrowTaunt(state, level);
+  const eager = crowEager(state) && !evolved ? byLevel(KIT_CROW.crowd, level) : Infinity; // 이만큼 모이면 기다리지 않고 터진다
+  const blast = eager < Infinity ? crowBlast(state, level) : 0;
   for (let i = builds.scarecrows.length - 1; i >= 0; i--) {
     const crow = builds.scarecrows[i];
     crow.taunt = taunt;
     if (evolved) crow.evolved = true;
     if (walker) state.stats.exp.scarecrowKills += walkScarecrow(state, crow, dt);
     let touching = 0;
-    for (const enemy of state.grid.query(crow.x, crow.y, spec.bodyR + 60, buildQuery)) {
+    let close = 0;
+    for (const enemy of state.grid.query(crow.x, crow.y, Math.max(blast, spec.bodyR + 60), buildQuery)) {
       if (enemy.dead || enemy.practice) continue;
       const reach = spec.bodyR + enemy.radius;
-      if (dist2(enemy.x, enemy.y, crow.x, crow.y) < reach * reach) touching++;
+      const d2 = dist2(enemy.x, enemy.y, crow.x, crow.y);
+      if (d2 < reach * reach) touching++;
+      if (d2 < blast * blast) close++;
     }
     crow.touching = touching; // 아트: 흔들림
     if (touching) crow.hp = Math.max(0, crow.hp - spec.drain * touching * dt);
-    if (crow.hp > 0 && state.t < crow.until) continue;
+    if (crow.hp > 0 && state.t < crow.until && !(close >= eager && state.t - crow.bornAt >= KIT_CROW.after)) continue;
     builds.scarecrows.splice(i, 1);
     burstScarecrow(state, crow, level);
   }
@@ -636,6 +644,7 @@ function updateScarecrows(state, dt) {
   }
 }
 
+const crowBlast = (state, level) => byLevel(BUILDER.scarecrow.burstRadius, level) * (crowEager(state) ? byLevel(KIT_CROW.blast, level) : 1) * gearMult(state, 'area') * forgeSize(state, 'scarecrow') * fuseExtra(state, 'scarecrow', 'radius', 1);
 // 허수아비 터짐: 반지름 burstRadius(× 범위) 안 burstDamage(× 피해), 처치 원인 scarecrow.
 // 도깨비 허수아비: 첫 터짐에 불 고리(ringTime초)를 남기고 secondDelay초 뒤 한 번 더 터진다.
 function burstScarecrow(state, crow, level, second = false) {
@@ -643,8 +652,8 @@ function burstScarecrow(state, crow, level, second = false) {
   const spec = BUILDER.scarecrow;
   const evo = WEAPON_EVOLVE.scarecrow;
   const exp = state.stats.exp;
-  const r = byLevel(spec.burstRadius, level) * gearMult(state, 'area') * forgeSize(state, 'scarecrow') * fuseExtra(state, 'scarecrow', 'radius', 1);
-  const damage = byLevel(spec.burstDamage, level) * gearMult(state, 'damage') * weaponPower(state, 'scarecrow') * (isFormB(state, 'scarecrow') ? WEAPON_FORMS.scarecrow.burstScale : 1);
+  const r = crowBlast(state, level);
+  const damage = byLevel(spec.burstDamage, level) * gearMult(state, 'damage') * weaponPower(state, 'scarecrow') * (isFormB(state, 'scarecrow') ? WEAPON_FORMS.scarecrow.burstScale : crowEager(state) ? KIT_CROW.hit : 1);
   const kills = buildBlast(state, crow.x, crow.y, r, damage, 'scarecrow');
   exp.scarecrowBursts += 1;
   exp.scarecrowKills += kills;

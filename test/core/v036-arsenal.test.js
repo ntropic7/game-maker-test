@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { ACHIEVEMENT_BY_ID } from '../../src/achievements.js';
 import { drainEvents, runSummary, startArena, startNight, stepNight, STEP } from '../../src/core/sim.js';
 import { ARENA, ENEMIES, META, PIO_WEAPONS } from '../../src/core/config.js';
-import { EVO_AWAKE, EVO_SEA, EVO_SPEC, FUSE_SPEC, KIT_AWAKE, KIT_ELEMENTS, KIT_EVOLVED, KIT_NIGHT, KIT_WEAPONS, KIT_WEAPON_MAX, SEA_ARMS, TOOL_SEA, TOOL_SPEC, evoLeft, evoSpec, isAwake, isElement } from '../../src/core/kit.js';
+import { EVO_AWAKE, EVO_SEA, EVO_SPEC, FUSE_SPEC, KIT_AWAKE, KIT_ELEMENTS, KIT_EVOLVED, KIT_FIREFLY, KIT_METEOR, KIT_NIGHT, KIT_ORBIT, KIT_WEAPONS, KIT_WEAPON_MAX, SEA_ARMS, TOOL_SEA, TOOL_SPEC, evoLeft, evoSpec, isAwake, isElement } from '../../src/core/kit.js';
 import { applyFuse, fuseChoices, fusePairs } from '../../src/core/fuse.js';
 import { kitAura, kitCard, kitHud, kitLevelUp, kitStartWindow, kitWindow } from '../../src/core/kitDraft.js';
 import { deepScale, draftGuests } from '../../src/core/difficulty.js';
@@ -366,6 +366,43 @@ test('떼의 벌레는 단계가 올라도 두 배쯤까지만 단단해진다: 
   assert.ok(mothHp[4] <= 2.2);
   const hp = (step, kind) => { const state = quiet({ step }); state.t = 480; return spawnEnemy(state, kind, 900, 900, FROZEN).maxHp; };
   assert.ok(hp(5, 'moth') / hp(1, 'moth') < hp(5, 'spider') / hp(1, 'spider'), '센 적은 떼보다 더 단단해진다');
+});
+
+// ───────── 과수원 떼의 자리 ─────────
+// 봇이 떼를 피하며 걸을 때 가장 가까운 벌레는 가운데 값으로 208, 열에 하나만 119 안쪽이었다. 그 자리의 떼(140 · 165)를 데리고 걷는다
+function ring(char, weapon, level) {
+  const state = quiet({ experiment: EXP[char] });
+  for (const id in state.cards.owned) state.cards.owned[id] = 0;
+  state.cards.owned[weapon] = level;
+  const { player } = state;
+  const foes = Array.from({ length: 24 }, () => spawnEnemy(state, 'moth', player.x, player.y, { ...FROZEN, hp: 1e7, maxHp: 1e7 }));
+  const seat = (foe, i) => { const a = i * Math.PI / 12; const r = i % 2 ? 140 : 165; foe.x = player.x + Math.cos(a) * r; foe.y = player.y + Math.sin(a) * r; };
+  if (weapon === 'split') player.fireCd = 0;
+  for (let i = 0; i < 10 / STEP; i++) {
+    foes.forEach(seat);
+    state.cards.pendingLevels = 0;
+    stepNight(state, STEP, stroll(state, i));
+    drainEvents(state);
+  }
+  const own = state.stats.byWeapon[weapon];
+  return own ? own.dmg / 10 : 0;
+}
+test('과수원에서도 진화하기 전 1단계 무기 스물여덟이 모두 140 밖의 떼에 닿는다: 첫 카드로 고른 무기가 헛돌지 않게', () => {
+  const rows = KIT_WEAPONS.map(def => [def.id, ring(charOf(def), def.id, 1), ring(charOf(def), def.id, 5)]);
+  const text = rows.map(([id, ...n]) => `${id} ${n.map(Math.round).join('/')}`).join(' · ');
+  for (const [id, first, last] of rows) {
+    assert.ok(first > 5, `${id}: 1단계 초당 ${first.toFixed(1)} (${text})`); // 떼가 함께 움직여 떨어뜨리는 무기(바위)는 거의 비껴간다. 예전의 대검 · 수호진 · 철퇴 · 포효 · 위성은 0이었다
+    assert.ok(last > first * 1.6, `${id}: 5단계가 1단계의 ${(last / first).toFixed(1)}배뿐 (${text})`);
+  }
+});
+test('카드의 쿨타임은 단계가 올라도 늘지 않고, 피해 · 크기 · 개수는 줄지 않는다', () => {
+  const falls = new Set(['every', 'interval', 'tick', 'fire']);
+  for (const [id, spec] of [...Object.entries(TOOL_SPEC), ['orbit', KIT_ORBIT], ['meteor', KIT_METEOR], ['firefly', KIT_FIREFLY]]) {
+    for (const [field, row] of Object.entries(spec)) {
+      if (!Array.isArray(row) || row.length !== KIT_WEAPON_MAX || row.some(v => typeof v !== 'number')) continue;
+      for (let i = 1; i < row.length; i++) assert.ok(falls.has(field) ? row[i] <= row[i - 1] : row[i] >= row[i - 1], `${id}.${field}: ${row.join(' · ')}`);
+    }
+  }
 });
 
 // ───────── 갯마을 바다의 무기 ─────────

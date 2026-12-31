@@ -12,7 +12,7 @@ import { forgeMore, forgePace, forgeSize, gearMult, isEvolved, isFormB, itemChar
 import { weaponPower, weaponHaste } from './items.js';
 import { updateMilkyway, haloHeld } from './legend.js';
 import { tossOrbit, callBigStar, seedFrost } from './evoForms.js';
-import { KIT_FIREFLY, fusedEl, toolSpec } from './kit.js';
+import { KIT_FIREFLY, KIT_METEOR, KIT_ORBIT, fusedEl, toolSpec } from './kit.js';
 import { seaLead } from './seaArms.js';
 
 const weaponQuery = [];
@@ -151,7 +151,7 @@ export function fireflyBurst(state, x, y) {
 // ── 회전 등불 · 해무리 ──
 // 등불 자리는 객체를 다시 써서(새로 만들지 않아서) 렌더 보간(interp.js px·py)이 이어진다.
 function spinOrbit(state, dt, level) {
-  const spec = toolSpec(state, 'orbit', PIO_WEAPONS.orbit);
+  const spec = toolSpec(state, 'orbit', state.draft ? KIT_ORBIT : PIO_WEAPONS.orbit);
   const fx = weaponState(state);
   const { player } = state;
   const evolved = isEvolved(state, 'orbit');
@@ -272,7 +272,7 @@ function updateMeteors(state, dt, level) {
   }
   fx.meteorCd -= dt;
   if (fx.meteorCd > 0) return;
-  const spec = toolSpec(state, 'meteor', PIO_WEAPONS.meteor);
+  const spec = toolSpec(state, 'meteor', state.draft ? KIT_METEOR : PIO_WEAPONS.meteor);
   const evo = WEAPON_EVOLVE.meteor;
   const evolved = isEvolved(state, 'meteor');
   const { player } = state;

@@ -317,7 +317,7 @@ function tlBoomerang(state, tools, level, dt) {
   emit(state, 'toolThrow', { id: 'boomerang', x: Math.round(player.x), y: Math.round(player.y) });
 }
 
-// ── 칼바퀴 ── 걷는 쪽으로(멈춰 있으면 마지막에 걷던 쪽)
+// ── 칼바퀴 ── 걷는 쪽의 적에게 굴러간다(없으면 가까운 적, 그것도 없으면 걷던 쪽)
 function tlHoop(state, tools, level, dt) {
   const spec = toolSpec(state, 'hoop');
   const fx = tools.hoop;
@@ -337,11 +337,11 @@ function tlHoop(state, tools, level, dt) {
   if (!state.cards.owned.hoop || fusedEl(state, 'hoop') || state.phase !== 'playing') return;
   fx.cd -= dt;
   if (fx.cd > 0) return;
+  // 걷는 쪽에 있는 적을 먼저 고르고, 앞이 비었으면 가까운 적에게 굴린다: 떼를 등지고 걸을 때마다 빈 땅으로 굴러갔다. 바다에서는 늘 가까운 배
   let aim = fx.a;
-  if (aim === null || !player.moving || state.voyage) { // 바다에서는 배가 가는 쪽이 아니라 가까운 배 쪽으로 굴린다
-    const near = tlAhead(state, tlNearest(state, player.x, player.y, 320), d => d / spec.speed);
-    if (near) aim = Math.atan2(near.y - player.y, near.x - player.x);
-  }
+  const front = aim !== null && player.moving && !state.voyage ? tlNearest(state, player.x, player.y, 320, foe => Math.cos(Math.atan2(foe.y - player.y, foe.x - player.x) - fx.a) < 0.3) : null;
+  const near = front || tlAhead(state, tlNearest(state, player.x, player.y, 320), d => d / spec.speed);
+  if (near) aim = Math.atan2(near.y - player.y, near.x - player.x);
   if (aim === null) {
     fx.cd = 0.2;
     return;
@@ -391,7 +391,7 @@ function tlFlailBall(state, ball, level, dt, reach) {
     }
   }
   // 멈춰 있어도 천천히 돈다(가만히 선 사람 둘레도 지킨다). 바다에서는 늘 크게 돈다: 끌려오기만 하면 배는 앞에 있고 공은 고물 뒤에 있다
-  const idle = state.voyage ? TL_CHAIN_SEA.spin : player.moving ? 0 : 300;
+  const idle = state.voyage ? TL_CHAIN_SEA.spin : player.moving ? 260 : 300;
   const top = state.voyage ? TL_CHAIN_SEA.top : TL_CHAIN_TOP;
   if (idle) {
     ball.vx += (dy / d) * idle * dt;
