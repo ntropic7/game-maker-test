@@ -3,7 +3,7 @@
 //   1 고요한 밤: 규칙 없음 · 2 바람 부는 밤: 돌풍이 나와 벌레를 함께 민다 · 3 별똥별 밤: 별똥별이 떨어져 나도 적도 맞는다(빛 조각이 남는다)
 //   4 꺼져 가는 밤: 등대 불빛이 저절로 준다(어두울수록 나방이 몰린다) · 5 붉은 달 밤: 보스가 처음부터 분노해 있다(director.armActBoss)
 // 목록 · 배율은 config STAGE_STEPS(읽기는 difficulty.js), 여기는 매 틱 움직임만. 상태: state.stepRun = { wind | stars | dim }
-// v0.32 단계마다 새 몹과 패널티가 하나씩 있다: 2 메뚜기 떼 · 돌풍에 밀린다 / 3 별벌레 · 별똥별에 맞는다 / 4 박쥐 떼 · 좁은 시야와 줄어드는 등대 체력 / 5 셋 모두 · 등대에서 회복 없음
+// v0.32 단계마다 새 몹과 페널티가 하나씩 있다: 2 메뚜기 떼 · 돌풍에 밀린다 / 3 별벌레 · 별똥별에 맞는다 / 4 박쥐 떼 · 좁은 시야와 줄어드는 등대 체력 / 5 셋 모두 · 등대에서 회복 없음
 // (나오는 때는 stepPacks.js, 움직임은 stepMobs.js). 떨어진 별은 조각으로 남는다: 내가 주우면 터져서 벌레를 다치게 하고, 벌레가 먹으면 별벌레가 된다.
 // 사건: windWarn { dx, dy, dur } · windStart { dx, dy, dur } · windEnd · starFall { x, y, r, dur } · starHit { x, y, r, kills } · starPick { x, y, r, kills } · starEat { x, y, id }
 import { STEP_WIND, STEP_STAR, STEP_DIM, ENEMIES } from './config.js';

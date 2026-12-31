@@ -197,11 +197,12 @@ function updateBossIn(state) {
 // 사람 3명 이상(첫 판 2명)으로 다가오면 띄운다. 문턱이 바뀌면(첫 판 5·8 → 이후 6·12) 새 숫자로 다시 센다.
 function goldRuleTip(state, n, th) {
   if (state.options.goldSeen || state.stats.golds > 0 || n < Math.max(2, th.n - 3)) return;
-  const base = `goldRule-${th.n}-${th.k}`;
+  // v0.37 떼가 있는 판에서는 적의 문턱이 시각을 따라 오른다: 숫자마다 새 안내로 세면 다가갈 때마다 뜬다
+  const base = state.swarm ? 'goldRule-swarm' : `goldRule-${th.n}-${th.k}`;
   if (state.stats.tipsNew.some(key => key.startsWith(base))) return;
   const shown = Object.keys(state.options.tipsSeen).filter(key => key.startsWith(base)).length;
   if (shown >= 3) return;
-  showRuleTip(state, shown ? `${base}#${shown + 1}` : base, `주민 ${th.n}명, 적 ${th.k}마리가 모이면 대폭발!`, 2.6, null, 'gold');
+  showRuleTip(state, shown ? `${base}#${shown + 1}` : base, state.swarm ? `주민 ${th.n}명과 적을 많이 끌고 오면 대폭발!` : `주민 ${th.n}명, 적 ${th.k}마리가 모이면 대폭발!`, 2.6, null, 'gold');
 }
 
 // v0.21 봉인 상자 맡기기(설계 §2.4): 줄의 봉인 상자를 모두 꺼내 "찾음"으로 기록하고(sealBanked, 요약 seals) 등불 상자 하나를 바로 연다.

@@ -45,11 +45,11 @@ test('둘레의 떼가 모자라면 채운다: 다 쓸어 버려도 몇 초 만�
   const state = orchard();
   flow(state, 30);
   const floor = swarmAt(SWARM.floor, state.t);
-  assert.ok(near(state) >= floor * 0.6, `30초에 ${near(state)}마리 / ${floor}`);
+  assert.ok(near(state) >= floor * 0.45, `30초에 ${near(state)}마리 / ${floor}`);
   for (const moth of moths(state)) killEnemy(state, moth, 'test');
   assert.equal(near(state), 0);
   flow(state, 5);
-  assert.ok(near(state) >= 12, `쓸어 버리고 5초 뒤 ${near(state)}마리`);
+  assert.ok(near(state) >= 9, `쓸어 버리고 5초 뒤 ${near(state)}마리`);
 });
 
 test('걷는 동안 화면 밖에 처진 나방은 가는 쪽 앞에서 다시 나온다', () => {

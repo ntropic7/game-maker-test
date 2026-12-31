@@ -30,9 +30,9 @@ const uiAtSea = night => Boolean(NIGHTS[night] && NIGHTS[night].voyage); // v0.3
 export const uiStepRule = (n, night) => (uiAtSea(night) ? uvStep(n) : uiStepOf(n)).rule || '';
 // 깬 단계를 다시 할 까닭: 단계가 높을수록 엽전이 더 온다(1단계는 빈 글)
 export const uiStepGain = n => (uiStepOf(n).shards > 1 ? `엽전 ${uiStepOf(n).shards}배` : '');
-// v0.32 단계마다 다른 것(오너 테스트 #11 "1단계 2단계 차이를 못느끼겠어" · "뭔가의 패널티 그리고 컨셉등 단계마다 적용되어야"): 패널티 한 줄과 새 몹
+// v0.32 단계마다 다른 것(오너 테스트 #11 "1단계 2단계 차이를 못느끼겠어" · "뭔가의 패널티 그리고 컨셉등 단계마다 적용되어야"): 페널티 한 줄과 새 몹
 export const uiStepPenalty = (n, night) => (uiAtSea(night) ? uvStep(n) : uiStepOf(n)).penalty || '';
-// 얼마나 센가: "적 체력 +60%". 하트가 차는 인원: "주민 5명부터 하트 회복"(5단계는 차지 않는다: 패널티 줄이 말한다)
+// 얼마나 센가: "적 체력 +60%". 하트가 차는 인원: "주민 5명부터 하트 회복"(5단계는 차지 않는다: 페널티 줄이 말한다)
 export function uiStepHard(n, night) {
   const hp = stepHp(night, n);
   return hp > 1 ? `적 체력 +${Math.round((hp - 1) * 100)}%` : '';
@@ -45,12 +45,12 @@ export function uiStepHeal(n, night) {
 export function uiStepMob(n, night) {
   if (uiAtSea(night)) {
     const { mob } = uvStep(n);
-    return mob ? `<span class="step-mob"><small>새 적</small><i aria-hidden="true">${icon(mob.icon)}</i><b>${uiEsc(mob.name)}</b></span>` : '';
+    return mob ? `<span class="step-mob"><small>새 몬스터</small><i aria-hidden="true">${icon(mob.icon)}</i><b>${uiEsc(mob.name)}</b></span>` : '';
   }
   const kind = uiStepOf(n).mob;
   if (!kind) return '';
   const picture = cdxPicture(kind);
-  return `<span class="step-mob"><small>새 몹</small>${picture ? `<img src="${picture}" alt="" draggable="false">` : ''}<b>${uiEsc(MONSTER_NAMES[kind] || kind)}</b></span>`;
+  return `<span class="step-mob"><small>새 몬스터</small>${picture ? `<img src="${picture}" alt="" draggable="false">` : ''}<b>${uiEsc(MONSTER_NAMES[kind] || kind)}</b></span>`;
 }
 // v0.33 그 마을에만 있는 것(새 몹이 없는 단계에서 그 자리에 보인다)
 export const UI_STAGE_TRAIT = Object.freeze({ shore: UV_TRAIT });
@@ -115,7 +115,7 @@ export function uiStepPick(profile, sel) {
   return `<section class="step-pick s-${now.id}${many ? ' many' : ''}" id="stage-row" data-night="${night}" role="group" aria-label="단계와 마을">
       <div class="sp-road" id="step-row">${road}</div>
       <p class="sp-line" id="step-line"><b>${uiEsc(uiStepName(now.n))}</b>${uiStepMob(now.n, night) || uiStageTrait(night)}</p>
-      ${penalty ? `<p class="sp-penalty" id="step-penalty"><small>패널티</small>${uiEsc(penalty)}</p>` : ''}
+      ${penalty ? `<p class="sp-penalty" id="step-penalty"><small>페널티</small>${uiEsc(penalty)}</p>` : ''}
       ${bonus || prize.length ? `<p class="sp-prize" id="step-prize"><small>첫 클리어</small>${bonus ? `<span class="su-chip coin"><i aria-hidden="true">${uiShardIcon()}</i>${uiCount(bonus)}</span>` : ''}${prize.length ? `<span class="su-chip"><i aria-hidden="true">${icon(`em-${prize[0].id}`)}</i>보스 능력 ${prize.length}</span>` : ''}</p>` : uiStepHeroRow(profile, night, now.n, sel.char)}
     </section>`;
 }
@@ -135,7 +135,7 @@ export function uiStepUpBlock(stepUp) {
       <div class="su-body">
         <p class="su-title">${uiEsc(title)}</p>
         ${news ? `<p class="su-line"><b>${uiEsc(next.name)}</b> ${uiEsc(next.rule)}</p>` : ''}
-        ${news && next.penalty ? `<p class="su-line su-penalty"><small>패널티</small>${uiEsc(next.penalty)}</p>` : ''}
+        ${news && next.penalty ? `<p class="su-line su-penalty"><small>페널티</small>${uiEsc(next.penalty)}</p>` : ''}
         ${chips}
       </div>
     </section>`;

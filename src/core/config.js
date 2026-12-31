@@ -744,7 +744,7 @@ export const EMBER_NIGHT = Object.freeze({
   daol: Object.freeze({ enemyHp: 0.23, mothHp: 0.23, mothRate: 0.15, bossHp: 0.12 }),
   dodam: Object.freeze({ enemyHp: 0.26, mothHp: 0.26, mothRate: 0.17, bossHp: 0.13 }),
 });
-// v0.32 돌풍은 패널티가 된다: 26초마다 가끔 40으로 밀던 것을 더 자주(gap) · 더 세게(나 64, 걷는 속도의 3분의 1) 민다. 맞바람이면 그만큼 느려진다
+// v0.32 돌풍은 페널티가 된다: 26초마다 가끔 40으로 밀던 것을 더 자주(gap) · 더 세게(나 64, 걷는 속도의 3분의 1) 민다. 맞바람이면 그만큼 느려진다
 export const STEP_WIND = Object.freeze({ first: 22, gap: Object.freeze([9, 14]), warn: 1.6, dur: 6, player: 64, moth: 120, heavy: 40 });
 // 떨어진 자리의 빛 구슬(motes)은 하나만: 셋이던 때는 한 밤에 백오십 번쯤 떨어지는 별만으로 레벨이 4~5 높아, 3단계가 2단계보다 쉬웠다(v0.33에서 잼)
 export const STEP_STAR = Object.freeze({ first: 18, gap: Object.freeze([7.5, 10.5]), warn: 1.45, r: 60, near: 90, far: 230, count: Object.freeze([2, 3, 4]), hit: 5, boss: 0.03, motes: 1, light: 2,

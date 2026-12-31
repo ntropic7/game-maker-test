@@ -292,30 +292,14 @@ test('한 판 완주 → 결과 화면(다시 출동·마을로·질문 5개·�
     assert.match(await page.textContent('#result-title'), end.result === 'dawn' ? /^\s*클리어!\s*$/ : /^\s*(쓰러졌습니다|등대가 꺼졌습니다)\s*$/);
     assert.equal(await page.locator('#rank-title, #rank-hint').count(), 0);
     assert.equal(await page.getAttribute('#rank-stamp', 'data-grade'), await page.evaluate(() => window.__afterlight.summary().rank.grade));
-    assert.deepEqual(await page.$$eval('.result-screen .question', list => list.map(q => q.dataset.q)), ['z3', 'd1', 'd2', 'b4', 'x3']);
-    assert.match(await page.textContent('.question[data-q="x3"]'), /바로 한 판 더 하고 싶나요\?/, '한 판 더 문구 유지(기록 비교)');
-    assert.match(await page.textContent('.question[data-q="d1"]'), /진화한 무기가 시원했나요\?/, 'v0.36: 이번에 바꾼 것을 묻는다');
+    assert.equal(await page.locator('.result-screen .question, #survey-toggle').count(), 0, 'v0.37 테스트 질문은 묻지 않는다');
     assert.doesNotMatch(await page.textContent('.result-screen'), /껍데기|망태/);
-    // v0.23 판 기록 복사는 질문을 펼치지 않아도 보인다(아래 단추 줄)
-    assert.ok(await visible(page, '#copy-btn'), '펼치기 전에도 복사 단추');
-    await page.click('#survey-toggle');
-    assert.ok(await visible(page, '#copy-btn'));
-    await page.click('.question[data-q="d1"] [data-answer="yes"]');
-    await page.click('.question[data-q="z3"] [data-answer="no"]');
-    await page.click('.question[data-q="b4"] [data-answer="right"]');
-    await page.click('.question[data-q="x3"] [data-answer="yes"]');
-    assert.equal(await page.textContent('#survey-count'), '4/5');
+    assert.ok(await visible(page, '#copy-btn'), '판 기록 복사 단추');
     const saved = await page.evaluate(() => {
       const profile = JSON.parse(localStorage.getItem('afterlight-lantern-v1'));
       return { mem: window.__afterlight.profile.history.at(-1), disk: profile.history.at(-1), runs: profile.runs };
     });
-    assert.deepEqual(saved.mem.answers, { d1: true, z3: false, b4: 'right', x3: true });
-    assert.deepEqual(saved.disk.answers, { d1: true, z3: false, b4: 'right', x3: true }, '저장소에도 기록');
-    // 마음을 바꾸면 마지막 답으로 바뀐다.
-    await page.click('.question[data-q="z3"] [data-answer="yes"]');
-    assert.equal(await page.evaluate(() => window.__afterlight.profile.history.at(-1).answers.z3), true);
-    assert.equal(await page.getAttribute('.question[data-q="z3"] [data-answer="yes"]', 'aria-pressed'), 'true');
-    assert.equal(await page.getAttribute('.question[data-q="z3"] [data-answer="no"]', 'aria-pressed'), 'false');
+    assert.equal(saved.mem.at, saved.disk.at, '저장소에도 기록');
     assert.equal(saved.runs, 1);
     await page.click('#copy-btn');
     await page.waitForTimeout(300);
@@ -325,8 +309,6 @@ test('한 판 완주 → 결과 화면(다시 출동·마을로·질문 5개·�
     assert.equal(log.summary.result, end.result);
     assert.ok(Array.isArray(log.summary.bankLog) && log.summary.bankLog.length > 0, '로그에 맡기기 기록');
     assert.ok('frames' in log && 'quality' in log && 'deathCause' in log.summary && Array.isArray(log.summary.dropLog) && Array.isArray(log.summary.cards), '로그 필수 필드');
-    assert.deepEqual(log.answers, { d1: true, z3: true, b4: 'right', x3: true });
-    assert.deepEqual(log.history.at(-1).answers, { d1: true, z3: true, b4: 'right', x3: true });
     // v0.22 기록 복사: 마지막 판 summary는 그대로, history는 짧은 꼴(at · char · result · time · act · rescued · kills · level · rank · shards · version · answers)
     assert.ok(Object.keys(log.history.at(-1)).every(key => ['at', 'char', 'result', 'time', 'act', 'rescued', 'kills', 'level', 'rank', 'shards', 'version', 'answers', 'step', 'embers'].includes(key)), JSON.stringify(log.history.at(-1)));
     assert.equal(log.history.at(-1).result, end.result);
@@ -356,7 +338,7 @@ test('한 판 완주 → 결과 화면(다시 출동·마을로·질문 5개·�
     await page.click('#records-btn');
     assert.equal(await page.locator('#records-list .rec-row').count(), 1);
     assert.match(await page.getAttribute('#record-0', 'aria-label'), new RegExp(end.result === 'dawn' ? '클리어' : '실패'));
-    // v0.23 결과 화면을 닫은 뒤에도 기록 화면에서 같은 글을 복사한다(판이 끝날 때 저장한 기록 + 나중에 단 질문 답)
+    // v0.23 결과 화면을 닫은 뒤에도 기록 화면에서 같은 글을 복사한다(판이 끝날 때 저장한 기록)
     assert.equal(await page.evaluate(() => window.__afterlight.runLogs().length), 1, '판 기록 저장');
     await page.evaluate(() => navigator.clipboard.writeText(''));
     await page.click('#records-copy');
@@ -364,8 +346,6 @@ test('한 판 완주 → 결과 화면(다시 출동·마을로·질문 5개·�
     const later = JSON.parse(await page.evaluate(() => navigator.clipboard.readText()));
     assert.equal(later.summary.result, end.result);
     assert.equal(later.summary.bankLog.length, log.summary.bankLog.length, '결과 화면 복사와 같은 판 요약');
-    assert.deepEqual(later.answers, { d1: true, z3: true, b4: 'right', x3: true }, '나중에 단 답도 실린다');
-    assert.deepEqual(later.history.at(-1).answers, { d1: true, z3: true, b4: 'right', x3: true });
     await page.click('#record-0');
     await page.waitForSelector('.result-screen.record');
     assert.match(await page.textContent('#result-title'), end.result === 'dawn' ? /^\s*클리어!\s*$/ : /^\s*(쓰러졌습니다|등대가 꺼졌습니다)\s*$/);
@@ -395,9 +375,6 @@ test('localStorage 접근이 막혀도(접근 시 예외) 시작하고 끝까지
     const end = await forwardToEnd(page);
     assert.equal(end.scene, 'result', JSON.stringify(end));
     await page.waitForSelector('.result-screen', { timeout: 15000 });
-    await page.click('#survey-toggle');
-    await page.click('.question[data-q="d1"] [data-answer="yes"]');
-    assert.deepEqual(await page.evaluate(() => window.__afterlight.profile.history.at(-1).answers), { d1: true });
     await page.click('#village-btn');
     assert.equal(await page.evaluate(() => window.__afterlight.profile.runs), 1, '메모리 저장으로 판 사이 기억 유지');
     assert.deepEqual(env.errors, []);
@@ -777,9 +754,9 @@ for (const [width, height] of [[360, 640], [390, 844]]) {
       for (const b of await rects(page, [`#${info.buttons[0]}`, '#village-btn'])) {
         assert.ok(!b.missing && b.h >= 44 && b.bottom <= height + 0.5 && b.y >= 0, `${label}: ${b.sel} 터치 크기·위치 ${JSON.stringify(b)}`);
       }
-      // 질문 줄은 결과 안에서 스크롤하면 닿는다(단추 둘은 그대로 보인다)
+      // 끝까지 내려도 단추 둘은 그대로 보인다
       await page.evaluate(() => { const s = document.querySelector('#result-scroll'); s.scrollTop = s.scrollHeight; });
-      for (const b of await rects(page, ['#survey-toggle', '#village-btn', `#${info.buttons[0]}`])) {
+      for (const b of await rects(page, ['#village-btn', `#${info.buttons[0]}`])) {
         assert.ok(!b.missing && b.h >= 44 && b.bottom <= height + 0.5, `${label}: ${b.sel} ${JSON.stringify(b)}`);
       }
       return info;
@@ -941,7 +918,7 @@ test('순수 함수(v0.20): 설명·수치 줄(빈칸 숨김), 읽어 주기 글
   assert.equal((tiles.match(/ct-rank/g) || []).length, 1, '랭크가 없는 캐릭터는 도장 없음');
   // 결과 랭크 조각: 도장 · 점수 · 최고 기록 · 항목 6개(v0.28: 등급 칭찬 말과 귀띔은 뺐다). 랭크가 없는 옛 요약은 예전 제목 그림
   const rank = { grade: 'B', score: 63, goal: 50, rescued: 40, missionMet: false, parts: [P('rescue', 35, 15.6), P('dawn', 20, 20), P('gold', 15, 10), P('beacon', 10, 8), P('safe', 10, 6), P('growth', 10, 3.5)] };
-  const html = uiResultMarkup({ summary: { result: 'dawn', time: 300, banked: 40, character: 'pio', rank, mission: { rescued: 40, goal: 50, done: false } }, answers: {}, result: { found: { rankRecord: true, rankBefore: { grade: 'C', score: 50 } } } });
+  const html = uiResultMarkup({ summary: { result: 'dawn', time: 300, banked: 40, character: 'pio', rank, mission: { rescued: 40, goal: 50, done: false } }, result: { found: { rankRecord: true, rankBefore: { grade: 'C', score: 50 } } } });
   assert.match(html, /id="rank-stamp" data-grade="B" role="img" aria-label="랭크 B, 63점"/);
   assert.match(html, /<span class="rs-cap" aria-hidden="true">랭크<\/span>/);
   assert.match(html, /<b class="rank-score" id="rank-score" data-score="63">63<\/b>점/);
@@ -956,7 +933,7 @@ test('순수 함수(v0.20): 설명·수치 줄(빈칸 숨김), 읽어 주기 글
   assert.ok(html.indexOf('id="result-title"') < html.indexOf('id="rank-stamp"'), 'v0.21: 얼마나 갔나(제목)가 먼저, 도장은 차례의 끝');
   assert.ok(html.indexOf('id="rank-parts"') < html.indexOf('id="char-go"') || !html.includes('id="char-go"'), '항목 막대가 캐릭터 단추보다 먼저');
   assert.doesNotMatch(html.replace(/<[^>]+>/g, ''), /[→✓★●○♥✕]/);
-  const old = uiResultMarkup({ summary: { result: 'dawn', time: 300, banked: 40, character: 'pio' }, answers: {}, result: {} });
+  const old = uiResultMarkup({ summary: { result: 'dawn', time: 300, banked: 40, character: 'pio' }, result: {} });
   assert.doesNotMatch(old, /rank-stamp|rank-parts|rank-score/);
   assert.match(old, /id="result-art" data-kind="win"/);
 });
@@ -1004,7 +981,6 @@ async function openHarness(options = {}) {
       ${EXP_PROFILE_JS}
       window.calls = [];
       window.cues = [];
-      window.answers = {};
       // v0.21 마을: main.js처럼 사기·풀기는 성장 함수(growth.js)가 새 프로필을 돌려주고, 하네스는 그것을 지금 프로필로 둔다
       window.current = null;
       const growthCommit = (kind, args, r) => {
@@ -1014,7 +990,6 @@ async function openHarness(options = {}) {
       };
       const rawUI = createUI(document.getElementById('app'), {
         onStart: (...args) => window.calls.push(['start', ...args]),
-        onAnswer: (...args) => window.calls.push(['answer', ...args]),
         onQuit: () => window.calls.push(['quit']),
         onPause: () => window.calls.push(['pause']),
         onCard: id => window.calls.push(['card', id]),
@@ -1777,7 +1752,7 @@ const RESULT_LIGHTHOUSE = {
 // 결과를 띄우고, 같은 순간(헛탭 방지 0.6초 전)에 다시 출동 단추를 눌러 본다: 켜지기 전에는 눌리지 않아야 한다.
 const showResultCase = (page, data, history = []) => page.evaluate(({ d, h }) => {
   const profile = window.makeProfile(h);
-  window.ui.showResult(d.summary, [], window.answers, null, { ...d.result, profile });
+  window.ui.showResult(d.summary, [], null, { ...d.result, profile });
   const before = window.calls.length;
   const again = document.querySelector('#char-go .char-go');
   if (again) again.click();
@@ -1850,12 +1825,6 @@ for (const [width, height] of [[320, 568], [360, 640], [412, 915]]) {
       await showResultCase(page, { summary: { ...RESULT_LIGHTHOUSE.summary, character: 'daol', deathCause: 'moth', items: {}, byCause: {} }, result: { found: { evolutions: { lit: 0, total: 12 }, monsters: { lit: 0, total: 11 }, items: { lit: 0, total: 28 }, newly: [] } } });
       assert.equal((await page.textContent('#result-title')).trim(), '쓰러졌습니다');
       assert.equal(await page.locator('#result-bag, #result-share').count(), 0, '가방·처치 기록이 없으면 그 묶음을 그리지 않는다');
-      // 질문: 펼치면 다섯, 답은 onAnswer(id, true/false)
-      await page.click('#survey-toggle');
-      await page.click('.question[data-q="d1"] [data-answer="no"]');
-      await page.click('.question[data-q="b4"] [data-answer="hard"]');
-      assert.deepEqual((await calls(page)).filter(c => c[0] === 'answer'), [['answer', 'd1', false], ['answer', 'b4', 'hard']]);
-      assert.equal(await page.textContent('#survey-count'), '2/5');
       assert.deepEqual(env.errors, []);
     } finally {
       await env.close();
@@ -1967,7 +1936,7 @@ for (const [width, height] of [[320, 568], [360, 740], [412, 915]]) {
     const { page } = env;
     // 띄운 그 순간(같은 JS 턴)의 점수 글자를 돌려준다(느린 기계에서 다음 호출 전에 오름이 끝나도 "0에서 올라간다"를 잰다)
     const show = (summary, result) => page.evaluate(({ s, r }) => {
-      window.ui.showResult(s, [], window.answers, null, { ...r, profile: window.makeProfile([]) });
+      window.ui.showResult(s, [], null, { ...r, profile: window.makeProfile([]) });
       return document.querySelector('#rank-score')?.textContent ?? null;
     }, { s: summary, r: result });
     const read = () => page.evaluate(() => {
@@ -2070,7 +2039,7 @@ const M2_PROFILE = {
   meta: { shards: 0, buildings: { training: true, forge: false, tower: true } },
 };
 for (const [width, height] of [[320, 568], [360, 640], [411, 829], [749, 702]]) {
-  test(`${width}×${height} 하네스 시작 화면(v0.27): 단계 다섯(깬 단계 · 도전할 단계 · 잠긴 단계)과 새 몹 · 패널티 · 첫 클리어 보상 · 시작 아이템 사기 → onStart(밤, 경로, 실험, { step, items }), 겹침·가로 넘침 없음`, async () => {
+  test(`${width}×${height} 하네스 시작 화면(v0.27): 단계 다섯(깬 단계 · 도전할 단계 · 잠긴 단계)과 새 몹 · 페널티 · 첫 클리어 보상 · 시작 아이템 사기 → onStart(밤, 경로, 실험, { step, items }), 겹침·가로 넘침 없음`, async () => {
     const env = await openHarness({ width, height });
     const { page } = env;
     const t = sel => page.textContent(sel).then(v => v.replace(/\s+/g, ' ').trim());
@@ -2080,8 +2049,8 @@ for (const [width, height] of [[320, 568], [360, 640], [411, 829], [749, 702]]) 
       await showHarnessTitle(page, expHistory(null), profile);
       // 2단계까지 깼다: 1·2 깸, 3 도전(골라져 있음), 4·5 잠김
       assert.equal(await nodes(), 'done done open* lock lock');
-      assert.match(await t('#step-line'), /^3단계 별똥별 밤 ?새 몹 ?별벌레$/);
-      assert.match(await t('#step-penalty'), /^패널티 ?별똥별에 맞으면 하트를 잃습니다$/);
+      assert.match(await t('#step-line'), /^3단계 별똥별 밤 ?새 몬스터 ?별벌레$/);
+      assert.match(await t('#step-penalty'), /^페널티 ?별똥별에 맞으면 하트를 잃습니다$/);
       assert.match(await t('#step-prize'), /^첫 클리어 ?800 ?보스 능력 2$/);
       assert.match(await t('#start-btn .sb-sub'), /^적 체력 \+\d+% · 엽전 1\.6배$/);
       assert.equal(await page.getAttribute('#start-btn', 'data-step'), '3');
@@ -2496,12 +2465,6 @@ test('통합: 디버그 start({ experiment: weaver })로 시작한 다올 판이
     assert.equal(best, rank.grade, '처음 랭크는 최고 기록으로 저장(코어)');
     assert.ok(await visible(page, '#rank-new'), '처음 받은 랭크는 최고 기록');
     assert.deepEqual(await overflowX(page), [], '가로 넘침');
-    await page.click('#survey-toggle');
-    await page.click('.question[data-q="d1"] [data-answer="yes"]');
-    await page.click('.question[data-q="x3"] [data-answer="no"]');
-    const saved = await page.evaluate(() => ({ mem: window.__afterlight.profile.history.at(-1).answers, disk: JSON.parse(localStorage.getItem('afterlight-lantern-v1')).history.at(-1).answers }));
-    assert.deepEqual(saved.mem, { d1: true, x3: false });
-    assert.deepEqual(saved.disk, { d1: true, x3: false }, '저장소에도');
     // 마을로 돌아가면 다올 칸에 최고 랭크 도장
     await page.evaluate(() => window.__afterlight.title());
     await page.waitForSelector('#char-daol');
@@ -3462,7 +3425,7 @@ for (const [width, height] of [[320, 568], [412, 915]]) {
       assert.equal(await page.getAttribute('#shards-total', 'data-total'), '400');
       assert.deepEqual(await page.$$eval('#result-shards .sb-part', l => l.map(el => el.dataset.part)), ['villagers', 'time', 'kills', 'boss', 'dawn']);
       assert.equal(await page.getAttribute('#rank-stamp', 'data-grade'), 'A');
-      assert.equal(await page.locator('#village-btn, #go-pio, .question, #survey-toggle, #result-next, #result-seals').count(), 0);
+      assert.equal(await page.locator('#village-btn, #go-pio, #result-next, #result-seals').count(), 0);
       assert.equal(await t('#record-back'), '뒤로');
       const back = (await rects(page, ['#record-back']))[0];
       assert.ok(back.h >= 44 && back.bottom <= height + 0.5, `뒤로 단추 ${JSON.stringify(back)}`);
@@ -4292,7 +4255,7 @@ const winRun = page => page.evaluate(async () => {
 // v0.32 단계 소개(ui/stepIntro.js) · 시작 아이템 값(main.js startRun). 시작 화면이 1.2초 넘게 떠 있으면 그 단계의 새 몹 그림을 미리 굽는다:
 // 이때 상태가 없는데 읽다가 멈춰서, 출동해도 화면이 까만 채였던 적이 있다
 for (const [width, height, sel] of [[411, 829, 2], [320, 568, 4]]) {
-  test(`v0.32 ${width}×${height} 단계 소개: ${sel}단계로 출동하면 새 몹 · 패널티 · 난이도를 보여 주고 판이 열린다. 산 시작 아이템은 들고 있고 엽전이 준다. 같은 단계를 이어서 하면 바로 시작한다`, async () => {
+  test(`v0.32 ${width}×${height} 단계 소개: ${sel}단계로 출동하면 새 몹 · 페널티 · 난이도를 보여 주고 판이 열린다. 산 시작 아이템은 들고 있고 엽전이 준다. 같은 단계를 이어서 하면 바로 시작한다`, async () => {
     const env = await open({ width, height });
     const { page, errors } = env;
     const scene = () => page.evaluate(() => window.__afterlight.scene);
@@ -4310,7 +4273,7 @@ for (const [width, height, sel] of [[411, 829, 2], [320, 568, 4]]) {
       await page.waitForSelector('.step-intro .si-name');
       assert.equal(await scene(), 'intro');
       const text = await page.$eval('.step-intro', el => el.innerText.replace(/\s+/g, ' ').trim());
-      assert.match(text, sel === 2 ? /2단계 바람 부는 밤 새 몹 메뚜기 .*패널티 돌풍이 불면 몸이 밀립니다 적 체력 \+\d+%/ : /4단계 깜깜한 밤 새 몹 박쥐 .*패널티 .*등대 체력이 계속 줄어듭니다 적 체력 \+\d+%/);
+      assert.match(text, sel === 2 ? /2단계 바람 부는 밤 새 몬스터 메뚜기 .*페널티 돌풍이 불면 몸이 밀립니다 적 체력 \+\d+%/ : /4단계 깜깜한 밤 새 몬스터 박쥐 .*페널티 .*등대 체력이 계속 줄어듭니다 적 체력 \+\d+%/);
       const box = await page.$$eval('.step-intro .si-card, .step-intro .si-name', l => l.map(el => { const r = el.getBoundingClientRect(); return [r.left, r.right, r.top, r.bottom, el.scrollWidth - el.clientWidth]; }));
       for (const [left, right, top, bottom, over] of box) assert.ok(left >= 0 && right <= width && top >= 0 && bottom <= height && over <= 1, JSON.stringify(box));
       await page.waitForTimeout(450);

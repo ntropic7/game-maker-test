@@ -27,7 +27,7 @@ import { VOYAGE_SHIPS } from './core/voyageTable.js';
 import { objectiveFor, objectivePace, createObjectivePace } from './core/objective.js';
 import { createHintPace, hintPaceWatch, hintPaceAt } from './core/hintPace.js';
 import { UI_MEET_CARDS, UI_MEET_POPUP, uiMeetRead, uiMeetWrite, uiMeetBlank } from './ui/meetCards.js';
-import { uiRunLogsRead, uiRunLogsWrite, uiRunLogsAdd, uiRunLogFind, uiRunLogAnswer, uiRunLogHistory, uiRunLogFromHistory, uiRunLogText } from './ui/runLog.js';
+import { uiRunLogsRead, uiRunLogsWrite, uiRunLogsAdd, uiRunLogFind, uiRunLogHistory, uiRunLogFromHistory, uiRunLogText } from './ui/runLog.js';
 import { uiStoryAll, uiStoryQueue, uiStoryRead, uiStoryWrite } from './ui/storyText.js';
 import { heroSheetsReady } from './render/heroSheet.js';
 
@@ -136,7 +136,6 @@ let paused = false;
 let accumulator = 0;
 let lastFrame = null; // 첫 프레임에서 정한다(번들 해석 시간만큼 시계가 어긋나지 않게)
 let lastSummary = null;
-let answers = {};
 let resultShownAt = 0;
 let resultToken = 0;
 let autoBot = null;
@@ -246,18 +245,7 @@ const ui = createUI(root, {
     if (key === 'numbers') renderer.setHitNumbers(value);
     saveProfile(store, profile);
   },
-  onAnswer: (question, value) => {
-    answers[question] = value;
-    const entry = profile.history[profile.history.length - 1];
-    if (entry) {
-      entry.answers = { ...answers };
-      saveProfile(store, profile);
-      // v0.23 저장된 그 판 기록에도 답을 단다(나중에 기록 화면에서 복사해도 답이 실린다)
-      runLogs = uiRunLogAnswer(runLogs, entry.at, answers);
-      uiRunLogsWrite(store, runLogs);
-    }
-  },
-  // 기록 복사: 마지막 판 요약 + 최근 판 기록(판마다 질문 답·시작 경로·다음 출발까지 시간·다리 선택). 마지막에 한 번만 복사해도 세션 전체가 남는다.
+  // 기록 복사: 마지막 판 요약 + 최근 판 기록(판마다 시작 경로·다음 출발까지 시간). 마지막에 한 번만 복사해도 세션 전체가 남는다.
   // v0.23: 판이 끝날 때 저장해 둔 그 판 기록(없으면 지금 만든다)을 펼친다. history는 최근 12판 짧은 꼴(runLog.js). 머리 두 칸은 옛 꼴 그대로
   getLog: () => JSON.stringify({ game: 'afterlight-caravan', version: GAME_VERSION, ...currentRunLog() }, null, 1),
   // v0.23 기록 화면 · 다시 연 결과의 복사: 그 판(at) 저장 기록, 없으면(옛 판) 그 판 history 항목과 최근 12판 짧은 꼴로 같은 꼴
@@ -273,7 +261,7 @@ const ui = createUI(root, {
   meetOn: () => meetData.on,
 });
 
-// v0.23 판 기록(복사 글): 결과 화면 복사와 같은 꼴. 판이 끝날 때 저장하고(endRun), 질문 답은 나중에 단다(onAnswer)
+// v0.23 판 기록(복사 글): 결과 화면 복사와 같은 꼴. 판이 끝날 때 저장한다(endRun)
 const deviceInfo = () => ({ screen: `${innerWidth}x${innerHeight}@${devicePixelRatio}`, ua: navigator.userAgent });
 // 마지막 판(결과 화면의 판) 기록: 저장해 둔 것, 없으면 지금 만든다
 function currentRunLog() {
@@ -281,7 +269,7 @@ function currentRunLog() {
   return (entry && uiRunLogFind(runLogs, entry.at)) || buildRunLog();
 }
 function buildRunLog() {
-  return { game: 'afterlight-caravan', version: GAME_VERSION, summary: lastSummary, answers: { ...answers }, history: uiRunLogHistory(profile.history), nights: profile.nights, frames: frameStats(), quality: { dpr: quality.dpr, max: quality.max, log: quality.log.map(row => row.join(' ')) }, ...deviceInfo() };
+  return { game: 'afterlight-caravan', version: GAME_VERSION, summary: lastSummary, history: uiRunLogHistory(profile.history), nights: profile.nights, frames: frameStats(), quality: { dpr: quality.dpr, max: quality.max, log: quality.log.map(row => row.join(' ')) }, ...deviceInfo() };
 }
 
 if (!profile.runs && globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches) profile.settings.shake = false;
@@ -398,7 +386,6 @@ function startRun(overrides = {}) {
   scene = 'night';
   paused = false;
   accumulator = 0;
-  answers = {};
   frameTimes.length = 0;
   // v0.23 판마다 새로: 처음 보는 것 줄 · 지금 할 일 · 안내 줄 고르기
   meetReset();
@@ -873,7 +860,7 @@ function endRun() {
   const show = () => {
     if (stale()) return;
     resultShownAt = performance.now();
-    ui.showResult(summary, result.lines, answers, result.village, result);
+    ui.showResult(summary, result.lines, result.village, result);
     if (result.unlockedNow) playCue(audio, { type: 'nightUnlocked', id: result.unlockedNow.id }, state);
   };
   let left = false;

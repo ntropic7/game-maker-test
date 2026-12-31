@@ -24,7 +24,7 @@ import { uiFormMarkup, uiFormTitle } from './formCards.js';
 import { uiFuseBadge, uiKitAria, uiKitIcon, uiKitMarkup, uiKitPlay, uiKitText, uiKitWindow } from './kitCards.js';
 import { uiKitBagKey, uiKitBagView, uiKitCodexFusions, uiKitCodexItems, uiKitFind, uiKitGainText, uiKitItemInfo, uiKitOn, uiKitStrip } from './kitBag.js';
 import { uiCount, uiCountShort, uiEsc, uiGx, uiCatOf, uiCardMarkup, uiBagKey, uiBagStripModel, uiBagView, uiChestMarkup, uiCodexView, uiFill, uiIconOr, uiShardIcon, uiIsLegend, UI_ELITE_NAMES } from './bag.js';
-import { uiResultMarkup, uiSurveyAnswered, uiSurveyLabel, uiSurveyFor, uiCharTiles, uiStartBlock, uiCodexRow, uiLastChar, uiCharById, uiSummaryChar, uiVillageView, UI_SHARD_START, UI_SHARD_STEP, UI_COPY_LABEL, uiCopyButton, uiCopyArea } from './result.js';
+import { uiResultMarkup, uiCharTiles, uiStartBlock, uiCodexRow, uiLastChar, uiCharById, uiSummaryChar, uiVillageView, UI_SHARD_START, UI_SHARD_STEP, UI_COPY_LABEL, uiCopyButton, uiCopyArea } from './result.js';
 import { uiStepIntroHtml } from './stepIntro.js';
 import { uiNodeName, uiStageOpen, uiStepVillage, uiStepOf, uiStepName, uiStepRule, uiStepPenalty, uiStepHard, uiStepHeal, uiStepMob, UI_STEP_ICON, uiAchieveBtn, uiAchieveView, uiCharSheet } from './meta.js';
 import { uiStartShopRow, uiStartShopBody } from './startShop.js';
@@ -1146,7 +1146,7 @@ export function createUI(root, handlers) {
     const info = uiStepOf(step);
     const line = '<i class="nc-line" aria-hidden="true"></i>';
     card.innerHTML = step > 1
-      ? `<span class="nc-top">${line}<span class="nc-icon" aria-hidden="true">${icon(UI_STEP_ICON[info.id])}</span><span class="nc-name">${uiEsc(uiStepName(step))}</span>${line}</span><span class="nc-rule">${uiStepMob(step, night) || uiEsc(uiStepRule(step, night))}</span>${uiStepPenalty(step, night) ? `<span class="nc-penalty"><small>패널티</small>${uiEsc(uiStepPenalty(step, night))}</span>` : ''}<span class="nc-hard">${uiEsc([uiStepHard(step, night), uiStepHeal(step, night)].filter(Boolean).join(' · '))}</span>`
+      ? `<span class="nc-top">${line}<span class="nc-icon" aria-hidden="true">${icon(UI_STEP_ICON[info.id])}</span><span class="nc-name">${uiEsc(uiStepName(step))}</span>${line}</span><span class="nc-rule">${uiStepMob(step, night) || uiEsc(uiStepRule(step, night))}</span>${uiStepPenalty(step, night) ? `<span class="nc-penalty"><small>페널티</small>${uiEsc(uiStepPenalty(step, night))}</span>` : ''}<span class="nc-hard">${uiEsc([uiStepHard(step, night), uiStepHeal(step, night)].filter(Boolean).join(' · '))}</span>`
       : `${line}<span class="nc-icon" aria-hidden="true">${icon(UI_NIGHT_ICON[night] || 'tree')}</span><span class="nc-name">${uiEsc(name)}</span>${line}`;
     card.className = `night-card night-${night}${step > 1 ? ` has-step s-${info.id}` : ''}`;
     card.hidden = false;
@@ -1990,7 +1990,7 @@ export function createUI(root, handlers) {
     }
     const { summary, result } = uiRecordSummary(entry);
     screen.className = 'screen dim result-dim record-dim';
-    screen.innerHTML = uiResultMarkup({ summary, answers: {}, result });
+    screen.innerHTML = uiResultMarkup({ summary, result });
     mountResultArt();
     uiFocus($('#result-title'));
     // v0.23 이 판 기록 복사(저장된 그 판 기록, 없으면 그 판 history 항목과 최근 12판 짧은 꼴)
@@ -2172,9 +2172,8 @@ export function createUI(root, handlers) {
     });
   }
 
-  // ── 결과: 어떻게 끝났나 → 새로 발견 → 이번 판 가방 → 무기별 처치 → 상자·등롱 → 캐릭터 단추(주 단추) → 도감 → 마을로 + 질문.
-  // 질문과 기록 복사는 오너 테스트의 유일한 사람 증거라 지우지 않고, 탭하면 펼쳐지는 한 줄로 접는다(펼치면 스크롤).
-  function showResult(summary, lines, answers, village, result) {
+  // ── 결과: 어떻게 끝났나 → 새로 발견 → 이번 판 가방 → 무기별 처치 → 상자·등롱 → 캐릭터 단추(주 단추) → 도감 → 마을로.
+  function showResult(summary, lines, village, result) {
     if (result && result.profile) lastProfile = result.profile;
     clearTimeout(achvCueTimer);
     closeIntro();
@@ -2182,7 +2181,7 @@ export function createUI(root, handlers) {
     closeVillage();
     hideChest();
     screen.className = 'screen dim result-dim';
-    screen.innerHTML = uiResultMarkup({ summary, answers, village, result, lines });
+    screen.innerHTML = uiResultMarkup({ summary, village, result, lines });
     mountResultArt();
     // v0.20 소리(main의 handlers.playCue): 도장이 종이에 닿는 순간(UI_STAMP_HIT초 뒤) 랭크 소리, 새 도전 과제 띠가 뜨는 순간 달성 소리.
     // 동작 줄이기면 도장은 바로 놓이므로 지금 울리고, 달성 소리는 0.6초 떨어뜨린다
@@ -2229,42 +2228,8 @@ export function createUI(root, handlers) {
       };
       requestAnimationFrame(tick);
     }
-    const surveySet = uiSurveyFor(summary);
-    const total = surveySet.length;
-    const survey = $('#survey');
     const scroller = $('#result-scroll');
-    const toggle = $('#survey-toggle');
-    const refreshCount = () => {
-      const n = uiSurveyAnswered(answers, surveySet);
-      $('#survey-count').textContent = `${n}/${total}`;
-      survey.classList.toggle('done', n === total);
-      $('#survey-label').innerHTML = uiSurveyLabel(n, total);
-      $('#survey-thanks').hidden = n < total;
-    };
-    refreshCount();
-    const markScroll = () => scroller.classList.toggle('scrolls', scroller.scrollHeight > scroller.clientHeight + 1);
-    markScroll();
-    toggle.addEventListener('click', () => {
-      const open = toggle.getAttribute('aria-expanded') !== 'true';
-      toggle.setAttribute('aria-expanded', String(open));
-      $('#survey-body').hidden = !open;
-      survey.classList.toggle('open', open);
-      markScroll();
-      // 펼친 질문이 보이도록 결과 안에서만 스크롤한다(scrollIntoView는 바깥 .app까지 밀 수 있다).
-      if (open) {
-        const delta = toggle.getBoundingClientRect().top - scroller.getBoundingClientRect().top - 8;
-        scroller.scrollTop += delta;
-      }
-    });
-    // 예/아니오는 true/false로 저장한다.
-    screen.querySelectorAll('.question').forEach(row => row.querySelectorAll('[data-answer]').forEach(button => button.addEventListener('click', () => {
-      row.querySelectorAll('[data-answer]').forEach(other => other.setAttribute('aria-pressed', String(other === button)));
-      const raw = button.dataset.answer;
-      const value = row.dataset.kind === 'yn' ? raw === 'yes' : raw;
-      answers[row.dataset.q] = value;
-      handlers.onAnswer(row.dataset.q, value);
-      refreshCount();
-    })));
+    scroller.classList.toggle('scrolls', scroller.scrollHeight > scroller.clientHeight + 1);
     // 캐릭터 단추: 탭 한 번에 1탄으로 출발(확인창 없음). 결과가 뜬 직후의 헛탭(쓰러지며 화면을 누르던 손가락)으로
     // 출발하지 않도록 0.6초 뒤에 켠다(켜지기 전에는 눌리지 않는다). 처음 하는 캐릭터면 설명 카드를 먼저 연다.
     const goButtons = [...screen.querySelectorAll('.result-screen [data-night][data-path]')];

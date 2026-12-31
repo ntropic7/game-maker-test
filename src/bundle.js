@@ -1253,7 +1253,7 @@ const EMBER_NIGHT = Object.freeze({
   daol: Object.freeze({ enemyHp: 0.23, mothHp: 0.23, mothRate: 0.15, bossHp: 0.12 }),
   dodam: Object.freeze({ enemyHp: 0.26, mothHp: 0.26, mothRate: 0.17, bossHp: 0.13 }),
 });
-// v0.32 돌풍은 패널티가 된다: 26초마다 가끔 40으로 밀던 것을 더 자주(gap) · 더 세게(나 64, 걷는 속도의 3분의 1) 민다. 맞바람이면 그만큼 느려진다
+// v0.32 돌풍은 페널티가 된다: 26초마다 가끔 40으로 밀던 것을 더 자주(gap) · 더 세게(나 64, 걷는 속도의 3분의 1) 민다. 맞바람이면 그만큼 느려진다
 const STEP_WIND = Object.freeze({ first: 22, gap: Object.freeze([9, 14]), warn: 1.6, dur: 6, player: 64, moth: 120, heavy: 40 });
 // 떨어진 자리의 빛 구슬(motes)은 하나만: 셋이던 때는 한 밤에 백오십 번쯤 떨어지는 별만으로 레벨이 4~5 높아, 3단계가 2단계보다 쉬웠다(v0.33에서 잼)
 const STEP_STAR = Object.freeze({ first: 18, gap: Object.freeze([7.5, 10.5]), warn: 1.45, r: 60, near: 90, far: 230, count: Object.freeze([2, 3, 4]), hit: 5, boss: 0.03, motes: 1, light: 2,
@@ -13691,11 +13691,12 @@ function updateBossIn(state) {
 // 사람 3명 이상(첫 판 2명)으로 다가오면 띄운다. 문턱이 바뀌면(첫 판 5·8 → 이후 6·12) 새 숫자로 다시 센다.
 function goldRuleTip(state, n, th) {
   if (state.options.goldSeen || state.stats.golds > 0 || n < Math.max(2, th.n - 3)) return;
-  const base = `goldRule-${th.n}-${th.k}`;
+  // v0.37 떼가 있는 판에서는 적의 문턱이 시각을 따라 오른다: 숫자마다 새 안내로 세면 다가갈 때마다 뜬다
+  const base = state.swarm ? 'goldRule-swarm' : `goldRule-${th.n}-${th.k}`;
   if (state.stats.tipsNew.some(key => key.startsWith(base))) return;
   const shown = Object.keys(state.options.tipsSeen).filter(key => key.startsWith(base)).length;
   if (shown >= 3) return;
-  showRuleTip(state, shown ? `${base}#${shown + 1}` : base, `주민 ${th.n}명, 적 ${th.k}마리가 모이면 대폭발!`, 2.6, null, 'gold');
+  showRuleTip(state, shown ? `${base}#${shown + 1}` : base, state.swarm ? `주민 ${th.n}명과 적을 많이 끌고 오면 대폭발!` : `주민 ${th.n}명, 적 ${th.k}마리가 모이면 대폭발!`, 2.6, null, 'gold');
 }
 
 // v0.21 봉인 상자 맡기기(설계 §2.4): 줄의 봉인 상자를 모두 꺼내 "찾음"으로 기록하고(sealBanked, 요약 seals) 등불 상자 하나를 바로 연다.
@@ -16690,9 +16691,9 @@ function lanternHintOnce(state) {
 
 
 
-// 이 판에 떼를 켠다(setupNight). 옛 규칙 판 · 바다 · 실험 판에는 없다
+// 이 판에 떼를 켠다(setupNight). 옛 규칙 판 · 바다 · 실험 판에는 없다. 판의 난수는 쓰지 않는다(떼를 멈춘 시험의 씨앗이 바뀌지 않게)
 function setupSwarm(state) {
-  state.swarm = state.draft && !state.voyage && state.night.beats ? { light: 0, wait: 0, turn: state.rng.range(0, Math.PI * 2), hx: 0, hy: 0, look: 0, homeAt: 0, scene: 0, waves: [] } : null;
+  state.swarm = state.draft && !state.voyage && state.night.beats ? { light: 0, wait: 0, turn: ((state.seed || 1) * 2.39996) % (Math.PI * 2), hx: 0, hy: 0, look: 0, homeAt: 0, scene: 0, waves: [] } : null;
 }
 
 const swMoth = (state, x, y, extra) => spawnEnemy(state, 'moth', x, y, extra);
@@ -19399,7 +19400,7 @@ function spawnStarbug(state, x, y) {
 //   1 고요한 밤: 규칙 없음 · 2 바람 부는 밤: 돌풍이 나와 벌레를 함께 민다 · 3 별똥별 밤: 별똥별이 떨어져 나도 적도 맞는다(빛 조각이 남는다)
 //   4 꺼져 가는 밤: 등대 불빛이 저절로 준다(어두울수록 나방이 몰린다) · 5 붉은 달 밤: 보스가 처음부터 분노해 있다(director.armActBoss)
 // 목록 · 배율은 config STAGE_STEPS(읽기는 difficulty.js), 여기는 매 틱 움직임만. 상태: state.stepRun = { wind | stars | dim }
-// v0.32 단계마다 새 몹과 패널티가 하나씩 있다: 2 메뚜기 떼 · 돌풍에 밀린다 / 3 별벌레 · 별똥별에 맞는다 / 4 박쥐 떼 · 좁은 시야와 줄어드는 등대 체력 / 5 셋 모두 · 등대에서 회복 없음
+// v0.32 단계마다 새 몹과 페널티가 하나씩 있다: 2 메뚜기 떼 · 돌풍에 밀린다 / 3 별벌레 · 별똥별에 맞는다 / 4 박쥐 떼 · 좁은 시야와 줄어드는 등대 체력 / 5 셋 모두 · 등대에서 회복 없음
 // (나오는 때는 stepPacks.js, 움직임은 stepMobs.js). 떨어진 별은 조각으로 남는다: 내가 주우면 터져서 벌레를 다치게 하고, 벌레가 먹으면 별벌레가 된다.
 // 사건: windWarn { dx, dy, dur } · windStart { dx, dy, dur } · windEnd · starFall { x, y, r, dur } · starHit { x, y, r, kills } · starPick { x, y, r, kills } · starEat { x, y, id }
 
@@ -83448,7 +83449,7 @@ const UI_MEET_CARDS = Object.freeze({
   bank: Object.freeze({ group: 'rule', name: '등대', icon: 'tower', what: '주민을 데려가면 불빛이 터져서 주변 적을 태웁니다.', how: '한 번 터지면 다시 터질 때까지 10초가 걸립니다.' }), // lighthouse.startBank · LIGHTHOUSE.recharge
   goal: Object.freeze({ group: 'rule', name: '구출 목표', icon: 'people', what: '이만큼 구하고 누리까지 데려오면 이깁니다.', how: '' }), // mission.js 새벽 = 누리 + goal명
   infuse: Object.freeze({ group: 'rule', name: '폭주', icon: 'mote', what: '주민을 3명 이상 데려가면 무기가 잠깐 강해집니다.', how: '많이 데려갈수록 오래갑니다.' }), // INFUSION.minBank 3 · 1명당 perVillager초
-  gold: Object.freeze({ group: 'rule', name: '대폭발', icon: 'star', what: '주민 6명에 적 12마리까지 끌고 가면 터집니다.', how: '황금 카드를 받습니다. 한 번에 두 단계가 오릅니다.' }), // GOLD.n 6 · k 12 · KIT_OFFER.goldGain 2
+  gold: Object.freeze({ group: 'rule', name: '대폭발', icon: 'star', what: '주민 6명 이상을 데리고 적까지 많이 끌고 가면 터집니다.', how: '황금 카드를 받습니다. 한 번에 두 단계가 오릅니다.' }), // GOLD.n 6 · k 12 · KIT_OFFER.goldGain 2
   wave: Object.freeze({ group: 'rule', name: '몬스터 떼', icon: 'moth', what: '몬스터가 떼로 몰려옵니다.', how: '등대로 끌고 가면 한 번에 잡을 수 있습니다.' }), // director 물결(예고 → 시작)
   // v0.35 갯마을의 항해(voyage.js)
   ram: Object.freeze({ group: 'rule', name: '충파', icon: 'sea-ram', what: '금이 가서 빛나는 배를 들이받으면 부서집니다.', how: '부서지면서 옆의 배에도 금이 갑니다. 이어서 부술수록 강해집니다.' }), // VOYAGE.ram shock · hurtPer
@@ -86300,9 +86301,9 @@ const uiAtSea = night => Boolean(NIGHTS[night] && NIGHTS[night].voyage); // v0.3
 const uiStepRule = (n, night) => (uiAtSea(night) ? uvStep(n) : uiStepOf(n)).rule || '';
 // 깬 단계를 다시 할 까닭: 단계가 높을수록 엽전이 더 온다(1단계는 빈 글)
 const uiStepGain = n => (uiStepOf(n).shards > 1 ? `엽전 ${uiStepOf(n).shards}배` : '');
-// v0.32 단계마다 다른 것(오너 테스트 #11 "1단계 2단계 차이를 못느끼겠어" · "뭔가의 패널티 그리고 컨셉등 단계마다 적용되어야"): 패널티 한 줄과 새 몹
+// v0.32 단계마다 다른 것(오너 테스트 #11 "1단계 2단계 차이를 못느끼겠어" · "뭔가의 패널티 그리고 컨셉등 단계마다 적용되어야"): 페널티 한 줄과 새 몹
 const uiStepPenalty = (n, night) => (uiAtSea(night) ? uvStep(n) : uiStepOf(n)).penalty || '';
-// 얼마나 센가: "적 체력 +60%". 하트가 차는 인원: "주민 5명부터 하트 회복"(5단계는 차지 않는다: 패널티 줄이 말한다)
+// 얼마나 센가: "적 체력 +60%". 하트가 차는 인원: "주민 5명부터 하트 회복"(5단계는 차지 않는다: 페널티 줄이 말한다)
 function uiStepHard(n, night) {
   const hp = stepHp(night, n);
   return hp > 1 ? `적 체력 +${Math.round((hp - 1) * 100)}%` : '';
@@ -86315,12 +86316,12 @@ function uiStepHeal(n, night) {
 function uiStepMob(n, night) {
   if (uiAtSea(night)) {
     const { mob } = uvStep(n);
-    return mob ? `<span class="step-mob"><small>새 적</small><i aria-hidden="true">${icon(mob.icon)}</i><b>${uiEsc(mob.name)}</b></span>` : '';
+    return mob ? `<span class="step-mob"><small>새 몬스터</small><i aria-hidden="true">${icon(mob.icon)}</i><b>${uiEsc(mob.name)}</b></span>` : '';
   }
   const kind = uiStepOf(n).mob;
   if (!kind) return '';
   const picture = cdxPicture(kind);
-  return `<span class="step-mob"><small>새 몹</small>${picture ? `<img src="${picture}" alt="" draggable="false">` : ''}<b>${uiEsc(MONSTER_NAMES[kind] || kind)}</b></span>`;
+  return `<span class="step-mob"><small>새 몬스터</small>${picture ? `<img src="${picture}" alt="" draggable="false">` : ''}<b>${uiEsc(MONSTER_NAMES[kind] || kind)}</b></span>`;
 }
 // v0.33 그 마을에만 있는 것(새 몹이 없는 단계에서 그 자리에 보인다)
 const UI_STAGE_TRAIT = Object.freeze({ shore: UV_TRAIT });
@@ -86385,7 +86386,7 @@ function uiStepPick(profile, sel) {
   return `<section class="step-pick s-${now.id}${many ? ' many' : ''}" id="stage-row" data-night="${night}" role="group" aria-label="단계와 마을">
       <div class="sp-road" id="step-row">${road}</div>
       <p class="sp-line" id="step-line"><b>${uiEsc(uiStepName(now.n))}</b>${uiStepMob(now.n, night) || uiStageTrait(night)}</p>
-      ${penalty ? `<p class="sp-penalty" id="step-penalty"><small>패널티</small>${uiEsc(penalty)}</p>` : ''}
+      ${penalty ? `<p class="sp-penalty" id="step-penalty"><small>페널티</small>${uiEsc(penalty)}</p>` : ''}
       ${bonus || prize.length ? `<p class="sp-prize" id="step-prize"><small>첫 클리어</small>${bonus ? `<span class="su-chip coin"><i aria-hidden="true">${uiShardIcon()}</i>${uiCount(bonus)}</span>` : ''}${prize.length ? `<span class="su-chip"><i aria-hidden="true">${icon(`em-${prize[0].id}`)}</i>보스 능력 ${prize.length}</span>` : ''}</p>` : uiStepHeroRow(profile, night, now.n, sel.char)}
     </section>`;
 }
@@ -86405,7 +86406,7 @@ function uiStepUpBlock(stepUp) {
       <div class="su-body">
         <p class="su-title">${uiEsc(title)}</p>
         ${news ? `<p class="su-line"><b>${uiEsc(next.name)}</b> ${uiEsc(next.rule)}</p>` : ''}
-        ${news && next.penalty ? `<p class="su-line su-penalty"><small>패널티</small>${uiEsc(next.penalty)}</p>` : ''}
+        ${news && next.penalty ? `<p class="su-line su-penalty"><small>페널티</small>${uiEsc(next.penalty)}</p>` : ''}
         ${chips}
       </div>
     </section>`;
@@ -86548,28 +86549,6 @@ const vnBossName = kind => MONSTER_NAMES[kind] || '보스';
 
 // 조사 도우미는 bag.js에 있다(상자 문장도 쓴다). 예전처럼 여기서도 꺼내 쓸 수 있게 내보낸다.
 
-
-// 판 끝의 다섯 질문. 앞의 셋은 그 판에 맞는 것(처음 하는 밤 · 갯마을의 첫 밤 · 2단계부터), 뒤의 둘은 늘 같다.
-// 뜻이 바뀌면 id를 새로 쓴다(판 기록 비교). x3 문구는 v0.14부터 그대로다. r1은 v0.35(배를 모는 것이 아니라 들이받는 것을 묻는다), d1 · d2는 v0.36(오너 테스트 #13)
-const UI_ASK_WEAPON = Object.freeze({ id: 'd1', kind: 'yn', text: '진화한 무기가 시원했나요?' });
-const UI_ASK_ELEMENT = Object.freeze({ id: 'd2', kind: 'yn', text: '속성마다 차이가 느껴졌나요?' });
-const UI_SURVEY_HEAD = Object.freeze({
-  first: Object.freeze([{ id: 'z3', kind: 'yn', text: '이야기가 이해됐나요?' }, UI_ASK_WEAPON, UI_ASK_ELEMENT]),
-  shore: Object.freeze([{ id: 'b1', kind: 'yn', text: '과수원 마을과 많이 다르다고 느꼈나요?' }, { id: 'r1', kind: 'yn', text: '해적선을 들이받아 부수는 게 재미있었나요?' }, UI_ASK_WEAPON]),
-  step: Object.freeze([{ id: 'a1', kind: 'yn', text: '전 단계와 다르다고 느꼈나요?' }, UI_ASK_WEAPON, UI_ASK_ELEMENT]),
-});
-const UI_SURVEY_SAME = Object.freeze([
-  { id: 'b4', kind: 'pick', text: '난이도는 어땠나요?', choices: [['easy', '쉬움'], ['right', '적당함'], ['hard', '어려움']] },
-  { id: 'x3', kind: 'yn', text: '바로 한 판 더 하고 싶나요?' },
-]);
-const uiSurveyFor = summary => [...UI_SURVEY_HEAD[uiSummaryStep(summary) > 1 ? 'step' : summary.night === 'shore' ? 'shore' : 'first'], ...UI_SURVEY_SAME];
-// 답이 그 질문의 형식에 맞을 때만 답한 것으로 센다.
-const uiSurveyAnswered = (answers, survey) => survey.filter(q => (q.kind === 'yn'
-  ? answers[q.id] === true || answers[q.id] === false
-  : (q.choices || []).some(([value]) => value === answers[q.id]))).length;
-// 질문 접기 줄의 글: 다 답했으면 고맙다는 말, 아니면 "질문 N개 답하기 (10초)". 결과 마크업과 ui.js(답할 때마다)가 같이 쓴다.
-// 아주 좁은 화면(≤340)에서는 "답하기"를 감춰 개수 칩과 겹치지 않게 한다(글은 남아 읽기 도우미·복사에 그대로).
-const uiSurveyLabel = (answered, total) => (answered >= total ? '답변 완료' : `질문 ${total}개<span class="st-verb"> 답하기</span> <small>· 10초</small>`);
 
 // ── 캐릭터 셋: id는 코어·저장(profile.characters)의 이름, exp는 출발할 때 넘기는 실험 id(피오는 없음) ──
 // desc는 싸우는 방식 한 줄(작가 문장). 방식 꼬리표(탄막·장판·설치)가 "사격 없음" 같은 안내를 대신한다.
@@ -87067,39 +87046,8 @@ function uiNextGoal(summary, result, growth) {
   return line && uiFill(line, { boss: vnBossName(vnGate(summary.night, act)) });
 }
 
-function uiSurveyBody(answers, answered, survey) {
-  const rows = survey.map((q, n) => {
-    const buttons = q.kind === 'yn'
-      ? `<button type="button" data-answer="yes" aria-pressed="${answers[q.id] === true}">예</button>
-         <button type="button" data-answer="no" aria-pressed="${answers[q.id] === false}">아니오</button>`
-      : (q.choices || []).map(([value, name]) => `<button type="button" data-answer="${value}" aria-pressed="${answers[q.id] === value}">${uiEsc(name)}</button>`).join('');
-    return `<div class="question" data-q="${q.id}" data-kind="${q.kind}" role="group" aria-label="질문 ${n + 1}">
-        <p><span class="qn">${n + 1}</span>${uiEsc(q.text)}</p>
-        <div class="yn">${buttons}</div>
-      </div>`;
-  }).join('');
-  return `<div class="survey-body" id="survey-body" role="group" aria-label="짧은 질문" hidden>
-      ${rows}
-      <p class="survey-thanks" id="survey-thanks" ${answered === survey.length ? '' : 'hidden'}>감사합니다! 아래 버튼으로 기록을 복사해 주세요.</p>
-    </div>`;
-}
-
-// 맨 아래 묶음: 질문 접기 줄 + 접힌 질문(마을로는 v0.21부터, 기록 복사는 v0.23부터 아래 단추 줄에 있다).
-// 복사가 막혔을 때 글을 펼칠 칸(copy-text)은 접힌 질문 밖, 묶음 끝에 둔다(펼치지 않아도 보이게)
-function uiSurveyEnd(answers, survey) {
-  const answered = uiSurveyAnswered(answers, survey);
-  return `<div class="result-end" id="survey">
-          <div class="result-foot">
-            <button class="survey-toggle" id="survey-toggle" type="button" aria-expanded="false" aria-controls="survey-body">
-              <span class="st-label" id="survey-label">${uiSurveyLabel(answered, survey.length)}</span>
-              <span class="st-count" id="survey-count">${answered}/${survey.length}</span>
-              <span class="st-chev" aria-hidden="true"></span>
-            </button>
-          </div>
-          ${uiSurveyBody(answers, answered, survey)}
-          ${uiCopyArea('copy-text')}
-        </div>`;
-}
+// 맨 아래: 복사가 막혔을 때 글을 펼칠 칸(복사 단추는 아래 단추 줄에 있다). v0.37 테스트 때 쓰던 다섯 질문은 뺐다(오너 테스트 #13 "이제 테스트하는것도 지겨움")
+const uiResultEnd = () => `<div class="result-end">${uiCopyArea('copy-text')}</div>`;
 
 // 결과 화면 전체. result = applyRun()의 반환(scene·defeatHint·records·profile·found · v0.21 growth …).
 // v0.22 판 기록 다시 보기(설계 §9): 아래 단추는 "돌아가기" 하나(마을로 · 다시 출동 · 질문 · 다음 목표 · 도감 줄은 그 판 뒤의 일이라 숨긴다)
@@ -87109,7 +87057,7 @@ const uiRecordBack = () => `<div class="result-actions record-actions" id="char-
       <button class="primary record-back" id="record-back" type="button"><i aria-hidden="true">${icon('arrow')}</i><span>${uiEsc(uiV22Text('records.back'))}</span></button>
     </div>`;
 
-function uiResultMarkup({ summary, answers, result }) {
+function uiResultMarkup({ summary, result }) {
   const win = summary.result === 'dawn';
   const r = result || {};
   const record = Boolean(r.record);
@@ -87150,14 +87098,14 @@ function uiResultMarkup({ summary, answers, result }) {
         ${summary.byWeapon ? uiKitShare(summary.byWeapon, { id: 'result-share', fused: uiKitFusedOf(summary) }) : uiShareMarkup(summary.byCause, { id: 'result-share', limit: 4, title: '이번 판 처치' })}
         ${uiRunStats(summary, r)}
         ${record ? '' : codex}
-        ${record ? uiCopyArea('record-copy-text') : uiSurveyEnd(answers, uiSurveyFor(summary))}
+        ${record ? uiCopyArea('record-copy-text') : uiResultEnd()}
       </div>
       ${record ? uiRecordBack() : uiResultActions(played, r.profile || null, { ...(r.stepUp && r.stepUp.opened ? { ...r.stepUp.opened, stepUp: true } : { night: summary.night, step: uiSummaryStep(summary) }), canBuy })}
     </section>`;
 }
 
 // ── src/ui/stepIntro.js ──
-// v0.32 단계 소개 화면: 단계가 바뀌면 출동 앞에 이름 · 새 몹 · 패널티 · 난이도를 크게 보여 준다(오너 테스트 #11
+// v0.32 단계 소개 화면: 단계가 바뀌면 출동 앞에 이름 · 새 몹 · 페널티 · 난이도를 크게 보여 준다(오너 테스트 #11
 // "1단계 2단계 차이를 못느끼겠어" · "패널티 그리고 컨셉등 단계마다 적용되어야"). 보여 주는 동안 렌더러가 그 단계의 땅을 칠한다(main.js withIntro).
 
 
@@ -87186,9 +87134,9 @@ function uiStepIntroHtml(night, n) {
   const mobId = sea ? (step.id === 'dim' ? 'ghostShip' : '') : step.mob;
   const mob = mobId ? cdxPicture(mobId) : '';
   const rule = mob
-    ? `<div class="si-card mob"><img src="${mob}" alt="" draggable="false"><p><small>새 몹</small><b>${uiEsc(MONSTER_NAMES[mobId] || mobId)}</b><span>${uiEsc(uiStepRule(n, night))}</span></p></div>`
+    ? `<div class="si-card mob"><img src="${mob}" alt="" draggable="false"><p><small>새 몬스터</small><b>${uiEsc(MONSTER_NAMES[mobId] || mobId)}</b><span>${uiEsc(uiStepRule(n, night))}</span></p></div>`
     : uiStepRule(n, night) ? `<div class="si-card"><p>${step.id === 'moon' ? '<small>보스</small>' : ''}<b>${uiEsc(uiStepRule(n, night))}</b></p></div>` : '';
-  const penalty = uiStepPenalty(n, night) ? `<div class="si-card bad"><p><small>패널티</small><b>${uiEsc(uiStepPenalty(n, night))}</b></p></div>` : '';
+  const penalty = uiStepPenalty(n, night) ? `<div class="si-card bad"><p><small>페널티</small><b>${uiEsc(uiStepPenalty(n, night))}</b></p></div>` : '';
   const hard = [uiStepHard(n, night), uiStepHeal(n, night)].filter(Boolean);
   return `<div class="si-body s-${step.id}">
       <i class="si-icon" aria-hidden="true">${icon(UI_STEP_ICON[step.id])}</i>
@@ -88871,7 +88819,7 @@ const UI_MANUAL_PAGES = Object.freeze([
   // 줄 · 맡기기(line.tryJoin · lighthouse.startBank) · 새벽 = 누리 + 구출 목표(mission.js)
   Object.freeze({ title: '주민 구하기', lines: Object.freeze(['길 잃은 주민 옆을 지나가면 따라옵니다.', '등대에 데려다주면 등대 불빛이 크게 터집니다. 적을 몰고 가면 한꺼번에 잡을 수 있습니다.', '구출 목표를 채우고 누리까지 데려오면 클리어!']) }),
   // 회복 · 빛 머금기(healMinVillagers · INFUSION.minBank 3) · 금빛 귀환(GOLD.n 6 · k 12, 금빛 창)
-  Object.freeze({ title: '한꺼번에 데려가기', lines: Object.freeze(['3명 이상을 한 번에 데려가면 하트가 차고, 무기가 잠깐 폭주합니다.', '단계가 오르면 하트를 채우는 데 사람이 더 필요합니다. 몇 명이 더 필요한지는 등대 앞에 나옵니다.', '주민 6명에 적 12마리까지 끌고 가면 대폭발! 황금 카드를 받습니다.']) }),
+  Object.freeze({ title: '한꺼번에 데려가기', lines: Object.freeze(['3명 이상을 한 번에 데려가면 하트가 차고, 무기가 잠깐 폭주합니다.', '단계가 오르면 하트를 채우는 데 사람이 더 필요합니다. 몇 명이 더 필요한지는 등대 앞에 나옵니다.', '주민 6명 이상을 데리고 적까지 많이 끌고 가면 대폭발! 황금 카드를 받습니다.']) }),
   // 막 셋(ACTS) · 막 보스가 쓰러져야 다음 막(director.updateActs) · 보스 능력(embers) · 성남(ENRAGE)
   Object.freeze({ title: '보스', lines: Object.freeze(['막마다 보스가 하나씩 있습니다. 잡아야 다음 막으로 넘어갑니다.', '1막과 2막 보스를 잡으면 그 보스의 능력을 하나 골라 가집니다.', '시간을 끌면 보스가 화가 나서 빨라집니다.']) }),
   // 칸 수 · 진화 조건(kit.js KIT_WEAPON_MAX 5 · KIT_ELEMENT_MAX 3) · 한 판에 진화하는 수(META.evo.base 2, v0.36)
@@ -89515,11 +89463,10 @@ function rvMount(canvas, { char = 'pio', kind = 'win', night = 'orchard', ship =
 // ── src/ui/runLog.js ──
 // v0.23 판 기록 복사를 나중에도(UI 팀, 지시서 v023-ui §1. 오너 테스트 #4: "판기록복사를 뒤에도할수있도록 해줘 잊고 닫아버렸네").
 // 판이 끝날 때 그 판의 복사용 기록을 저장한다. 꼴은 결과 화면 복사(main.js getLog)와 같다:
-//   { game, version, summary, answers, history(최근 12판 짧은 꼴), nights, frames, quality, screen, ua }
+//   { game, version, summary, history(최근 12판 짧은 꼴), nights, frames, quality, screen, ua }
 // - 최근 UI_RUNLOG_MAX판만, 전체 UI_RUNLOG_BYTES 글자 안(localStorage 5MB 안에서 넉넉하게). 넘치면 옛 판부터 버리고, 한 판이 혼자 넘치면 긴 목록부터 줄인다.
 // - 프로필과 따로 둔 열쇠(UI_RUNLOG_KEY). 저장이 막혀도(사생활 보호 창 · 아티팩트) 게임은 멈추지 않는다(main.js store가 메모리로 받는다).
 // - 짝짓기: 판 기록(profile.history)의 at(판이 끝난 시각). 저장된 기록이 없는 옛 판은 그 판 history 항목과 최근 12판 짧은 꼴로 같은 꼴을 만든다.
-// - 질문 답(answers)을 나중에 달면 그 판 기록(answers · 짧은 history의 그 판 answers)에도 넣는다.
 // 순수 함수(저장소는 부르는 쪽이 넘긴다)
 
 
@@ -89592,18 +89539,6 @@ function uiRunLogFind(list, at) {
   if (!Number.isFinite(stamp) || !Array.isArray(list)) return null;
   const item = list.find(entry => entry && Number(entry.at) === stamp);
   return item ? item.log : null;
-}
-
-// 질문 답을 그 판 기록에 넣은 새 목록(그 판 기록이 없으면 그대로)
-function uiRunLogAnswer(list, at, answers) {
-  const stamp = Number(at);
-  if (!Array.isArray(list) || !Number.isFinite(stamp)) return Array.isArray(list) ? list : [];
-  return list.map(item => {
-    if (!item || Number(item.at) !== stamp) return item;
-    const log = { ...item.log, answers: { ...(answers || {}) } };
-    if (Array.isArray(log.history)) log.history = log.history.map(run => (run && Number(run.at) === stamp ? { ...run, answers: { ...(answers || {}) } } : run));
-    return { at: item.at, log };
-  });
 }
 
 // 판 기록 history → 짧은 꼴 최근 12판
@@ -90783,7 +90718,7 @@ function createUI(root, handlers) {
     const info = uiStepOf(step);
     const line = '<i class="nc-line" aria-hidden="true"></i>';
     card.innerHTML = step > 1
-      ? `<span class="nc-top">${line}<span class="nc-icon" aria-hidden="true">${icon(UI_STEP_ICON[info.id])}</span><span class="nc-name">${uiEsc(uiStepName(step))}</span>${line}</span><span class="nc-rule">${uiStepMob(step, night) || uiEsc(uiStepRule(step, night))}</span>${uiStepPenalty(step, night) ? `<span class="nc-penalty"><small>패널티</small>${uiEsc(uiStepPenalty(step, night))}</span>` : ''}<span class="nc-hard">${uiEsc([uiStepHard(step, night), uiStepHeal(step, night)].filter(Boolean).join(' · '))}</span>`
+      ? `<span class="nc-top">${line}<span class="nc-icon" aria-hidden="true">${icon(UI_STEP_ICON[info.id])}</span><span class="nc-name">${uiEsc(uiStepName(step))}</span>${line}</span><span class="nc-rule">${uiStepMob(step, night) || uiEsc(uiStepRule(step, night))}</span>${uiStepPenalty(step, night) ? `<span class="nc-penalty"><small>페널티</small>${uiEsc(uiStepPenalty(step, night))}</span>` : ''}<span class="nc-hard">${uiEsc([uiStepHard(step, night), uiStepHeal(step, night)].filter(Boolean).join(' · '))}</span>`
       : `${line}<span class="nc-icon" aria-hidden="true">${icon(UI_NIGHT_ICON[night] || 'tree')}</span><span class="nc-name">${uiEsc(name)}</span>${line}`;
     card.className = `night-card night-${night}${step > 1 ? ` has-step s-${info.id}` : ''}`;
     card.hidden = false;
@@ -91627,7 +91562,7 @@ function createUI(root, handlers) {
     }
     const { summary, result } = uiRecordSummary(entry);
     screen.className = 'screen dim result-dim record-dim';
-    screen.innerHTML = uiResultMarkup({ summary, answers: {}, result });
+    screen.innerHTML = uiResultMarkup({ summary, result });
     mountResultArt();
     uiFocus($('#result-title'));
     // v0.23 이 판 기록 복사(저장된 그 판 기록, 없으면 그 판 history 항목과 최근 12판 짧은 꼴)
@@ -91809,9 +91744,8 @@ function createUI(root, handlers) {
     });
   }
 
-  // ── 결과: 어떻게 끝났나 → 새로 발견 → 이번 판 가방 → 무기별 처치 → 상자·등롱 → 캐릭터 단추(주 단추) → 도감 → 마을로 + 질문.
-  // 질문과 기록 복사는 오너 테스트의 유일한 사람 증거라 지우지 않고, 탭하면 펼쳐지는 한 줄로 접는다(펼치면 스크롤).
-  function showResult(summary, lines, answers, village, result) {
+  // ── 결과: 어떻게 끝났나 → 새로 발견 → 이번 판 가방 → 무기별 처치 → 상자·등롱 → 캐릭터 단추(주 단추) → 도감 → 마을로.
+  function showResult(summary, lines, village, result) {
     if (result && result.profile) lastProfile = result.profile;
     clearTimeout(achvCueTimer);
     closeIntro();
@@ -91819,7 +91753,7 @@ function createUI(root, handlers) {
     closeVillage();
     hideChest();
     screen.className = 'screen dim result-dim';
-    screen.innerHTML = uiResultMarkup({ summary, answers, village, result, lines });
+    screen.innerHTML = uiResultMarkup({ summary, village, result, lines });
     mountResultArt();
     // v0.20 소리(main의 handlers.playCue): 도장이 종이에 닿는 순간(UI_STAMP_HIT초 뒤) 랭크 소리, 새 도전 과제 띠가 뜨는 순간 달성 소리.
     // 동작 줄이기면 도장은 바로 놓이므로 지금 울리고, 달성 소리는 0.6초 떨어뜨린다
@@ -91866,42 +91800,8 @@ function createUI(root, handlers) {
       };
       requestAnimationFrame(tick);
     }
-    const surveySet = uiSurveyFor(summary);
-    const total = surveySet.length;
-    const survey = $('#survey');
     const scroller = $('#result-scroll');
-    const toggle = $('#survey-toggle');
-    const refreshCount = () => {
-      const n = uiSurveyAnswered(answers, surveySet);
-      $('#survey-count').textContent = `${n}/${total}`;
-      survey.classList.toggle('done', n === total);
-      $('#survey-label').innerHTML = uiSurveyLabel(n, total);
-      $('#survey-thanks').hidden = n < total;
-    };
-    refreshCount();
-    const markScroll = () => scroller.classList.toggle('scrolls', scroller.scrollHeight > scroller.clientHeight + 1);
-    markScroll();
-    toggle.addEventListener('click', () => {
-      const open = toggle.getAttribute('aria-expanded') !== 'true';
-      toggle.setAttribute('aria-expanded', String(open));
-      $('#survey-body').hidden = !open;
-      survey.classList.toggle('open', open);
-      markScroll();
-      // 펼친 질문이 보이도록 결과 안에서만 스크롤한다(scrollIntoView는 바깥 .app까지 밀 수 있다).
-      if (open) {
-        const delta = toggle.getBoundingClientRect().top - scroller.getBoundingClientRect().top - 8;
-        scroller.scrollTop += delta;
-      }
-    });
-    // 예/아니오는 true/false로 저장한다.
-    screen.querySelectorAll('.question').forEach(row => row.querySelectorAll('[data-answer]').forEach(button => button.addEventListener('click', () => {
-      row.querySelectorAll('[data-answer]').forEach(other => other.setAttribute('aria-pressed', String(other === button)));
-      const raw = button.dataset.answer;
-      const value = row.dataset.kind === 'yn' ? raw === 'yes' : raw;
-      answers[row.dataset.q] = value;
-      handlers.onAnswer(row.dataset.q, value);
-      refreshCount();
-    })));
+    scroller.classList.toggle('scrolls', scroller.scrollHeight > scroller.clientHeight + 1);
     // 캐릭터 단추: 탭 한 번에 1탄으로 출발(확인창 없음). 결과가 뜬 직후의 헛탭(쓰러지며 화면을 누르던 손가락)으로
     // 출발하지 않도록 0.6초 뒤에 켠다(켜지기 전에는 눌리지 않는다). 처음 하는 캐릭터면 설명 카드를 먼저 연다.
     const goButtons = [...screen.querySelectorAll('.result-screen [data-night][data-path]')];
@@ -92578,7 +92478,6 @@ let paused = false;
 let accumulator = 0;
 let lastFrame = null; // 첫 프레임에서 정한다(번들 해석 시간만큼 시계가 어긋나지 않게)
 let lastSummary = null;
-let answers = {};
 let resultShownAt = 0;
 let resultToken = 0;
 let autoBot = null;
@@ -92688,18 +92587,7 @@ const ui = createUI(root, {
     if (key === 'numbers') renderer.setHitNumbers(value);
     saveProfile(store, profile);
   },
-  onAnswer: (question, value) => {
-    answers[question] = value;
-    const entry = profile.history[profile.history.length - 1];
-    if (entry) {
-      entry.answers = { ...answers };
-      saveProfile(store, profile);
-      // v0.23 저장된 그 판 기록에도 답을 단다(나중에 기록 화면에서 복사해도 답이 실린다)
-      runLogs = uiRunLogAnswer(runLogs, entry.at, answers);
-      uiRunLogsWrite(store, runLogs);
-    }
-  },
-  // 기록 복사: 마지막 판 요약 + 최근 판 기록(판마다 질문 답·시작 경로·다음 출발까지 시간·다리 선택). 마지막에 한 번만 복사해도 세션 전체가 남는다.
+  // 기록 복사: 마지막 판 요약 + 최근 판 기록(판마다 시작 경로·다음 출발까지 시간). 마지막에 한 번만 복사해도 세션 전체가 남는다.
   // v0.23: 판이 끝날 때 저장해 둔 그 판 기록(없으면 지금 만든다)을 펼친다. history는 최근 12판 짧은 꼴(runLog.js). 머리 두 칸은 옛 꼴 그대로
   getLog: () => JSON.stringify({ game: 'afterlight-caravan', version: GAME_VERSION, ...currentRunLog() }, null, 1),
   // v0.23 기록 화면 · 다시 연 결과의 복사: 그 판(at) 저장 기록, 없으면(옛 판) 그 판 history 항목과 최근 12판 짧은 꼴로 같은 꼴
@@ -92715,7 +92603,7 @@ const ui = createUI(root, {
   meetOn: () => meetData.on,
 });
 
-// v0.23 판 기록(복사 글): 결과 화면 복사와 같은 꼴. 판이 끝날 때 저장하고(endRun), 질문 답은 나중에 단다(onAnswer)
+// v0.23 판 기록(복사 글): 결과 화면 복사와 같은 꼴. 판이 끝날 때 저장한다(endRun)
 const deviceInfo = () => ({ screen: `${innerWidth}x${innerHeight}@${devicePixelRatio}`, ua: navigator.userAgent });
 // 마지막 판(결과 화면의 판) 기록: 저장해 둔 것, 없으면 지금 만든다
 function currentRunLog() {
@@ -92723,7 +92611,7 @@ function currentRunLog() {
   return (entry && uiRunLogFind(runLogs, entry.at)) || buildRunLog();
 }
 function buildRunLog() {
-  return { game: 'afterlight-caravan', version: GAME_VERSION, summary: lastSummary, answers: { ...answers }, history: uiRunLogHistory(profile.history), nights: profile.nights, frames: frameStats(), quality: { dpr: quality.dpr, max: quality.max, log: quality.log.map(row => row.join(' ')) }, ...deviceInfo() };
+  return { game: 'afterlight-caravan', version: GAME_VERSION, summary: lastSummary, history: uiRunLogHistory(profile.history), nights: profile.nights, frames: frameStats(), quality: { dpr: quality.dpr, max: quality.max, log: quality.log.map(row => row.join(' ')) }, ...deviceInfo() };
 }
 
 if (!profile.runs && globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches) profile.settings.shake = false;
@@ -92840,7 +92728,6 @@ function startRun(overrides = {}) {
   scene = 'night';
   paused = false;
   accumulator = 0;
-  answers = {};
   frameTimes.length = 0;
   // v0.23 판마다 새로: 처음 보는 것 줄 · 지금 할 일 · 안내 줄 고르기
   meetReset();
@@ -93315,7 +93202,7 @@ function endRun() {
   const show = () => {
     if (stale()) return;
     resultShownAt = performance.now();
-    ui.showResult(summary, result.lines, answers, result.village, result);
+    ui.showResult(summary, result.lines, result.village, result);
     if (result.unlockedNow) playCue(audio, { type: 'nightUnlocked', id: result.unlockedNow.id }, state);
   };
   let left = false;

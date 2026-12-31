@@ -8,9 +8,9 @@ import { emit } from './run.js';
 import { spawnEnemy } from './enemies.js';
 import { SWARM, swarmAt, swarmCounts } from './swarmRule.js';
 
-// 이 판에 떼를 켠다(setupNight). 옛 규칙 판 · 바다 · 실험 판에는 없다
+// 이 판에 떼를 켠다(setupNight). 옛 규칙 판 · 바다 · 실험 판에는 없다. 판의 난수는 쓰지 않는다(떼를 멈춘 시험의 씨앗이 바뀌지 않게)
 export function setupSwarm(state) {
-  state.swarm = state.draft && !state.voyage && state.night.beats ? { light: 0, wait: 0, turn: state.rng.range(0, Math.PI * 2), hx: 0, hy: 0, look: 0, homeAt: 0, scene: 0, waves: [] } : null;
+  state.swarm = state.draft && !state.voyage && state.night.beats ? { light: 0, wait: 0, turn: ((state.seed || 1) * 2.39996) % (Math.PI * 2), hx: 0, hy: 0, look: 0, homeAt: 0, scene: 0, waves: [] } : null;
 }
 
 const swMoth = (state, x, y, extra) => spawnEnemy(state, 'moth', x, y, extra);

@@ -26,28 +26,6 @@ import { UV_BOSSES, UV_NEXT, uvRunStats, uvWhere } from './voyageCopy.js';
 // 조사 도우미는 bag.js에 있다(상자 문장도 쓴다). 예전처럼 여기서도 꺼내 쓸 수 있게 내보낸다.
 export { uiToward };
 
-// 판 끝의 다섯 질문. 앞의 셋은 그 판에 맞는 것(처음 하는 밤 · 갯마을의 첫 밤 · 2단계부터), 뒤의 둘은 늘 같다.
-// 뜻이 바뀌면 id를 새로 쓴다(판 기록 비교). x3 문구는 v0.14부터 그대로다. r1은 v0.35(배를 모는 것이 아니라 들이받는 것을 묻는다), d1 · d2는 v0.36(오너 테스트 #13)
-const UI_ASK_WEAPON = Object.freeze({ id: 'd1', kind: 'yn', text: '진화한 무기가 시원했나요?' });
-const UI_ASK_ELEMENT = Object.freeze({ id: 'd2', kind: 'yn', text: '속성마다 차이가 느껴졌나요?' });
-const UI_SURVEY_HEAD = Object.freeze({
-  first: Object.freeze([{ id: 'z3', kind: 'yn', text: '이야기가 이해됐나요?' }, UI_ASK_WEAPON, UI_ASK_ELEMENT]),
-  shore: Object.freeze([{ id: 'b1', kind: 'yn', text: '과수원 마을과 많이 다르다고 느꼈나요?' }, { id: 'r1', kind: 'yn', text: '해적선을 들이받아 부수는 게 재미있었나요?' }, UI_ASK_WEAPON]),
-  step: Object.freeze([{ id: 'a1', kind: 'yn', text: '전 단계와 다르다고 느꼈나요?' }, UI_ASK_WEAPON, UI_ASK_ELEMENT]),
-});
-const UI_SURVEY_SAME = Object.freeze([
-  { id: 'b4', kind: 'pick', text: '난이도는 어땠나요?', choices: [['easy', '쉬움'], ['right', '적당함'], ['hard', '어려움']] },
-  { id: 'x3', kind: 'yn', text: '바로 한 판 더 하고 싶나요?' },
-]);
-export const uiSurveyFor = summary => [...UI_SURVEY_HEAD[uiSummaryStep(summary) > 1 ? 'step' : summary.night === 'shore' ? 'shore' : 'first'], ...UI_SURVEY_SAME];
-// 답이 그 질문의 형식에 맞을 때만 답한 것으로 센다.
-export const uiSurveyAnswered = (answers, survey) => survey.filter(q => (q.kind === 'yn'
-  ? answers[q.id] === true || answers[q.id] === false
-  : (q.choices || []).some(([value]) => value === answers[q.id]))).length;
-// 질문 접기 줄의 글: 다 답했으면 고맙다는 말, 아니면 "질문 N개 답하기 (10초)". 결과 마크업과 ui.js(답할 때마다)가 같이 쓴다.
-// 아주 좁은 화면(≤340)에서는 "답하기"를 감춰 개수 칩과 겹치지 않게 한다(글은 남아 읽기 도우미·복사에 그대로).
-export const uiSurveyLabel = (answered, total) => (answered >= total ? '답변 완료' : `질문 ${total}개<span class="st-verb"> 답하기</span> <small>· 10초</small>`);
-
 // ── 캐릭터 셋: id는 코어·저장(profile.characters)의 이름, exp는 출발할 때 넘기는 실험 id(피오는 없음) ──
 // desc는 싸우는 방식 한 줄(작가 문장). 방식 꼬리표(탄막·장판·설치)가 "사격 없음" 같은 안내를 대신한다.
 export const UI_CHARS = [
@@ -544,39 +522,8 @@ export function uiNextGoal(summary, result, growth) {
   return line && uiFill(line, { boss: vnBossName(vnGate(summary.night, act)) });
 }
 
-function uiSurveyBody(answers, answered, survey) {
-  const rows = survey.map((q, n) => {
-    const buttons = q.kind === 'yn'
-      ? `<button type="button" data-answer="yes" aria-pressed="${answers[q.id] === true}">예</button>
-         <button type="button" data-answer="no" aria-pressed="${answers[q.id] === false}">아니오</button>`
-      : (q.choices || []).map(([value, name]) => `<button type="button" data-answer="${value}" aria-pressed="${answers[q.id] === value}">${uiEsc(name)}</button>`).join('');
-    return `<div class="question" data-q="${q.id}" data-kind="${q.kind}" role="group" aria-label="질문 ${n + 1}">
-        <p><span class="qn">${n + 1}</span>${uiEsc(q.text)}</p>
-        <div class="yn">${buttons}</div>
-      </div>`;
-  }).join('');
-  return `<div class="survey-body" id="survey-body" role="group" aria-label="짧은 질문" hidden>
-      ${rows}
-      <p class="survey-thanks" id="survey-thanks" ${answered === survey.length ? '' : 'hidden'}>감사합니다! 아래 버튼으로 기록을 복사해 주세요.</p>
-    </div>`;
-}
-
-// 맨 아래 묶음: 질문 접기 줄 + 접힌 질문(마을로는 v0.21부터, 기록 복사는 v0.23부터 아래 단추 줄에 있다).
-// 복사가 막혔을 때 글을 펼칠 칸(copy-text)은 접힌 질문 밖, 묶음 끝에 둔다(펼치지 않아도 보이게)
-function uiSurveyEnd(answers, survey) {
-  const answered = uiSurveyAnswered(answers, survey);
-  return `<div class="result-end" id="survey">
-          <div class="result-foot">
-            <button class="survey-toggle" id="survey-toggle" type="button" aria-expanded="false" aria-controls="survey-body">
-              <span class="st-label" id="survey-label">${uiSurveyLabel(answered, survey.length)}</span>
-              <span class="st-count" id="survey-count">${answered}/${survey.length}</span>
-              <span class="st-chev" aria-hidden="true"></span>
-            </button>
-          </div>
-          ${uiSurveyBody(answers, answered, survey)}
-          ${uiCopyArea('copy-text')}
-        </div>`;
-}
+// 맨 아래: 복사가 막혔을 때 글을 펼칠 칸(복사 단추는 아래 단추 줄에 있다). v0.37 테스트 때 쓰던 다섯 질문은 뺐다(오너 테스트 #13 "이제 테스트하는것도 지겨움")
+const uiResultEnd = () => `<div class="result-end">${uiCopyArea('copy-text')}</div>`;
 
 // 결과 화면 전체. result = applyRun()의 반환(scene·defeatHint·records·profile·found · v0.21 growth …).
 // v0.22 판 기록 다시 보기(설계 §9): 아래 단추는 "돌아가기" 하나(마을로 · 다시 출동 · 질문 · 다음 목표 · 도감 줄은 그 판 뒤의 일이라 숨긴다)
@@ -586,7 +533,7 @@ export const uiRecordBack = () => `<div class="result-actions record-actions" id
       <button class="primary record-back" id="record-back" type="button"><i aria-hidden="true">${icon('arrow')}</i><span>${uiEsc(uiV22Text('records.back'))}</span></button>
     </div>`;
 
-export function uiResultMarkup({ summary, answers, result }) {
+export function uiResultMarkup({ summary, result }) {
   const win = summary.result === 'dawn';
   const r = result || {};
   const record = Boolean(r.record);
@@ -627,7 +574,7 @@ export function uiResultMarkup({ summary, answers, result }) {
         ${summary.byWeapon ? uiKitShare(summary.byWeapon, { id: 'result-share', fused: uiKitFusedOf(summary) }) : uiShareMarkup(summary.byCause, { id: 'result-share', limit: 4, title: '이번 판 처치' })}
         ${uiRunStats(summary, r)}
         ${record ? '' : codex}
-        ${record ? uiCopyArea('record-copy-text') : uiSurveyEnd(answers, uiSurveyFor(summary))}
+        ${record ? uiCopyArea('record-copy-text') : uiResultEnd()}
       </div>
       ${record ? uiRecordBack() : uiResultActions(played, r.profile || null, { ...(r.stepUp && r.stepUp.opened ? { ...r.stepUp.opened, stepUp: true } : { night: summary.night, step: uiSummaryStep(summary) }), canBuy })}
     </section>`;
