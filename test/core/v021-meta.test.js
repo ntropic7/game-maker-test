@@ -257,20 +257,20 @@ test('일어서기: 훈련 0이면 쓰러지고, 잔칫상 목도리가 먼저 �
 
 // ── 빛 조각(§2.1) ──
 test('엽전(shards): 항목별 parts와 합계(주민·시간·처치·중간 보스·보스·새벽·첫 판), 깊은 밤 ×2.5, 봉인 대신(sealCash) +30, 옛 요약', () => {
-  // 첫 판 6분에 쓰러짐: 주민 40 · 360초 · 처치 600 · 중간 보스 1 · 첫 판 → 40 + 30 + 10 + 20 + 30 = 130(QA v0.21: 12초·60마리·중간 보스 20)
+  // 첫 판 6분에 쓰러짐: 주민 40 · 360초 · 처치 600 · 중간 보스 1 · 첫 판 → 40 + 30 + 5 + 20 + 30 = 125(12초 · 110마리 · 중간 보스 20. v0.37: 떼가 두 배로 늘어 60마리에 하나이던 것을 110마리로)
   const firstRun = shardsFor({ result: 'fallen', banked: 40, time: 360, kills: 600, midbossKills: 1, bossDefeatedAt: null, firstNight: true, difficulty: 'normal' });
-  assert.deepEqual(firstRun, { total: 130, parts: [
-    { id: 'villagers', n: 40, amount: 40 }, { id: 'time', n: 360, amount: 30 }, { id: 'kills', n: 600, amount: 10 },
+  assert.deepEqual(firstRun, { total: 125, parts: [
+    { id: 'villagers', n: 40, amount: 40 }, { id: 'time', n: 360, amount: 30 }, { id: 'kills', n: 600, amount: 5 },
     { id: 'midboss', n: 1, amount: 20 }, { id: 'first', n: 1, amount: 30 },
   ] });
-  // 10분 새벽: 주민 90 · 600초 · 처치 1500 · 중간 보스 2 · 보스 · 새벽 → 90 + 50 + 25 + 40 + 60 + 50 = 315
+  // 10분 새벽: 주민 90 · 600초 · 처치 1500 · 중간 보스 2 · 보스 · 새벽 → 90 + 50 + 13 + 40 + 60 + 50 = 303
   const dawn = { result: 'dawn', banked: 90, time: 600, kills: 1500, midbossKills: 2, bossDefeatedAt: 560, firstNight: false, difficulty: 'normal' };
-  assert.equal(shardsFor(dawn).total, 315);
+  assert.equal(shardsFor(dawn).total, 303);
   assert.deepEqual(shardsFor(dawn).parts.map(part => part.id), ['villagers', 'time', 'kills', 'midboss', 'boss', 'dawn']);
-  // 깊은 밤 ×2.5(내림, v0.32): 787, deep 몫 472
+  // 깊은 밤 ×2.5(내림, v0.32): 757, deep 몫 454
   const deep = shardsFor({ ...dawn, difficulty: 'deep' });
-  assert.equal(deep.total, 787);
-  assert.deepEqual(deep.parts.at(-1), { id: 'deep', n: 2.5, amount: 472 });
+  assert.equal(deep.total, 757);
+  assert.deepEqual(deep.parts.at(-1), { id: 'deep', n: 2.5, amount: 454 });
   // 그 캐릭터 봉인을 다 찾아 중간 보스가 봉인 대신 준 몫
   assert.deepEqual(shardsFor({ ...dawn, sealCash: 2 }).parts.find(part => part.id === 'sealCash'), { id: 'sealCash', n: 2, amount: 60 });
   // 옛 요약(중간 보스 수 없음)은 처치 시각으로 1마리, 빈 요약은 0
@@ -353,21 +353,21 @@ test('applyRun → growth: 빛 조각(요약 shards)·마을 사람·찾은 봉�
   const first = summaryOf({ seals: ['hoop', 'iceField', 'moonHalo'] });
   first.shards = shardsFor(first);
   const r1 = applyRun(defaultProfile(), first);
-  // v0.21 QA 엽전 공식(12초·60마리·중간 보스 20): 40 + 30 + 10 + 20 + 첫 판 30 = 130
-  assert.deepEqual(r1.growth, { shards: 130, parts: first.shards.parts, people: 40, newSeals: ['hoop'], opened: ['training'], balance: 130, peopleTotal: 40 });
+  // 엽전 공식(12초 · 110마리 · 중간 보스 20): 40 + 30 + 5 + 20 + 첫 판 30 = 125
+  assert.deepEqual(r1.growth, { shards: 125, parts: first.shards.parts, people: 40, newSeals: ['hoop'], opened: ['training'], balance: 125, peopleTotal: 40 });
   assert.equal(r1.profile.meta.buildings.forge, false, '봉인을 찾아도 대장간은 모루를 구해야 열린다(발견 기록은 남는다)');
-  assert.deepEqual(pick(r1.profile.meta, ['shards', 'earnedTotal', 'people']), { shards: 130, earnedTotal: 130, people: 40 });
+  assert.deepEqual(pick(r1.profile.meta, ['shards', 'earnedTotal', 'people']), { shards: 125, earnedTotal: 125, people: 40 });
   assert.deepEqual(r1.profile.meta.pool, ['hoop'], 'v0.28: 무기 상자의 무기는 세 캐릭터가 함께 쓰는 pool에 든다');
   assert.deepEqual(r1.profile.meta.weapons, { pio: { found: [], open: [] }, daol: { found: [], open: [] }, dodam: { found: [], open: [] } }, '다른 캐릭터 전설은 기록하지 않는다');
   // 둘째 판: 새벽(망루 열림), 이미 찾은 봉인은 새것이 아니다. 요약에 shards가 없으면 같은 계산으로 센다
   const second = summaryOf({ result: 'dawn', firstNight: false, banked: 90, time: 600, kills: 1500, midbossKills: 2, bossDefeatedAt: 560, seals: ['hoop', 'meteor', 'milkyway'], moruRescued: true, named: ['moru'] });
   const r2 = applyRun(r1.profile, second);
-  assert.equal(r2.growth.shards, 615); // 90 + 50 + 25 + 40 + 60 + 50 + 1단계 첫 클리어 300
+  assert.equal(r2.growth.shards, 603); // 90 + 50 + 13 + 40 + 60 + 50 + 1단계 첫 클리어 300
   assert.deepEqual(r2.growth.newSeals, ['meteor', 'milkyway']);
   assert.deepEqual(r2.growth.opened, ['forge', 'tower'], '모루를 맡긴 판에 대장간, 새벽에 망루');
   assert.equal(r2.profile.met.moru, true);
   assert.ok(r2.lines.changes.includes('대장장이 모루'), r2.lines.changes);
-  assert.deepEqual(pick(r2.profile.meta, ['shards', 'earnedTotal', 'people']), { shards: 745, earnedTotal: 745, people: 130 });
+  assert.deepEqual(pick(r2.profile.meta, ['shards', 'earnedTotal', 'people']), { shards: 728, earnedTotal: 728, people: 130 });
   assert.deepEqual([r2.profile.meta.pool, r2.profile.meta.weapons.pio.found], [['hoop', 'meteor'], ['milkyway']], '무기는 pool, 전설은 그 캐릭터');
   // 옛 요약(성장 필드 없음)도 깨지지 않는다
   const r3 = applyRun(r2.profile, summaryOf({ seals: undefined, midbossKills: undefined, character: undefined, moruRescued: undefined }));

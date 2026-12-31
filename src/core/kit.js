@@ -205,7 +205,7 @@ export const EVO_AWAKE = Object.freeze({
   snipe: Object.freeze({ count: 9, gap: 0.115, what: '창이 아홉 자루가 됩니다' }),
   pong: Object.freeze({ posts: 7, speed: 1350, boom: 104, what: '별이 일곱 개가 됩니다' }),
   twin: Object.freeze({ swings: 4, gap: 0.26, r: 240, power: 1.1, what: '칼을 네 번 휘두릅니다' }),
-  silk: Object.freeze({ every: 0.8, run: 0.36, reach: 88, power: 1.2, what: '빛이 두 배로 자주 달립니다' }),
+  silk: Object.freeze({ every: 0.8, run: 0.36, reach: 88, power: 1.2, what: '빛이 두 배 더 자주 달립니다' }),
   blaze: Object.freeze({ beds: 4, petals: 12, petalFar: 224, power: 1.3, what: '연꽃이 두 배로 핍니다' }),
   needle: Object.freeze({ drops: 56, r: 178, power: 1.2, what: '더 넓게 두 배로 쏟아집니다' }),
   lasso: Object.freeze({ nets: 2, power: 1.1, what: '그물을 둘씩 던집니다' }),
@@ -214,7 +214,7 @@ export const EVO_AWAKE = Object.freeze({
   cart: Object.freeze({ cars: 9, r: 50, power: 1.35, what: '기차가 두 배로 길어집니다' }),
   turret: Object.freeze({ body: 1.22, shells: 3, what: '포탄을 세 발씩 쏩니다' }),
   totem: Object.freeze({ body: 1.3, echo: 1.4, what: '더 커져서 두 번씩 내리찍습니다' }),
-  scarecrow: Object.freeze({ body: 1.3, size: 1.6, echo: 1.5, power: 1.3, what: '더 커지고 땅울림이 또 퍼집니다' }),
+  scarecrow: Object.freeze({ body: 1.3, size: 1.6, echo: 1.5, power: 1.3, what: '커지고, 땅울림이 두 번 퍼집니다' }),
 });
 
 // v0.36 갯마을 바다의 배는 벌레보다 크고, 띄엄띄엄 있고, 나에게서 150~235만큼 떨어져 돈다. 뭍에서 떼를 쓸던 모양 그대로면 닿지 않거나 한 척만 스친다

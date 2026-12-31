@@ -331,7 +331,7 @@ const VOYAGE = Object.freeze({
   light: 0.36, // 얻는 빛에 곱한다: 레벨은 다른 마을과 비슷하게 오른다
   arms: 5.4, // 고른 무기의 피해에 곱한다. 바다의 배는 단단하고 띄엄띄엄 와서, 뭍의 세기 그대로면 함포와 충파에 묻힌다
   craft: Object.freeze({ weaver: 1.35 }), // 캐릭터에 따라 arms에 더 곱한다
-  heal: Object.freeze([330, 430, 540, 590, 580]), // 몇 사람을 태울 때마다 하트 하나(1~5단계). v0.37 태우는 사람이 절반 넘게 늘어 두 배로 올렸다(전에는 160 · 170 · 235 · 265 · 270)
+  heal: Object.freeze([330, 430, 530, 610, 630]), // 몇 사람을 태울 때마다 하트 하나(1~5단계). v0.37 태우는 사람이 절반 넘게 늘어 두 배로 올렸다(전에는 160 · 170 · 235 · 265 · 270)
   swim: Object.freeze({ reach: 130, speed: 210, gap: 0.09 }), // 물에 뜬 사람: 이 안에 오면 배로 온다
   lost: 640, // 창 가운데에서 이만큼 아래로 처진 것은 거둔다
   ahead: 620, // 새로 나오는 자리(창 가운데에서 위로)
@@ -423,7 +423,7 @@ const VOYAGE_PAY = 0.22;
 // 막과 단계에 따라 화면에 두는 배의 세기를 곱한다
 // 단계 배율(difficulty.deepScale이 STAGE_STEPS 대신 읽는다). 내 대포와 장비는 적의 체력에 맞춰 함께 오르므로, 과수원만큼 곱하면 고른 무기만 뒤처진다
 const voyScale = (hp, boss, speed) => Object.freeze({ enemyHp: hp, mothHp: hp, bossHp: boss, enemySpeed: speed, mothRate: 1 });
-const VOYAGE_SCALE = Object.freeze([voyScale(3.3, 2.6, 1), voyScale(4.6, 3.8, 1.05), voyScale(7, 6, 1.13), voyScale(11.5, 9.8, 1.19), voyScale(13.5, 12, 1.2)]);
+const VOYAGE_SCALE = Object.freeze([voyScale(3.3, 2.6, 1), voyScale(4.7, 3.9, 1.05), voyScale(6.8, 5.7, 1.13), voyScale(9.8, 9, 1.19), voyScale(13.5, 11.6, 1.2)]);
 // 바다에서 레벨이 오르는 빛의 문턱(누적). 뭍은 벌레가 두 배로 나오는 만큼 뒤로 갈수록 값이 오르지만(kit.js KIT_LIGHT_STEPS), 바다의 빛은 부순 배만큼만 뜬다
 const VOYAGE_LEVELS = Object.freeze((() => {
   const steps = [20, 34, 52, 72, 94, 116, 138];
@@ -439,7 +439,7 @@ const voyRows = rows => Object.freeze(rows.map(row => Object.freeze(row)));
 const VOYAGE_HULL_GROW = voyRows([[0, 1], [90, 1], [200, 1.6], [330, 2.6], [440, 3.4], [540, 4.2]]);
 const VOYAGE_GROW = Object.freeze({ enemyHp: VOYAGE_HULL_GROW, mothHp: VOYAGE_HULL_GROW, bossHp: voyRows([[0, 1.2], [180, 1.7], [390, 2.2], [500, 3.1]]) });
 //   pace = 적의 배가 달리고 쏘고 포탄이 날아오는 빠르기(단계마다). 배의 체력만 올리면 오래 두들길 뿐 위험하지 않아서, 단계는 이것으로 먼저 올린다
-const VOYAGE_PRESS = Object.freeze({ acts: Object.freeze([1, 1.12, 1.22]), steps: Object.freeze([1.1, 1.22, 1.32, 1.4, 1.26]), pace: Object.freeze([1, 1.14, 1.2, 1.23, 1.14]), calm: 3.2 });
+const VOYAGE_PRESS = Object.freeze({ acts: Object.freeze([1, 1.12, 1.22]), steps: Object.freeze([1.1, 1.22, 1.32, 1.46, 1.26]), pace: Object.freeze([1, 1.14, 1.2, 1.3, 1.14]), calm: 3.2 });
 
 // 바다가 붐비는 정도(막마다). 진화한 무기는 배를 순식간에 치워서, 예전의 수로는 3막에도 화면에 두세 척뿐이었다(봇 6판).
 //   ships = 화면에 두는 배의 세기(VOYAGE_LEGS threat)에 곱한다 · every = 다음 무리를 부르기까지(초) · twice = 빈자리가 이보다 크면 두 무리를 함께 부른다
@@ -520,7 +520,7 @@ const SHIP_GEAR = Object.freeze({
 
 // v0.22 게임 판(버전) 하나. 기록 복사(main.js getLog)·판 요약(summary.version)·package.json이 같은 값을 쓴다(설계 v022 §12.5).
 // 판을 올릴 때는 여기와 package.json을 함께 고친다.
-const GAME_VERSION = '0.36.0';
+const GAME_VERSION = '0.37.0';
 
 // v0.31(오너 테스트 #10 "맵은 좀더 크게하면 좋을것같고"): 1000×1400 → 1600×2200. 등대 둘레의 옛 마을은 그대로 두고(모두 +300, +400) 사방으로 넓혔다.
 const WORLD = Object.freeze({
@@ -2335,7 +2335,7 @@ const EVO_AWAKE = Object.freeze({
   snipe: Object.freeze({ count: 9, gap: 0.115, what: '창이 아홉 자루가 됩니다' }),
   pong: Object.freeze({ posts: 7, speed: 1350, boom: 104, what: '별이 일곱 개가 됩니다' }),
   twin: Object.freeze({ swings: 4, gap: 0.26, r: 240, power: 1.1, what: '칼을 네 번 휘두릅니다' }),
-  silk: Object.freeze({ every: 0.8, run: 0.36, reach: 88, power: 1.2, what: '빛이 두 배로 자주 달립니다' }),
+  silk: Object.freeze({ every: 0.8, run: 0.36, reach: 88, power: 1.2, what: '빛이 두 배 더 자주 달립니다' }),
   blaze: Object.freeze({ beds: 4, petals: 12, petalFar: 224, power: 1.3, what: '연꽃이 두 배로 핍니다' }),
   needle: Object.freeze({ drops: 56, r: 178, power: 1.2, what: '더 넓게 두 배로 쏟아집니다' }),
   lasso: Object.freeze({ nets: 2, power: 1.1, what: '그물을 둘씩 던집니다' }),
@@ -2344,7 +2344,7 @@ const EVO_AWAKE = Object.freeze({
   cart: Object.freeze({ cars: 9, r: 50, power: 1.35, what: '기차가 두 배로 길어집니다' }),
   turret: Object.freeze({ body: 1.22, shells: 3, what: '포탄을 세 발씩 쏩니다' }),
   totem: Object.freeze({ body: 1.3, echo: 1.4, what: '더 커져서 두 번씩 내리찍습니다' }),
-  scarecrow: Object.freeze({ body: 1.3, size: 1.6, echo: 1.5, power: 1.3, what: '더 커지고 땅울림이 또 퍼집니다' }),
+  scarecrow: Object.freeze({ body: 1.3, size: 1.6, echo: 1.5, power: 1.3, what: '커지고, 땅울림이 두 번 퍼집니다' }),
 });
 
 // v0.36 갯마을 바다의 배는 벌레보다 크고, 띄엄띄엄 있고, 나에게서 150~235만큼 떨어져 돈다. 뭍에서 떼를 쓸던 모양 그대로면 닿지 않거나 한 척만 스친다
