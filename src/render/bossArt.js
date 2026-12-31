@@ -1120,11 +1120,22 @@ function baBeetleMove(g, p) {
   g.rotate((p.sway / 4) * 0.028);
 }
 
-// 땅속 · 물속으로 잠긴 몸(p.sink 0~1): 땅금 아래는 보이지 않는다
+// 땅속 · 물속으로 잠긴 몸(p.sink 0~1): 땅금 아래는 보이지 않는다.
+// p.sea = [가로, 세로]면 바다: 몸 둘레의 물금이 앞으로 불룩하다. p.dry면 물 위로 뻗은 것이라 잘리지 않는다(내려찍은 집게)
 function baDip(g, p, top) {
-  g.beginPath();
-  g.rect(-420, -640, 840, 646);
-  g.clip();
+  if (!p.dry) {
+    g.beginPath();
+    if (p.sea) {
+      g.moveTo(-460, -700);
+      g.lineTo(460, -700);
+      g.lineTo(460, 0);
+      g.lineTo(p.sea[0], 0);
+      g.ellipse(0, 0, p.sea[0], p.sea[1], 0, 0, Math.PI);
+      g.lineTo(-460, 0);
+      g.closePath();
+    } else g.rect(-420, -640, 840, 646);
+    g.clip();
+  }
   g.translate(0, p.sink * (top + 14));
 }
 

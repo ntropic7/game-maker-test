@@ -15,6 +15,7 @@ const SF_LEAVES = 40;
 const SF_LEAF = Object.freeze(['#e9a64e', '#b9cf6a', '#d9824a', '#8fbf72']);
 const SF_FALL = 0.95; // 별이 보이기 시작해 땅에 닿기까지(초)
 const SF_STARS = Object.freeze({ skyStar: 1, starRow: 0.72 }); // 떨어지는 별의 크기: 하늘의 별 · 보스가 부른 별 줄
+const SF_SEA_SIGHT = Object.freeze([178, 204, 236, 276]); // v0.35 바다에서는 배가 클수록 등불이 멀리 비춘다(나룻배 → 거북선)
 const SF_SIGHT = Object.freeze([232, 150]); // 깜깜한 밤에 보이는 반지름: 등대가 온전할 때 · 꺼져 갈 때
 const SF_DRIFT = 0.3; // 바람 부는 밤에는 돌풍이 쉬는 동안에도 잎이 이만큼 날린다
 
@@ -265,7 +266,7 @@ export function createStepFx({ ctx, camera, particles }) {
   // 등대 빛 세기 배율(깜깜한 밤: 남은 불빛만큼)
   const beaconK = state => (stepInfo(state).id === 'dim' ? 0.28 + 0.72 * glow : 1);
   // 깜깜한 밤에 주인공 둘레로 보이는 반지름(다른 단계는 0 = 보통)
-  const sight = state => (stepInfo(state).id === 'dim' ? lerp(SF_SIGHT[1], SF_SIGHT[0], glow) : 0);
+  const sight = state => (stepInfo(state).id !== 'dim' ? 0 : state.voyage ? SF_SEA_SIGHT[state.voyage.stage] : lerp(SF_SIGHT[1], SF_SIGHT[0], glow));
 
   // 바람 부는 밤에 나무가 휘는 정도(위로 갈수록 이만큼 옆으로 밀린다). 돌풍이 불면 부는 쪽으로 크게 눕고, 쉬는 동안에도 흔들린다
   let leaning = false;
@@ -399,7 +400,7 @@ export function createStepFx({ ctx, camera, particles }) {
       // 바람결: 두 묶음으로 나눠 한 번에 긋는다
       for (let group = 0; group < 2; group++) {
         ctx.globalAlpha = (group ? 0.5 : 0.3) * wind;
-        ctx.strokeStyle = group ? '#e4fff2' : '#a5ecc8';
+        ctx.strokeStyle = state.voyage ? (group ? '#eefbff' : '#a9d8ec') : group ? '#e4fff2' : '#a5ecc8';
         ctx.lineWidth = group ? 1.7 : 2.8;
         ctx.beginPath();
         const count = Math.round(streaks.length * (0.35 + 0.65 * wind));
@@ -415,7 +416,23 @@ export function createStepFx({ ctx, camera, particles }) {
         ctx.stroke();
       }
       ctx.globalAlpha = Math.min(1, 0.35 + wind * 0.75);
-      for (const f of leaves) {
+      // 바다에서는 나뭇잎 대신 물마루에서 뜯긴 물방울이 길게 날린다
+      if (state.voyage) {
+        ctx.strokeStyle = '#f2fdff';
+        for (let group = 0; group < 2; group++) {
+          ctx.lineWidth = group ? 3.4 : 2;
+          ctx.beginPath();
+          leaves.forEach((f, i) => {
+            if ((i % 3 === 0) !== Boolean(group)) return;
+            const x = camera.x + f.u * w;
+            const y = camera.y + f.v * h;
+            const len = group ? 3 : f.size * (1 + 2.4 * wind);
+            ctx.moveTo(x, y);
+            ctx.lineTo(x + dirX * len, y + dirY * len + 0.1);
+          });
+          ctx.stroke();
+        }
+      } else for (const f of leaves) {
         ctx.save();
         ctx.translate(camera.x + f.u * w, camera.y + f.v * h);
         ctx.rotate(f.spin);
@@ -446,7 +463,7 @@ export function createStepFx({ ctx, camera, particles }) {
         ctx.save();
         ctx.translate(p.x + dirX * d, p.y - 10 + dirY * d);
         ctx.rotate(a);
-        for (const [width, color] of [[9, 'rgba(8,24,22,0.75)'], [5, '#c8ffe0']]) {
+        for (const [width, color] of [[9, 'rgba(8,24,22,0.75)'], [5, state.voyage ? '#e2f8ff' : '#c8ffe0']]) {
           ctx.lineWidth = width;
           ctx.strokeStyle = color;
           ctx.beginPath();

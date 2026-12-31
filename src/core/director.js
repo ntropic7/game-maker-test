@@ -19,14 +19,15 @@ import { say } from './line.js';
 import { spawnBoss, updateCaged } from './boss.js';
 import { spawnMidboss, midbossAlive, fleeMidboss, midbossMothScale, midbossName } from './midboss.js';
 import { setupNightLanterns } from './pickups.js';
-import { deepScale, deepGnawerExtra, stepInfo } from './difficulty.js';
+import { deepScale, deepGnawerExtra, draftGuests, stepInfo } from './difficulty.js';
 import { queueEmber } from './embers.js';
 import { emberMult } from './emberMult.js';
 import { armShell, armCaptor, updateShells, cageNamedFor, cageCall, shellState, cagesLeft, v22Text, shellsSummary, captivesSummary } from './captives.js';
 import { updateInfusion, infusionHud, infusionSummary } from './infusion.js';
 import { KIT_ELITES } from './kit.js';
 import { kitAura } from './kitDraft.js';
-import { jellySpot } from './shoreMobs.js';
+import { setupSwarm, startSwarmScene, updateSwarm } from './swarm.js';
+import { SWARM_SCENES, swarmBig, swarmOn } from './swarmRule.js';
 
 // v0.24(오너 테스트 #5): 판 중 안내 줄을 줄였다. 물결 시작 안내(WAVE_TIPS)·우두머리 안내(ELITE_TIPS)·빛갉이 첫 줄과 경보·
 // 성난 보스 첫 줄·막 보스 경고 줄(shell.bossWarn)은 뺐다. 물결·빛갉이·보스는 "지금 할 일" 줄(objective.js)과 UI 경고 띠(사건)가 말한다.
@@ -73,6 +74,7 @@ export function mothRate(state) {
 export function setupNight(state) {
   setupNightLanterns(state); // 밤 데이터에 등롱 자리(lanternPosts)가 있으면 놓는다. 과수원은 createRun이 이미 놓았다
   setupBeats(state);
+  setupSwarm(state); // v0.37 과수원의 떼
   if (!state.firstNight) {
     // 두 번째 판부터는 안내를 건너뛰고 보리 할머니와 주민 한 명이 이미 함께한다.
     const bori = makeVillager(state, state.player.x - 10, state.player.y + 18, { named: 'bori', variant: 0 });
@@ -171,14 +173,25 @@ export function updateDirector(state, dt) {
 
   // 나방
   if ((!bossDead || waiting) && !resting) {
-    director.mothCarry += (bossDead ? Math.min(mothRate(state), MISSION.blockedMothRate) : mothRate(state)) * dt;
     // 장날 동안 새로 생긴 나방은 반딧불 고리로 몰려간다(떼는 최대 swarmCap마리).
     let swarm = eventActive(state, 'market') ? state.enemies.filter(enemy => enemy.goal === 'market' && !enemy.dead).length : Infinity;
+    // v0.37 떼가 있는 판에서는 아래 updateSwarm이 채운다. 여기서는 장날의 고리로 갈 나방만 낸다
+    if (!swarmOn(state) || bossDead || swarm < EVENTS.market.swarmCap) director.mothCarry += (bossDead ? Math.min(mothRate(state), MISSION.blockedMothRate) : mothRate(state)) * dt;
     while (director.mothCarry >= 1) {
       director.mothCarry -= 1;
       const toRing = swarm < EVENTS.market.swarmCap;
       spawnAround(state, 'moth', 480, 560, toRing ? { goal: 'market' } : undefined);
       if (toRing) swarm++;
+    }
+  }
+
+  // v0.37 떼(swarm.js): 둘레에 늘 모여 있게 채우고, 때가 되면 모양을 지어 온다. 막 보스와 싸울 때는 모양이 쉰다
+  if (swarmOn(state) && !bossDead && !resting && !beatsQuiet(state)) {
+    updateSwarm(state, dt, mothRate(state));
+    const scene = SWARM_SCENES[state.swarm.scene];
+    if (scene && state.t >= beatAt(state, scene.at)) {
+      state.swarm.scene += 1;
+      if (!state.actBoss) startSwarmScene(state, scene);
     }
   }
 
@@ -190,7 +203,7 @@ export function updateDirector(state, dt) {
   // 재덩이
   const lumpsFrom = state.firstNight ? TIMELINE.firstNightLumpsFrom : TIMELINE.lumpsFrom;
   if (state.t >= lumpsFrom && !bossDead && !resting && state.t >= director.nextLumpAt) {
-    director.nextLumpAt = state.t + TIMELINE.lumpInterval;
+    director.nextLumpAt = state.t + TIMELINE.lumpInterval / draftGuests(state);
     const alive = state.enemies.filter(enemy => enemy.kind === 'lump' && !enemy.dead).length;
     if (alive < ENEMIES.lump.maxAlive) spawnAround(state, 'lump', 420, 480);
   }
@@ -784,9 +797,10 @@ function startWave(state, wave) {
   if (wave.kind === 'ring') {
     // 피오 둘레 반지름 r에 원으로 나타나 느리게 좁혀 온다(dur초 동안 speed)
     const scale = wave.speed / ENEMIES.moth.speed;
+    const ring = swarmBig(state, wave.count); // v0.37 떼가 있는 판에서는 더 촘촘하다
     let count = 0;
-    for (let i = 0; i < wave.count; i++) {
-      const a = (i / wave.count) * Math.PI * 2;
+    for (let i = 0; i < ring; i++) {
+      const a = (i / ring) * Math.PI * 2;
       const x = clamp(player.x + Math.cos(a) * wave.r, -20, state.world.width + 20);
       const y = clamp(player.y + Math.sin(a) * wave.r, -20, state.world.height + 20);
       if (spawnEnemy(state, 'moth', x, y, { formUntil: state.t + wave.dur, formScale: scale, wave: 'ring' })) count++;
@@ -795,7 +809,7 @@ function startWave(state, wave) {
   }
   if (wave.kind === 'stream') {
     if (wave.dirX === undefined) pickStreamDir(state, wave);
-    return spawnStream(state, wave);
+    return spawnStream(state, state.swarm ? { ...wave, count: swarmBig(state, wave.count), width: wave.width * 1.3, rows: wave.rows + 1 } : wave);
   }
   if (wave.kind === 'surge') {
     for (let i = 0; i < (wave.apples || 0); i++) spawnAround(state, 'apple', 420, 480);
@@ -888,6 +902,7 @@ function updateBeats(state) {
   const quiet = beatsQuiet(state);
   // v0.22: [시각, 수] 표와 문턱(포위·부엉이 둘)은 지금 막 안의 명목 시각으로 읽는다(다음 막 것은 그 막이 시작해야 온다)
   const nt = nightNominal(state);
+  const more = draftGuests(state); // v0.36 센 적은 더 자주, 더 많이(빛갉이와 우두머리는 그대로: 등대와 상자의 박자다)
   // 빛갉이 무리(맵 가장자리 → 등대). 보스 예고 조금 전부터는 새 무리가 없다. v0.21: 첫 판도 보통 무리(옛 첫 판 2마리 상한 없음).
   if (t >= beat.nextGnawerAt && t < bossWarnAt(state) - beats.gnawers.stopBeforeBoss) {
     const spec = beats.gnawers;
@@ -902,17 +917,17 @@ function updateBeats(state) {
   }
   // 밤송이(동시 상한 1 → 2)
   if (t >= beat.nextBurrAt) {
-    beat.nextBurrAt = t + beats.burrs.every;
-    if (!quiet && aliveCount(state, 'burr') < stepTable(beats.burrs.maxAlive, nt)) spawnAround(state, 'burr', 420, 480);
+    beat.nextBurrAt = t + beats.burrs.every / more;
+    if (!quiet && aliveCount(state, 'burr') < Math.round(stepTable(beats.burrs.maxAlive, nt) * more)) spawnAround(state, 'burr', 420, 480);
   }
   // 썩은 사과
   if (beats.apples && t >= beat.nextAppleAt) {
-    beat.nextAppleAt = t + beats.apples.every;
-    if (!quiet && aliveCount(state, 'apple') < beats.apples.maxAlive) spawnAround(state, 'apple', 440, 520);
+    beat.nextAppleAt = t + beats.apples.every / more;
+    if (!quiet && aliveCount(state, 'apple') < Math.round(beats.apples.maxAlive * more)) spawnAround(state, 'apple', 440, 520);
   }
   // 도둑 부엉이(v0.21: 2막부터, 첫 판도 같다)
   if (t >= beat.nextOwlAt) {
-    beat.nextOwlAt = t + beats.owls.every;
+    beat.nextOwlAt = t + beats.owls.every / more;
     if (!quiet) {
       const n = nt >= beats.owls.pairFrom ? 2 : 1;
       for (let i = 0; i < n; i++) spawnAround(state, 'owl', 460, 540);
@@ -920,23 +935,18 @@ function updateBeats(state) {
   }
   // v0.21 밤거미(2막~)·도깨비불(5:10~): 살아 있는 수가 상한([시각, 수] 표)보다 적으면 한 마리(화면 밖 고리에서)
   if (beats.spiders && t >= beat.nextSpiderAt) {
-    beat.nextSpiderAt = t + beats.spiders.every;
-    if (!quiet && aliveCount(state, 'spider') < stepTable(beats.spiders.maxAlive, nt)) spawnAround(state, 'spider', 440, 520);
+    beat.nextSpiderAt = t + beats.spiders.every / more;
+    if (!quiet && aliveCount(state, 'spider') < Math.round(stepTable(beats.spiders.maxAlive, nt) * more)) spawnAround(state, 'spider', 440, 520);
   }
   if (beats.wisps && t >= beat.nextWispAt) {
-    beat.nextWispAt = t + beats.wisps.every;
-    if (!quiet && aliveCount(state, 'wisp') < stepTable(beats.wisps.maxAlive, nt)) {
-      // v0.33 갯마을 해파리는 밀물 동안 물 위에만 나온다
-      const spot = beats.wisps.tide ? jellySpot(state) : null;
-      if (spot) spawnEnemy(state, 'wisp', spot.x, spot.y);
-      else if (!beats.wisps.tide) spawnAround(state, 'wisp', 420, 500);
-    }
+    beat.nextWispAt = t + beats.wisps.every / more;
+    if (!quiet && aliveCount(state, 'wisp') < Math.round(stepTable(beats.wisps.maxAlive, nt) * more)) spawnAround(state, 'wisp', 420, 500);
   }
   // v0.21 멧돼지 떼(3막~): 한 가장자리에서 3~5마리
   if (beats.boars && t >= beat.nextBoarAt) {
     const spec = beats.boars;
-    beat.nextBoarAt = t + state.rng.range(spec.every[0], spec.every[1]);
-    if (!quiet && aliveCount(state, 'boar') < spec.maxAlive) {
+    beat.nextBoarAt = t + state.rng.range(spec.every[0], spec.every[1]) / more;
+    if (!quiet && aliveCount(state, 'boar') < Math.round(spec.maxAlive * more)) {
       spawnBoarHerd(state, state.rng.int(spec.herd[0], spec.herd[1]), beat.boarHerds === 0);
       beat.boarHerds += 1;
     }
@@ -947,7 +957,8 @@ function updateBeats(state) {
     beat.elitesDone += 1;
     if (!quiet) {
       const kind = elite.kinds[Math.abs(Math.floor(state.seed) || 0) % elite.kinds.length];
-      const enemy = state.draft ? spawnElite(state, kind, 430, 500, kitAura(state)) : spawnElite(state, kind);
+      const aura = state.draft ? kitAura(state) : null;
+      const enemy = spawnElite(state, kind, 430, 500, aura);
       // v0.22 작은 포획자(elite.captor, 과수원 1:30 큰 나방): 우리 하나(2명)·50% 껍데기 한 번(v0.23 장면표에서 뺐다)
       if (enemy && elite.captor && state.night.acts) armCaptor(state, enemy);
     }
@@ -1091,7 +1102,7 @@ export function nightHud(state) {
   let owls = 0;
   for (const enemy of state.enemies) {
     if (enemy.dead) continue;
-    if (enemy.elite) elites.push({ id: enemy.id, kind: enemy.kind, ...(typeof enemy.look === 'string' ? { look: enemy.look } : null), hp: clamp(enemy.hp / enemy.maxHp, 0, 1) });
+    if (enemy.elite) elites.push({ id: enemy.id, kind: enemy.kind, hp: clamp(enemy.hp / enemy.maxHp, 0, 1) });
     if (enemy.kind === 'gnawer') gnawers++;
     else if (enemy.kind === 'owl') owls++;
   }

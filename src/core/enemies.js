@@ -16,13 +16,14 @@ import { dropChest } from './loot.js';
 import { deepScale } from './difficulty.js';
 import { sealOnKill, nestDrop } from './loot.js';
 import { META } from './config.js';
-import { BEAST_PHASE, jellyDry, ringBoom, updateSpider, updateWisp, updateBoar } from './beasts.js';
+import { BEAST_PHASE, updateSpider, updateWisp, updateBoar } from './beasts.js';
 import { STEP_MOB_PHASE, updateHopper, updateBat, updateStarbug, updateSpiderEgg } from './stepMobs.js';
 import { updateWebs } from './webs.js';
 import { flareStep } from './flare.js';
 import { KIT_SLOW } from './kit.js';
-import { crabLean, crabPace, skipPace, updateClam, updateJelly } from './shoreMobs.js';
 import { clearMoves } from './bossMoves.js';
+import { voyHurtBy } from './voyageHull.js';
+import { swarmPath } from './swarmRule.js';
 
 const neighbors = [];
 const litNow = []; // 이번 틱에 켜져 있는 등롱(그 빛 안의 나방은 느려진다)
@@ -34,11 +35,7 @@ const ENEMY_START = Object.freeze({ moth: 'chase', biter: 'approach', lump: 'wal
 const ENEMY_HARMLESS = new Set(['gnawer', 'owl', 'kingBurr', 'wisp', 'queenSpider', 'kingCrab', 'kingOcto', 'spiderEgg']);
 
 // 장판 느려짐: 얼음 장판(v0.18 다올, ×0.35)이 불 장판·토템(×0.5)보다 세다
-// v0.33 물속에서는 걷는 몹이 느리고 헤엄치는 몹이 빠르다(tide.js가 적어 두는 enemy.wade). 물때가 없는 밤은 없는 값 = 1
 export function fieldSlow(enemy, t) {
-  return (enemy.wade || 1) * enemySlow(enemy, t);
-}
-function enemySlow(enemy, t) {
   if (enemy.iceSlowUntil > t) return DAOL_WEAPONS.iceField.slow;
   if (enemy.snaredUntil > t) return EMBER_POWERS.webs.slow; // v0.27 끈끈이(불씨 능력)
   if (enemy.chillUntil > t) return KIT_SLOW.chill; // v0.28 얼음 속성
@@ -80,7 +77,7 @@ export function spawnEnemy(state, kind, x, y, overrides = {}) {
     ...(kind === 'wisp' ? { ringR: spec.ringR } : null),
     facing: 1,
     dead: false,
-    ...(state.night && state.night.looks && state.night.looks[kind] ? { look: state.night.looks[kind] } : null), // v0.33 마을마다 다른 모습(갯마을 게 · 조개 …)
+    ...(kind === 'moth' && state.swarm && state.act > 1 ? { tint: state.act - 1 } : null), // v0.37 막마다 떼의 빛깔(render/mobArt.MB_TINTS)
     ...overrides,
   };
   state.enemies.push(enemy);
@@ -107,6 +104,18 @@ export function hpCurveScale(state, kind = null) {
     if (t < t1) return v0 + ((v1 - v0) * (t - t0)) / (t1 - t0);
   }
   return table[table.length - 1][1];
+}
+
+// 지금 나오는 나방 한 마리의 체력: "떼의 벌레를 한 번에 잡는 힘"의 자(v0.34 뱃머리로 들이받기)
+export function mothUnit(state) {
+  const { hp, hpGrowthPer90s } = ENEMIES.moth;
+  return (hp + Math.floor(state.t / 90) * hpGrowthPer90s) * hpCurveScale(state, 'moth') * deepScale(state, 'mothHp');
+}
+
+// 지금 나오는 깨무는 벌레 한 마리의 체력: "센 적까지 쓸어 버리는 힘"의 자(v0.36 진화하는 순간 · ★5 필살). 덩치는 이것의 세 배, 거미는 두 배쯤이다
+export function toughUnit(state) {
+  const { hp, hpGrowthPer90s = 0 } = ENEMIES.biter;
+  return (hp + Math.floor(state.t / 90) * hpGrowthPer90s) * hpCurveScale(state, 'biter') * deepScale(state, 'enemyHp');
 }
 
 // v0.21 막 속도 배율(ACTS[n].speed): 2막·3막에 새로 나오는 적은 더 빠르다(막이 바뀌는 게 몸으로 느껴지게). 막이 없는 밤·1막은 1.
@@ -165,7 +174,7 @@ export function spawnElite(state, kind, minR = 430, maxR = 500, aura = null) {
     radius: spec.radius * ELITE.radiusMult,
     speed: spec.speed * ELITE.speedMult * deepScale(state, 'enemySpeed') * actSpeedScale(state),
   });
-  if (enemy) emit(state, 'eliteSpawn', { kind, ...(typeof enemy.look === 'string' ? { look: enemy.look } : null), x: enemy.x, y: enemy.y, id: enemy.id, hp, aura });
+  if (enemy) emit(state, 'eliteSpawn', { kind, x: enemy.x, y: enemy.y, id: enemy.id, hp, aura });
   return enemy;
 }
 
@@ -196,7 +205,7 @@ function resolveHazard(state, hazard) {
     return;
   }
   const r = hazard.r + PLAYER.radius * 0.6;
-  if (dist2(player.x, player.y, hazard.x, hazard.y) < r * r) hurtPlayer(state, hazard.kind);
+  if (state.voyage ? voyHurtBy(state, hazard.x, hazard.y, hazard.r * 0.8) : dist2(player.x, player.y, hazard.x, hazard.y) < r * r) hurtPlayer(state, hazard.kind);
   if (hazard.kind === 'burrDrop') fireSpines(state, hazard.x, hazard.y, hazard.spines, hazard.aim, 'burr', hazard.speed, hazard.life); // v0.33 밤송이 비
   if (hazard.kind === 'slam') {
     // 원 안의 가장 앞쪽 주민부터 떨어진다.
@@ -310,7 +319,7 @@ export function updateEnemies(state, dt) {
     // 몸통 접촉 피해: 다가오는 모습이 곧 위협(예고 문법 대상 아님). 돌진 중 꼬리물이는 예고된 공격으로 따로 기록한다.
     // v0.26 등대 불로 날아드는 나방은 닿아도 아프지 않다(불에 끌려가는 중)
     // v0.32 뛰어오른 메뚜기 · 화면 밖에서 기다리는 박쥐도 닿지 않는다(내려앉는 순간 · 날아드는 순간부터 아프다)
-    if (enemy.state !== 'telegraph' && !ENEMY_HARMLESS.has(kind) && !enemy.dead && !enemy.flare && !enemy.airborne && enemy.phase !== 'air' && enemy.phase !== 'wait') {
+    if (enemy.state !== 'telegraph' && !ENEMY_HARMLESS.has(kind) && !enemy.dead && !enemy.flare && !enemy.airborne && enemy.phase !== 'air' && enemy.phase !== 'wait' && !state.voyage) { // v0.35 바다에서 몸이 닿는 일은 voyage.js가 배의 모양으로 본다
       const r = enemy.radius + PLAYER.hurtRadius;
       if (dist2(enemy.x, enemy.y, player.x, player.y) < r * r) {
         const cause = kind === 'biter' && enemy.state === 'dash' ? 'biterDash' : kind === 'boar' && enemy.phase === 'charge' ? 'boarCharge' : kind;
@@ -326,20 +335,23 @@ export function updateEnemies(state, dt) {
   updateEnemyShots(state, dt);
 }
 
+// v0.35 갯마을 항해의 적: 움직이는 법을 voyageFoes.js · voyageBoss.js가 채운다(enemy.voy가 이름). 이 파일은 그 파일들을 읽지 않는다
+export const SEA_STEER = {};
+
 // 종류별 한 틱 행동. taunt = 허수아비 { x, y, id } | null(있으면 피오·꼬리·등대 대신 그쪽을 노린다).
 // light2 = 피오 등불 반지름²(나방 느려짐). 테스트는 가짜 허수아비로 이 함수를 직접 부른다.
 export function steerEnemy(state, enemy, dt, taunt = null, light2 = lanternRadius(state) ** 2) {
   const kind = enemy.kind;
-  if (kind === 'moth') updateMoth(state, enemy, dt, light2, taunt);
+  if (enemy.voy && SEA_STEER[enemy.voy]) SEA_STEER[enemy.voy](state, enemy, dt);
+  else if (kind === 'moth') updateMoth(state, enemy, dt, light2, taunt);
   else if (kind === 'biter') updateBiter(state, enemy, dt, taunt);
   else if (kind === 'lump') updateLump(state, enemy, dt, taunt);
   else if (kind === 'gnawer') updateGnawer(state, enemy, dt, taunt);
-  else if (kind === 'burr') (enemy.look === 'clam' ? updateClam : updateBurr)(state, enemy, dt, taunt);
+  else if (kind === 'burr') updateBurr(state, enemy, dt, taunt);
   else if (kind === 'apple' || kind === 'worm' || kind === 'spiderling') updateChaser(state, enemy, dt, taunt);
   else if (kind === 'owl') updateOwl(state, enemy, dt, taunt);
   // v0.21 새 적(beasts.js). 장판 느려짐은 여기서 넘긴다(beasts.js는 이 파일을 읽지 않는다)
   else if (kind === 'spider') updateSpider(state, enemy, dt, taunt, fieldSlow(enemy, state.t));
-  else if (kind === 'wisp' && enemy.look === 'jelly') updateJelly(state, enemy, dt, taunt, fieldSlow(enemy, state.t), ringBoom, jellyDry);
   else if (kind === 'wisp') updateWisp(state, enemy, dt, taunt, fieldSlow(enemy, state.t));
   else if (kind === 'boar') updateBoar(state, enemy, dt, taunt, fieldSlow(enemy, state.t));
   // v0.32 단계의 새 몹(stepMobs.js)
@@ -379,6 +391,7 @@ function updateMoth(state, moth, dt, light2, taunt) {
     moth.facing = rx > 0 ? 1 : -1;
     return;
   }
+  if (moth.path && swarmPath(state, moth, dt)) return; // v0.37 모양을 지어 오는 떼(swarmRule.js)
   // v0.19 물결 3 「나방 떼 돌진」: 띠를 지어 정해진 방향으로 곧게 가로지른다(그동안 피오를 쫓지 않고 되부름도 없다).
   if (moth.streamUntil > state.t) {
     moth.x += moth.streamVx * dt;
@@ -437,9 +450,8 @@ function updateMoth(state, moth, dt, light2, taunt) {
   const inLight = lightD2 < light2 || (litNow.length > 0 && inLitLantern(moth.x, moth.y));
   // 물결 1 「나방 포위」: 원으로 나타난 나방은 formUntil까지 느리게 좁혀 온다
   const form = moth.formUntil > state.t ? moth.formScale : 1;
-  const crab = moth.look === 'crab';
-  const speed = moth.speed * (crab ? crabPace : 1) * (inLight ? ENEMIES.moth.lightSlow : 1) * (moth.speedScale || 1) * form * fieldSlow(moth, state.t) * (moth.tangledUntil > state.t ? THREAD.tangle.slow : 1);
-  const wobble = crab ? crabLean(state.t, moth.phase) : Math.sin(state.t * 3.1 + moth.phase) * 0.35;
+  const speed = moth.speed * (inLight ? ENEMIES.moth.lightSlow : 1) * (moth.speedScale || 1) * form * fieldSlow(moth, state.t) * (moth.tangledUntil > state.t ? THREAD.tangle.slow : 1);
+  const wobble = Math.sin(state.t * 3.1 + moth.phase) * 0.35;
   let mx = dx / distance - (dy / distance) * wobble;
   let my = dy / distance + (dx / distance) * wobble;
   // 가벼운 분리: 겹친 이웃을 밀어내 한 점으로 뭉치지 않게 한다.
@@ -495,7 +507,7 @@ function updateBiter(state, biter, dt, taunt) {
     const mx = (dx / distance) * toward - (dy / distance) * orbit;
     const my = (dy / distance) * toward + (dx / distance) * orbit;
     const length = Math.hypot(mx, my) || 1;
-    const speed = biter.speed * (biter.state === 'recover' ? 0.7 : 1) * (biter.look === 'skipper' ? skipPace(state.t, biter.phase) : 1) * (biter.wade || 1);
+    const speed = biter.speed * (biter.state === 'recover' ? 0.7 : 1);
     biter.x += (mx / length) * speed * dt;
     biter.y += (my / length) * speed * dt;
     biter.facing = dx > 0 ? 1 : -1;
@@ -972,7 +984,7 @@ export function updateEnemyShots(state, dt) {
       continue;
     }
     const r = (shot.r || SPINES.r) + PLAYER.hurtRadius;
-    if (dist2(shot.x, shot.y, player.x, player.y) < r * r && hurtPlayer(state, shot.kind)) {
+    if ((state.voyage ? voyHurtBy(state, shot.x, shot.y, shot.r || SPINES.r) : dist2(shot.x, shot.y, player.x, player.y) < r * r) && hurtPlayer(state, shot.kind)) {
       emit(state, 'spineHit', { x: shot.x, y: shot.y, from: shot.from });
       shots.splice(i, 1);
     }
@@ -1001,7 +1013,7 @@ export function settleEnemyDeaths(state) {
     }
     if (enemy.guest) { dropChest(state, enemy.x, enemy.y, false); emit(state, 'guestKilled', { x: enemy.x, y: enemy.y, id: enemy.id, kind: enemy.kind }); continue; } // v0.32 5단계 마지막에 함께 나온 왕밤송이
     if (enemy.midboss) {
-      // midbossDefeatedAt = 그 마을의 1막 보스를 쓰러뜨린 시각(결과 화면 "왕밤송이 3:18" · "왕집게 3:18"). 모두는 stats.midbosses
+      // midbossDefeatedAt = 그 마을의 1막 보스를 쓰러뜨린 시각(결과 화면 "왕밤송이 3:18"). 모두는 stats.midbosses
       if (enemy.kind === state.night.acts?.[0].boss) state.stats.midbossDefeatedAt = state.t;
       const record = (state.stats.midbosses || []).find(item => item.id === enemy.id);
       if (record) record.defeatedAt = Math.round(state.t * 10) / 10;
@@ -1078,5 +1090,4 @@ export function syncMidboss(state) {
     mirror.ty = enemy.ty;
     mirror.pulling = Boolean(enemy.pulling);
   }
-  if (enemy.kind === 'kingOcto') mirror.arms = enemy.arms;
 }

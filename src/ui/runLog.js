@@ -1,10 +1,9 @@
 // v0.23 판 기록 복사를 나중에도(UI 팀, 지시서 v023-ui §1. 오너 테스트 #4: "판기록복사를 뒤에도할수있도록 해줘 잊고 닫아버렸네").
 // 판이 끝날 때 그 판의 복사용 기록을 저장한다. 꼴은 결과 화면 복사(main.js getLog)와 같다:
-//   { game, version, summary, answers, history(최근 12판 짧은 꼴), nights, frames, quality, screen, ua }
+//   { game, version, summary, history(최근 12판 짧은 꼴), nights, frames, quality, screen, ua }
 // - 최근 UI_RUNLOG_MAX판만, 전체 UI_RUNLOG_BYTES 글자 안(localStorage 5MB 안에서 넉넉하게). 넘치면 옛 판부터 버리고, 한 판이 혼자 넘치면 긴 목록부터 줄인다.
 // - 프로필과 따로 둔 열쇠(UI_RUNLOG_KEY). 저장이 막혀도(사생활 보호 창 · 아티팩트) 게임은 멈추지 않는다(main.js store가 메모리로 받는다).
 // - 짝짓기: 판 기록(profile.history)의 at(판이 끝난 시각). 저장된 기록이 없는 옛 판은 그 판 history 항목과 최근 12판 짧은 꼴로 같은 꼴을 만든다.
-// - 질문 답(answers)을 나중에 달면 그 판 기록(answers · 짧은 history의 그 판 answers)에도 넣는다.
 // 순수 함수(저장소는 부르는 쪽이 넘긴다)
 import { GAME_VERSION } from '../core/config.js';
 import { uiShortRun } from './records.js';
@@ -77,18 +76,6 @@ export function uiRunLogFind(list, at) {
   if (!Number.isFinite(stamp) || !Array.isArray(list)) return null;
   const item = list.find(entry => entry && Number(entry.at) === stamp);
   return item ? item.log : null;
-}
-
-// 질문 답을 그 판 기록에 넣은 새 목록(그 판 기록이 없으면 그대로)
-export function uiRunLogAnswer(list, at, answers) {
-  const stamp = Number(at);
-  if (!Array.isArray(list) || !Number.isFinite(stamp)) return Array.isArray(list) ? list : [];
-  return list.map(item => {
-    if (!item || Number(item.at) !== stamp) return item;
-    const log = { ...item.log, answers: { ...(answers || {}) } };
-    if (Array.isArray(log.history)) log.history = log.history.map(run => (run && Number(run.at) === stamp ? { ...run, answers: { ...(answers || {}) } } : run));
-    return { at: item.at, log };
-  });
 }
 
 // 판 기록 history → 짧은 꼴 최근 12판

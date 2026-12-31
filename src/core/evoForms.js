@@ -7,9 +7,10 @@ import { WEAPON_FORMS, PIO_WEAPONS } from './config.js';
 import { dist2, distToSegment, clamp } from './math.js';
 import { emit } from './run.js';
 import { damageEnemy, damageBoss } from './damage.js';
-import { gearMult, metaMult, metaAdd, isFormB, weaponPower, weaponHaste } from './items.js';
+import { forgePace, forgeSize, gearMult, metaMult, metaAdd, isFormB, weaponPower, weaponHaste } from './items.js';
 import { haloHeld } from './legend.js';
-import { elMold } from './kit.js';
+import { elMold, evoSpec } from './kit.js';
+import { castArea } from './casts.js';
 
 const evQuery = [];
 const evNear = [];
@@ -44,7 +45,7 @@ function evCrowded(state, x, y, range, r, tries) {
   for (const enemy of state.grid.query(x, y, range, evQuery)) {
     if (!evHits(enemy)) continue;
     const d2 = dist2(enemy.x, enemy.y, x, y);
-    if (d2 <= range * range) evNear.push({ x: enemy.x, y: enemy.y, d2, weight: enemy.midboss ? 5 : 1 });
+    if (d2 <= range * range) evNear.push({ x: enemy.x, y: enemy.y, d2, weight: enemy.midboss ? 5 : enemy.hull ? 4 : 1 });
   }
   const boss = evBoss(state);
   if (boss && dist2(boss.x, boss.y, x, y) <= range * range) evNear.push({ x: boss.x, y: boss.y - 20, d2: dist2(boss.x, boss.y, x, y), weight: 5 });
@@ -338,21 +339,24 @@ export function netFields(state, dt) {
 // 대포 포탑: 가장 몰린 곳으로 포탄을 띄운다. 반환: 다음 발사까지(초), 과녁이 없으면 0
 export function fireShell(state, turret) {
   const spec = WEAPON_FORMS.turret;
-  const r = spec.radius * gearMult(state, 'area') * elMold(state, 'turret', 'size');
+  const r = spec.radius * gearMult(state, 'area') * forgeSize(state, 'turret') * elMold(state, 'turret', 'size') * (state.draft ? evoSpec(state, 'turret').size : 1);
   const spot = evCrowded(state, turret.x, turret.y, spec.range * elMold(state, 'turret', 'reach'), r * 0.8, spec.tries);
   if (!spot) return 0;
   const x = Math.round(spot.x);
   const y = Math.round(spot.y);
   turret.aim = Math.atan2(y - (turret.y - 14), x - turret.x);
   turret.shellAt = state.t; // 그림: 쏘는 순간 움찔
-  const shell = {
-    id: (state.formFx.seq = (state.formFx.seq || 0) + 1), x0: turret.x, y0: turret.y - 18, x, y, at: state.t, hitAt: state.t + spec.flight, r,
-    damage: spec.damage * gearMult(state, 'damage') * weaponPower(state, 'turret'),
-  };
-  state.formFx.shells.push(shell);
+  const count = state.draft ? evoSpec(state, 'turret').shells : 1; // v0.36 각성하면 세 발이 겨눈 자리와 그 양옆에 차례로 떨어진다
+  for (let i = 0; i < count; i++) {
+    const side = i ? (i % 2 ? 1 : -1) * r * 1.25 : 0;
+    state.formFx.shells.push({
+      id: (state.formFx.seq = (state.formFx.seq || 0) + 1), x0: turret.x, y0: turret.y - 18, x: Math.round(x - Math.sin(turret.aim) * side), y: Math.round(y + Math.cos(turret.aim) * side),
+      at: state.t + i * 0.08, hitAt: state.t + spec.flight + i * 0.08, r, damage: spec.damage * gearMult(state, 'damage') * weaponPower(state, 'turret'),
+    });
+  }
   emit(state, 'shellShot', { id: turret.id, x: turret.x, y: turret.y - 18, tx: x, ty: y, dur: spec.flight });
   // 포탑끼리 한꺼번에 같은 곳을 쏘지 않게 포탑 번호로 조금씩 어긋난다
-  return spec.every * (1 + ((turret.id % 4) - 1.5) * 0.06) * gearMult(state, 'cooldown') * weaponHaste(state) * elMold(state, 'turret', 'every');
+  return spec.every * (1 + ((turret.id % 4) - 1.5) * 0.06) * gearMult(state, 'cooldown') * weaponHaste(state) * forgePace(state, 'turret') * elMold(state, 'turret', 'every');
 }
 
 // 튀는 지뢰: 터진 자리에서 작은 지뢰 넷이 사방으로 튀어 delay초 뒤 터진다
@@ -376,7 +380,7 @@ export function scatterBomblets(state, mine, radius, damage) {
 // 회오리 토템: 둘레 적을 끌어당기며 돌린다(큰 적은 조금만, 막 보스는 그대로)
 export function swirlTotem(state, totem, dt) {
   const spec = WEAPON_FORMS.totem;
-  const r = spec.pull * gearMult(state, 'area') * elMold(state, 'totem', 'reach');
+  const r = spec.pull * gearMult(state, 'area') * forgeSize(state, 'totem') * elMold(state, 'totem', 'reach');
   totem.swirl = r; // 그림
   for (const enemy of state.grid.query(totem.x, totem.y, r + 20, evQuery)) {
     if (!evHits(enemy) || enemy.midboss || enemy.stun > 0.5) continue;
@@ -394,12 +398,17 @@ export function swirlTotem(state, totem, dt) {
 
 // 걷는 허수아비: 적이 몰린 쪽으로 걸어가되 도담 곁(near)으로는 오지 않는다(적을 도담에게 끌고 오면 약해진다, v0.21 QA).
 // stomp초마다 발을 굴러 둘레를 때린다. 반환: 쓰러뜨린 수
+// v0.36 바다에서는 가장 가까운 배로 물살을 가르며 가서(EV_CROW_SEA) 뱃전에 붙어 두드린다. 진화하기 전의 철갑병도 바다에서는 그렇게 한다
+const EV_CROW_SEA = Object.freeze({ speed: 4.2, near: 40, look: 420, base: 0.5 });
+const evCrowSea = Object.freeze({ ...WEAPON_FORMS.scarecrow, speed: WEAPON_FORMS.scarecrow.speed * EV_CROW_SEA.speed, near: EV_CROW_SEA.near, look: EV_CROW_SEA.look, retarget: 0.2 });
+const evNearAny = (state, x, y, r) => Boolean(evCrowded(state, x, y, r, r, 1));
 export function walkScarecrow(state, crow, dt) {
-  const spec = WEAPON_FORMS.scarecrow;
+  const { voyage } = state;
+  const spec = voyage ? evCrowSea : WEAPON_FORMS.scarecrow;
   const { player } = state;
   if (crow.walkAt === undefined || state.t >= crow.walkAt) {
     crow.walkAt = state.t + spec.retarget;
-    const spot = evCrowded(state, crow.x, crow.y, spec.look, 110, 10);
+    const spot = evCrowded(state, crow.x, crow.y, spec.look, voyage ? 60 : 110, 10);
     crow.tx = spot ? spot.x : player.x + 150;
     crow.ty = spot ? spot.y : player.y;
     // 가려는 곳이 도담 곁이면 도담에게서 near만큼 떨어진 자리로 돌린다
@@ -424,11 +433,28 @@ export function walkScarecrow(state, crow, dt) {
     if (Math.abs(dx) > 2) crow.flip = dx < 0;
   }
   if (crow.stompAt === undefined) crow.stompAt = state.t + spec.stomp;
+  if (crow.echo && state.t >= crow.echo.at) { // v0.36 각성한 거신: 밟은 자리에서 땅울림이 한 번 더 넓게 퍼진다
+    const { x, y, r, damage } = crow.echo;
+    crow.echo = null;
+    const { push, toss, stun } = evoSpec(state, 'scarecrow');
+    const before = state.stats.kills;
+    castArea(state, x, y, r, r * 0.86, damage, 'stomp', { push, toss, stun });
+    emit(state, 'crowStomp', { x: Math.round(x), y: Math.round(y), r, kills: state.stats.kills - before, second: true });
+  }
   if (state.t < crow.stompAt) return 0;
-  crow.stompAt = state.t + spec.stomp * gearMult(state, 'cooldown') * weaponHaste(state) * elMold(state, 'scarecrow', 'every');
+  crow.stompAt = state.t + spec.stomp * gearMult(state, 'cooldown') * weaponHaste(state) * forgePace(state, 'scarecrow') * elMold(state, 'scarecrow', 'every');
+  const { size, push, toss, stun, echo, echoAt } = evoSpec(state, 'scarecrow');
+  if (voyage && !evNearAny(state, crow.x, crow.y, spec.stompR * size)) { // 헤엄쳐 가는 동안에는 헛발질하지 않는다
+    crow.stompAt = state.t + 0.1;
+    return 0;
+  }
   crow.stompedAt = state.t;
-  const r = spec.stompR * gearMult(state, 'area') * elMold(state, 'scarecrow', 'size');
-  const kills = evBlast(state, crow.x, crow.y, r, spec.stompDamage * gearMult(state, 'damage') * weaponPower(state, 'scarecrow'), 'stomp');
+  const r = spec.stompR * gearMult(state, 'area') * forgeSize(state, 'scarecrow') * elMold(state, 'scarecrow', 'size') * (state.draft ? size : 1);
+  const damage = spec.stompDamage * gearMult(state, 'damage') * weaponPower(state, 'scarecrow') * (isFormB(state, 'scarecrow') ? 1 : EV_CROW_SEA.base);
+  const before = state.stats.kills;
+  if (state.draft) castArea(state, crow.x, crow.y, r, r * 0.86, damage, 'stomp', { push, toss, stun });
+  const kills = state.draft ? state.stats.kills - before : evBlast(state, crow.x, crow.y, r, damage, 'stomp');
+  if (state.draft && echo) crow.echo = { at: state.t + echoAt, x: crow.x, y: crow.y, r: r * echo, damage: damage * 0.8 };
   emit(state, 'crowStomp', { x: Math.round(crow.x), y: Math.round(crow.y), r, kills });
   return kills;
 }
@@ -447,7 +473,9 @@ export function updateForms(state, dt) {
     const spec = WEAPON_FORMS.turret;
     for (const shell of fx.shells) {
       if (state.t < shell.hitAt) continue;
-      const kills = evBlast(state, shell.x, shell.y, shell.r, shell.damage, 'shell', { knock: 8, bossScale: spec.bossScale });
+      const { push, toss, stun, boss } = evoSpec(state, 'turret');
+      const kills = state.draft ? castArea(state, shell.x, shell.y, shell.r, shell.r, shell.damage, 'shell', { push, toss, stun, boss })
+        : evBlast(state, shell.x, shell.y, shell.r, shell.damage, 'shell', { knock: 8, bossScale: spec.bossScale });
       emit(state, 'shellBoom', { x: shell.x, y: shell.y, r: shell.r, kills });
     }
     fx.shells = fx.shells.filter(shell => state.t < shell.hitAt);

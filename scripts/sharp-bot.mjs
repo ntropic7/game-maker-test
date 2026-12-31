@@ -2,9 +2,10 @@
 // 왜: 게임에 든 봇(src/core/bot.js)은 한 밤에 하트를 9개쯤 잃는데 오너는 같은 단계에서 3개를 잃었다. 그 봇에 난이도를 맞추면
 // 오너에게는 쉽다(테스트 #11 "2단계가 오히려 더 쉽게깼다"). 어디로 갈지는 기본 봇이 고르고, 이 파일은 피하기만 바꾼다.
 // 쓰는 법: node scripts/step-balance.mjs --sharp. lag 15가 오너의 v0.31 기록(1 · 2단계 클리어, 2단계에서 하트 3개 잃음)에 가장 가깝다:
+// 항해하는 밤(v0.35 갯마을)은 배를 모는 봇(core/botVoyage.js)이 같은 lag로 대신한다: 피하는 법이 그 봇에 들어 있다.
 // v0.31 규칙에서 10틱 0.5개 · 15틱 2.4개 · 20틱 4.5개(2026-12-27, 두 단계 네 판씩). v0.32까지는 제 손이 늦는 것을 셈하지 않는 봇(steady: false, 10틱)으로 쟀다.
-import { tideHeight } from '../src/core/tideField.js';
-import { arcAt, inCone } from '../src/core/bossMoves.js';
+import { createVoyageBot } from '../src/core/botVoyage.js';
+import { arcAt } from '../src/core/bossMoves.js';
 
 const HARMLESS = new Set(['gnawer', 'owl', 'wisp']);
 const LINEAR = new Set(['bat']); // 곧게만 나는 몹
@@ -16,6 +17,7 @@ const DIRS = Array.from({ length: 16 }, (_, i) => ({ x: Math.cos((i / 16) * Math
 // 공격 앞에서 좌우로 흔들리다 맞았다. 사람은 한쪽으로 쭉 피한다.
 export function createSharpBot(core, strategy = core.bot.STRATEGIES.balanced, { every = 6, margin = 3, lag = 15, steady = true } = {}) {
   const base = core.bot.createBot(strategy);
+  const sailor = createVoyageBot({ lag });
   const seen = new Map(); // 몹 id → 앞 틱의 자리(빠르기를 잰다)
   let tick = 0;
   let held = { x: 0, y: 0 };
@@ -87,17 +89,11 @@ export function createSharpBot(core, strategy = core.bot.STRATEGIES.balanced, { 
     }
     // v0.33 보스 특기(core/bossMoves.js): 띠 · 휜 띠 · 틈이 있는 고리
     const rings = [];
-    const spins = [];
-    const cones = [];
-    const movers = [];
     const moves = state.moves;
     if (moves) {
       for (const lane of moves.lanes) {
-        if (lane.spin) spins.push({ x: lane.x, y: lane.y, a: lane.a, spin: lane.spin, len: lane.len, r0: lane.r0 || 0, w: lane.half + 9 + margin, from: lane.go - state.t, to: lane.end - state.t });
-        else if (lane.run || !lane.on) band(lane.x, lane.y, lane.dx, lane.dy, lane.len, lane.half - 4, Math.max(0, lane.go - state.t - 0.05), lane.end - state.t);
+        if (lane.run || !lane.on) band(lane.x, lane.y, lane.dx, lane.dy, lane.len, lane.half - 4, Math.max(0, lane.go - state.t - 0.05), lane.end - state.t);
       }
-      for (const cone of moves.cones) if (!cone.on) cones.push({ cone, at: cone.go - state.t });
-      for (const mover of moves.movers) movers.push({ x: mover.x, y: mover.y, vx: Math.cos(mover.a) * mover.speed, vy: Math.sin(mover.a) * mover.speed, r: mover.r + 9 + margin, from: mover.go - state.t });
       for (const arc of moves.arcs) {
         for (let i = 0; i <= 10; i++) {
           const spot = arcAt(arc, i / 10);
@@ -107,7 +103,7 @@ export function createSharpBot(core, strategy = core.bot.STRATEGIES.balanced, { 
       }
       for (const ring of moves.rings) rings.push({ x: ring.x, y: ring.y, r0: ring.r0, r1: ring.r1, speed: ring.speed, half: ring.band / 2 + 6 + margin, gaps: ring.gaps, gap: ring.gap, turn: ring.turn || 0, go: ring.go - state.t });
     }
-    return { foes, discs, bands, rings, spins, cones, movers, shots: (state.enemyShots || []).filter(s => Math.hypot(s.x - player.x, s.y - player.y) < 330) };
+    return { foes, discs, bands, rings, shots: (state.enemyShots || []).filter(s => Math.hypot(s.x - player.x, s.y - player.y) < 330) };
   }
 
   function cost(state, T, dir) {
@@ -186,25 +182,6 @@ export function createSharpBot(core, strategy = core.bot.STRATEGIES.balanced, { 
         const off = Math.min(...g.gaps.map(at => Math.abs(Math.atan2(Math.sin(a - at), Math.cos(a - at))))) - g.gap + 12 / Math.max(40, d);
         if (off > 0) sum += (Math.abs(d - r) < g.half ? 3 * soon : 0) + Math.min(1, (off * d) / 120) * (shut ? 0.3 : 0.12);
       }
-      for (const s of T.spins) {
-        if (t < s.from - 0.1 || t > s.to) continue;
-        const rx = px - s.x;
-        const ry = py - s.y;
-        const d = Math.hypot(rx, ry);
-        if (d > s.len + 14 || d < s.r0 - 14) continue;
-        const a = s.a + s.spin * Math.max(0, t - Math.max(0, s.from));
-        const along = rx * Math.cos(a) + ry * Math.sin(a);
-        const off = Math.abs(rx * Math.sin(a) - ry * Math.cos(a));
-        if (along > 0 && off < s.w) sum += 2.6 * soon;
-        else if (along > 0 && off < s.w + 26) sum += 0.3 * soon;
-      }
-      for (const c of T.cones) if (Math.abs(t - c.at) < 0.09 && inCone(c.cone, px, py, 10 + margin)) sum += 3.6 * soon;
-      for (const m of T.movers) {
-        const go = t - Math.max(0, m.from);
-        if (t < m.from) continue;
-        const d = Math.hypot(px - m.x - m.vx * go, py - m.y - m.vy * go) - m.r;
-        if (d < 0) sum += 2.6 * soon; else if (d < 16) sum += 0.3 * soon;
-      }
       for (const b of T.bands) {
         if (t < b.from || t > b.to) continue;
         const rx = px - b.x;
@@ -212,11 +189,6 @@ export function createSharpBot(core, strategy = core.bot.STRATEGIES.balanced, { 
         const along = rx * b.dx + ry * b.dy;
         if (along > -20 && along < b.len + 20 && Math.abs(rx * b.dy - ry * b.dx) < b.w) sum += 1.6 * soon;
       }
-    }
-    // v0.33 갯마을: 물이 들 때와 밀물 동안은 물로 뛰어들지 않는다
-    if (state.tide && (state.tide.phase === 'wave' || state.tide.phase === 'high' || (state.tide.phase === 'warn' && state.tide.dur - state.tide.t < 1.5))) {
-      const h = tideHeight(player.x + dir.x * 46, player.y + dir.y * 46);
-      if (h < 0.95) sum += 1.1 * Math.min(1, (0.95 - h) * 5);
     }
     // 맵 끝으로 몰리지 않게
     const ex = player.x + dir.x * 120;
@@ -230,6 +202,7 @@ export function createSharpBot(core, strategy = core.bot.STRATEGIES.balanced, { 
     memory: base.memory,
     pickCard: state => base.pickCard(state),
     input(state) {
+      if (state.voyage) return sailor.input(state);
       const { player } = state;
       tick++;
       if (lastP) { const v = Math.hypot(player.x - lastP.x, player.y - lastP.y) * 60; if (v > 120 && v < 330) speed += (v - speed) * 0.05; }

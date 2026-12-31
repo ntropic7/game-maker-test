@@ -1,12 +1,12 @@
 // v0.33 보스 특기를 그린다(움직임 core/bossMoves.js · core/bossSpecial.js). 설계 docs/design/afterlight-v033-road-and-bosses.md §2
 // 예고는 모두 같은 빨강(VX_FOE)이고 모양이 곧 맞는 자리다: 띠 = 구르는 그림자, 휜 띠 = 그네, 가는 줄 = 거미줄, 끊긴 고리 = 땅이 갈라지는 자리(끊긴 데가 빠져나갈 틈), 부채꼴 = 휘두르는 자리.
-// 갯마을 보스의 몸과 볼거리(긴 몸 · 다리 · 던진 집게 · 거품)는 shoreBossFx.js가 그리고, 여기서는 그 예고만 그린다.
+// 바다 보스의 몸과 볼거리(긴 몸 · 다리 · 집게)는 voyageBossFx.js가 그리고, 여기서는 그 예고만 그린다.
 // 보스마다 단계의 표시를 둘레에 두른다(잎 · 별 · 어둠 · 불티): 같은 보스라도 나타나는 순간 어느 단계인지 보인다.
 // 인터페이스(renderer.js): reset · handle(event, state) → 이 모듈만 쓰는 사건이면 true · update(dt, state) · addLights(lighting, state)
 //   · warm(step) · drawUnder(state)(땅) · drawWorld(state)(몸 위) · drawTele(state, blinkOn)(맨 위 예고) · hidesPlayer(state). 상태는 읽기만 한다.
 import { BOSS_SPECIAL } from '../core/config.js';
 import { TAU, clamp, easeOutCubic } from '../core/math.js';
-import { arcAt, arcEase, inCone } from '../core/bossMoves.js';
+import { arcEase, inCone } from '../core/bossMoves.js';
 import { stepInfo } from '../core/difficulty.js';
 import { addTrauma, isOnScreen } from './camera.js';
 import { BA_R, baPose, baPoseSeen, drawBossBody } from './bossArt.js';
@@ -529,12 +529,8 @@ export function createMoveFx({ ctx, camera, particles }) {
       else teleLane(state, lane, blinkOn);
     }
     for (const cone of moves.cones) if (!cone.on) teleCone(state, cone, blinkOn);
-    for (const arc of moves.arcs) {
-      if (arc.R2) teleOval(state, arc, blinkOn);
-      else teleArc(state, arc, blinkOn);
-    }
+    for (const arc of moves.arcs) teleArc(state, arc, blinkOn);
     for (const ring of moves.rings) if (!ring.on) teleRing(state, ring, blinkOn);
-    for (const mover of moves.movers) teleMover(state, mover, blinkOn);
     ctx.restore();
   }
   const mfK = (state, item) => clamp((state.t - item.at) / (item.go - item.at), 0, 1);
@@ -589,13 +585,9 @@ export function createMoveFx({ ctx, camera, particles }) {
   function teleLane(state, lane, blinkOn) {
     const k = lane.on ? 1 : mfK(state, lane);
     const hot = !lane.on && mfHot(state, lane, blinkOn);
-    // 이미 지나간 자리는 지운다. 되돌아오는 몸은 돌아온 만큼 안전하다
-    let from = 0;
-    let to = lane.len;
-    if (lane.on) {
-      // 긴 몸이 지나는 동안은 몸이 곧 위험한 자리다: 머리 앞만 칠한다
-      if (lane.back) { if (lane.u > 0.56) to = lane.pos; } else from = clamp(lane.pos, 0, lane.len);
-    }
+    // 이미 지나간 자리는 지운다. 긴 몸이 지나는 동안은 몸이 곧 위험한 자리라 머리 앞만 칠한다
+    const from = lane.on ? clamp(lane.pos, 0, lane.len) : 0;
+    const to = lane.len;
     if (to - from < 1) return;
     ctx.save();
     ctx.translate(lane.x, lane.y);
@@ -604,22 +596,16 @@ export function createMoveFx({ ctx, camera, particles }) {
     ctx.fillStyle = VX_FOE.area;
     ctx.fillRect(from, -lane.half, to - from, lane.half * 2);
     ctx.fillStyle = hot ? VX_FOE.fillHot : VX_FOE.fill;
-    if (lane.kind === 'beam') ctx.fillRect(0, -lane.half * k, to, lane.half * 2 * k); // 빛줄기는 가운데에서 굵어진다
-    else ctx.fillRect(from, -lane.half, Math.max(0, to * k - from), lane.half * 2);
+    ctx.fillRect(from, -lane.half, Math.max(0, to * k - from), lane.half * 2);
     ctx.strokeStyle = VX_FOE.ink;
     ctx.lineWidth = 6;
     ctx.strokeRect(from, -lane.half, to - from, lane.half * 2);
     ctx.strokeStyle = hot ? VX_FOE.hot : VX_FOE.line;
     ctx.lineWidth = 2.8;
     ctx.strokeRect(from, -lane.half, to - from, lane.half * 2);
-    if (!lane.on && lane.kind !== 'beam') {
+    if (!lane.on) {
       ctx.fillStyle = hot ? VX_FOE.hot : VX_FOE.arrow;
-      // 되돌아오는 띠: 위쪽은 가는 화살표, 아래쪽은 오는 화살표
-      const apart = lane.back ? lane.half * 0.46 : 0;
-      for (let i = 1; i <= 3; i++) {
-        mfArrow(lane.len * (i / 4), -apart, 0);
-        if (apart) mfArrow(lane.len * (i / 4 - 0.1), apart, Math.PI);
-      }
+      for (let i = 1; i <= 3; i++) mfArrow(lane.len * (i / 4), 0, 0);
     }
     ctx.restore();
   }
@@ -658,7 +644,7 @@ export function createMoveFx({ ctx, camera, particles }) {
     }
     ctx.restore();
   }
-  // 부채꼴: 안쪽에서 바깥으로 차오른다. 차례를 기다리는 것(다리 휩쓸기)은 옅게 보인다
+  // 부채꼴: 안쪽에서 바깥으로 차오른다
   function teleCone(state, cone, blinkOn) {
     const left = cone.go - state.t;
     const warn = Math.min(cone.go - cone.at, 1.15);
@@ -686,102 +672,6 @@ export function createMoveFx({ ctx, camera, particles }) {
     wedge(cone.r0, cone.r0 + (cone.r1 - cone.r0) * k);
     ctx.fill();
     ctx.globalAlpha = 1;
-  }
-  // 타원 길(던진 집게): 갔다가 돌아오는 고리 모양의 띠. 지나간 자리는 지운다
-  const ovalAt = { x: 0, y: 0 };
-  const ovalNext = { x: 0, y: 0 };
-  function ovalPath(arc, from, to, off) {
-    const n = 44;
-    ctx.beginPath();
-    for (let i = 0; i <= n; i++) {
-      const u = from + ((to - from) * i) / n;
-      arcAt(arc, Math.min(u, 0.995), ovalAt);
-      arcAt(arc, Math.min(u, 0.995) + 0.005, ovalNext);
-      const dx = ovalNext.x - ovalAt.x;
-      const dy = ovalNext.y - ovalAt.y;
-      const d = Math.hypot(dx, dy) || 1;
-      ctx.lineTo(ovalAt.x - (dy / d) * off, ovalAt.y + (dx / d) * off);
-    }
-  }
-  function teleOval(state, arc, blinkOn) {
-    const k = arc.on ? 1 : mfK(state, arc);
-    const hot = !arc.on && mfHot(state, arc, blinkOn);
-    const from = arc.on ? arc.u : 0;
-    if (from > 0.98) return;
-    ctx.globalAlpha = arc.on ? 0.6 : 1;
-    ctx.lineCap = 'butt';
-    ctx.lineJoin = 'round';
-    ctx.lineWidth = arc.half * 2;
-    ctx.strokeStyle = VX_FOE.area;
-    ovalPath(arc, from, 1, 0);
-    ctx.stroke();
-    if (k > 0.02) {
-      ctx.strokeStyle = hot ? VX_FOE.fillHot : VX_FOE.fill;
-      ovalPath(arc, from, arc.on ? 1 : k, 0);
-      ctx.stroke();
-    }
-    for (const off of [-arc.half, arc.half]) {
-      ovalPath(arc, from, 1, off);
-      ctx.lineWidth = 6;
-      ctx.strokeStyle = VX_FOE.ink;
-      ctx.stroke();
-      ctx.lineWidth = 2.8;
-      ctx.strokeStyle = hot ? VX_FOE.hot : VX_FOE.line;
-      ctx.stroke();
-    }
-    if (!arc.on) {
-      ctx.fillStyle = hot ? VX_FOE.hot : VX_FOE.arrow;
-      for (let i = 1; i <= 6; i++) {
-        arcAt(arc, i / 7, ovalAt);
-        arcAt(arc, i / 7 + 0.01, ovalNext);
-        mfArrow(ovalAt.x, ovalAt.y, Math.atan2(ovalNext.y - ovalAt.y, ovalNext.x - ovalAt.x));
-      }
-    }
-    ctx.globalAlpha = 1;
-  }
-  // 떠도는 것: 거품은 흘러갈 쪽을, 물기둥은 발밑의 빨간 원을 보인다
-  function teleMover(state, mover, blinkOn) {
-    if (!near(mover.x, mover.y, 120)) return;
-    const k = mover.on ? 1 : mfK(state, mover);
-    const hot = !mover.on && mfHot(state, mover, blinkOn);
-    const color = hot ? VX_FOE.hot : VX_FOE.line;
-    ctx.globalAlpha = 1;
-    if (mover.kind !== 'bubble') {
-      ctx.beginPath();
-      ctx.arc(mover.x, mover.y, mover.r, 0, TAU);
-      ctx.fillStyle = VX_FOE.area;
-      ctx.fill();
-      ctx.strokeStyle = VX_FOE.ink;
-      ctx.lineWidth = 6;
-      ctx.stroke();
-      ctx.strokeStyle = color;
-      ctx.lineWidth = 2.8;
-      ctx.stroke();
-      if (!mover.on) {
-        ctx.beginPath();
-        ctx.arc(mover.x, mover.y, mover.r * k, 0, TAU);
-        ctx.fillStyle = hot ? VX_FOE.fillHot : VX_FOE.fill;
-        ctx.fill();
-      }
-      return;
-    }
-    if (mover.on) return;
-    ctx.lineCap = 'round';
-    const from = mover.r + 8;
-    const to = from + 70 * easeOutCubic(k);
-    const c = Math.cos(mover.a);
-    const n = Math.sin(mover.a);
-    ctx.beginPath();
-    ctx.moveTo(mover.x + c * from, mover.y - 8 + n * from);
-    ctx.lineTo(mover.x + c * to, mover.y - 8 + n * to);
-    ctx.strokeStyle = 'rgba(30,6,6,0.5)';
-    ctx.lineWidth = 7;
-    ctx.stroke();
-    ctx.strokeStyle = color;
-    ctx.lineWidth = 3;
-    ctx.stroke();
-    ctx.fillStyle = color;
-    mfArrow(mover.x + c * to, mover.y - 8 + n * to, mover.a);
   }
   function mfArrow(x, y, a) {
     ctx.save();
@@ -894,14 +784,7 @@ export function createMoveFx({ ctx, camera, particles }) {
       if (along > -10 && along < lane.len + 10 && Math.abs(y * lane.dx - x * lane.dy) < lane.half + 12) return true;
     }
     for (const cone of moves.cones) if (!cone.on && inCone(cone, player.x, player.y, 12)) return true;
-    return moves.arcs.some(arc => {
-      const x = player.x - arc.px;
-      const y = player.y - arc.py;
-      if (!arc.R2) return Math.abs(Math.hypot(x, y) - arc.R) < arc.half + 12;
-      const c = Math.cos(arc.rot || 0);
-      const n = Math.sin(arc.rot || 0);
-      return Math.abs(Math.hypot((x * c + y * n) / arc.R, (y * c - x * n) / arc.R2) - 1) * Math.min(arc.R, arc.R2) < arc.half + 12;
-    });
+    return moves.arcs.some(arc => Math.abs(Math.hypot(player.x - arc.px, player.y - arc.py) - arc.R) < arc.half + 12);
   }
 
   // 처음 쓰는 순간 굽느라 멈칫하지 않게 판 앞머리에 구워 둔다(그림자 밤송이는 4 · 5단계에만 나온다)

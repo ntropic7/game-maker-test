@@ -9,13 +9,14 @@ import { GAME_VERSION } from './core/config.js';
 import { GROWTH_COPY } from './core/growthCopy.js';
 import { shardsFor, metaTrainLevels } from './core/meta.js';
 import { metaForgeStars } from './core/meta.js';
-import { KIT_ELEMENTS, KIT_LATE, KIT_LEGENDS, KIT_WEAPONS, KIT_WEAPON_BY_ID, fusedName, kitDef, kitForgeIds, kitOpenIds } from './core/kit.js';
+import { KIT_ELEMENTS, KIT_LEGENDS, KIT_SALE, KIT_WEAPONS, KIT_WEAPON_BY_ID, fusedName, kitDef, kitForgeIds, kitOpenIds } from './core/kit.js';
 import { META, START_SHOP } from './core/config.js';
 import { START_ITEM_BY_ID } from './core/loadout.js';
+import { UV_DEFEAT, UV_DEFEAT_ANY } from './ui/voyageCopy.js';
 
 export const SAVE_KEY = 'afterlight-lantern-v1';
 const NAMED_IDS = ['bori', 'dodam', 'rang', 'nuri', 'neoul', 'moru']; // v0.21 대장장이 모루(대장간지기, 판 안에서 구한다)
-const EVENT_IDS = ['market', 'grandkids', 'boat']; // boat: v0.33 갯마을에만
+const EVENT_IDS = ['market', 'grandkids'];
 // 저장하는 밤 = 길 위의 마을(config ROAD). 옛 '안개 나루'(ferry) 칸은 버린다: 한 번도 열린 적이 없다
 const NIGHT_IDS = ROAD;
 export const nightName = id => (NIGHTS[id] || NIGHTS.orchard).name;
@@ -25,10 +26,11 @@ const nightBlank = () => ({ runs: 0, clears: 0, goldBest: 0, maxK: 0, lastEvent:
 // v0.19 도감: 진화 12 · 만난 몬스터 · 써 본 아이템(즉시 제외) · 캐릭터별 기록. 판이 끝날 때마다 쌓인다(소급 없음).
 // v0.21: 2·3막 새 적(밤거미·새끼 거미·도깨비불·멧돼지·왕거미, 이름은 GROWTH_COPY.enemies)을 끝에 더한다(옛 칸 순서는 그대로).
 export const FOUND_MONSTERS = Object.freeze(['moth', 'biter', 'lump', 'gnawer', 'burr', 'apple', 'worm', 'owl', 'elite', 'kingBurr', 'beetle', 'spider', 'spiderling', 'wisp', 'boar', 'queenSpider', 'hopper', 'starbug', 'bat', // v0.32 단계마다 나오는 몹(거미 알은 왕거미의 것이라 칸이 없다)
-  'crab', 'skipper', 'hermit', 'starfish', 'clam', 'gull', 'octo', 'jelly', 'mantis', 'kingCrab', 'kingOcto', 'imugi']); // v0.33 갯마을
+  // v0.35 갯마을은 바다다: 갯벌의 일곱(돌게 · 짱뚱어 · 소라게 · 불가사리 · 가시조개 · 갈매기 · 갯가재)은 없어졌고 배들이 들어왔다
+  'sloop', 'galley', 'powder', 'battery', 'flagship', 'ghostShip', 'shark', 'fish', 'jelly', 'octo', 'puffer', 'kingCrab', 'kingOcto', 'imugi']);
 // 도감 몬스터 칸의 묶음: 마을마다 하나, 끝에 어느 마을에나 나오는 것(대장 · 단계 몹). 길(ROAD)에 없는 마을은 보이지도 세지도 않는다
 const MONSTERS_ANY = ['elite', 'hopper', 'starbug', 'bat'];
-const MONSTERS_SHORE = FOUND_MONSTERS.slice(FOUND_MONSTERS.indexOf('crab'));
+const MONSTERS_SHORE = FOUND_MONSTERS.slice(FOUND_MONSTERS.indexOf('sloop'));
 // 그 마을의 몹이 먼저, 막 보스 셋이 끝에 1막부터 차례로
 const monstersInOrder = (id, kinds) => { const bosses = NIGHTS[id].acts.map(act => act.boss); return Object.freeze({ id, kinds: Object.freeze([...kinds.filter(kind => !bosses.includes(kind)), ...bosses]) }); };
 export const MONSTER_GROUPS = Object.freeze([
@@ -103,7 +105,7 @@ const SAVE_META_BUILDINGS = Object.freeze(['training', 'forge', 'tower']);
 function saveMetaNormalize(raw, profile) {
   const num = value => (Number.isFinite(Number(value)) ? Math.max(0, Math.floor(Number(value))) : 0);
   const m = raw && typeof raw === 'object' ? raw : null;
-  // v0.28 함께 쓰는 무기: 캐릭터마다 따로 풀던 무기를 모두가 함께 쓴다. weapons에는 전설만 남고, pool = 봉인 상자로 찾은 함께 쓰는 무기.
+  // v0.28 함께 쓰는 무기: 캐릭터마다 따로 풀던 무기를 모두가 함께 쓴다. weapons에는 전설만 남고, pool = 봉인 상자로 찾은 무기.
   // 옛 저장이 풀어 둔 무기의 값과 없어진 무기의 ★ 값은 엽전으로 돌려준다(refund = 아직 알리지 않은 몫). 옛 칸이 사라지므로 두 번 돌려주지 않는다
   let refund = 0;
   const listOf = value => (Array.isArray(value) ? value : []);
@@ -135,9 +137,25 @@ function saveMetaNormalize(raw, profile) {
     weapons,
     buildings,
     seen,
-    pool: KIT_LATE.filter(id => pool.has(id)),
+    pool: KIT_SALE.filter(id => pool.has(id)), // 무기 상자로 만나 본 무기: 대장간에서 반값
+    arms: saveArms(m, profile, pool),
+    evo: Math.min(META.evo.costs.length, num(m?.evo)), // v0.36 산 진화 횟수(evoLimit)
     forge: stars,
   };
+}
+
+// v0.36 대장간에서 산 무기(arms). 옛 저장에는 이 칸이 없다: 그때 쓰던 무기(깬 단계 · 무기 상자 · 캐릭터 무기)는 모두 산 것으로 잇는다. 뺏지 않는다
+const SAVE_OLD_STEP = Object.freeze({ hoop: 1, flail: 1, bubble: 2, meteor: 3 }); // v0.35까지 이 단계를 깨면 열리던 무기. 나머지는 처음부터 나왔다
+function saveArms(m, profile, pool) {
+  if (m && Array.isArray(m.arms)) return KIT_SALE.filter(id => m.arms.includes(id));
+  if (!(Number(profile?.runs) > 0)) return [];
+  const top = Math.max(...NIGHT_IDS.map(id => stepNormalize(profile, id).best));
+  return KIT_SALE.filter(id => pool.has(id) || (SAVE_OLD_STEP[id] || 0) <= top);
+}
+// 한 판에 진화할 수 있는 수. 마지막 것까지 사면 제한이 없다
+export function evoLimit(profile) {
+  const bought = profile.meta?.evo || 0;
+  return bought >= META.evo.costs.length ? Infinity : META.evo.base + bought;
 }
 
 // 그 캐릭터가 대장간에서 벼릴 수 있는 무기 id 전부(전설 포함). 실제로 벼리려면 열려 있어야 한다(growth.forgeCost).
@@ -189,10 +207,10 @@ function saveGrowthRun(next, summary, stepUp = null, heroUp = null) {
   const weapons = meta.weapons[char];
   const newSeals = [];
   for (const id of new Set(Array.isArray(summary.seals) ? summary.seals : [])) {
-    if (id === legend ? !weapons.found.includes(id) : KIT_LATE.includes(id) && !meta.pool.includes(id)) newSeals.push(id);
+    if (id === legend ? !weapons.found.includes(id) : KIT_SALE.includes(id) && !meta.pool.includes(id) && !meta.arms.includes(id)) newSeals.push(id);
   }
   if (newSeals.includes(legend)) weapons.found = [legend];
-  meta.pool = KIT_LATE.filter(id => meta.pool.includes(id) || newSeals.includes(id));
+  meta.pool = KIT_SALE.filter(id => meta.pool.includes(id) || newSeals.includes(id));
   const before = { ...meta.buildings };
   meta.buildings.training = true; // 한 판을 마쳤다
   meta.buildings.forge = before.forge || Boolean(summary.moruRescued || summary.named?.includes('moru')); // 대장장이 모루를 맡긴 판
@@ -268,7 +286,7 @@ export function selectNight(profile, night, step = null) {
   profile.steps[night].sel = to;
   return profile;
 }
-// 여러 마을 가운데 가장 많이 깬 단계(단계로 열리는 무기 · 능력)
+// 여러 마을 가운데 가장 많이 깬 단계(단계로 열리는 불씨 능력)
 export const stepTop = profile => Math.max(0, ...NIGHT_IDS.map(id => stepCleared(profile, id)));
 // 이번 판의 불씨 능력 옵션(core/embers.js): 깬 단계만큼 열린 능력, 지난 판 첫 창에 나온 것은 되도록 뺀다
 export function emberOptions(profile) {
@@ -276,9 +294,9 @@ export function emberOptions(profile) {
   return { open: emberOpenIds(stepTop(profile)), avoid: [...(profile.embers?.last || [])] };
 }
 
-// v0.28 주워 쓰는 판의 옵션(core/kit.createDraft): 깬 단계와 봉인 상자로 열린 무기, 지난 판 첫 창에 나온 무기는 뒤로
+// v0.28 주워 쓰는 판의 옵션(core/kit.createDraft): 산 무기, 지난 판 첫 창에 나온 무기는 뒤로, 한 판에 진화할 수 있는 수
 export function draftOptions(profile) {
-  return { open: kitOpenIds(profile.tutorialDone ? stepTop(profile) : 0, profile.meta?.pool || []), avoid: [...(profile.kit?.last || [])] };
+  return { open: kitOpenIds(profile.meta?.arms || []), avoid: [...(profile.kit?.last || [])], evoMax: evoLimit(profile) };
 }
 
 export function normalizeProfile(raw) {
@@ -381,9 +399,9 @@ export function planRun(profile, night = null) {
 export function planNight(profile, night = 'orchard') {
   if (!profile.tutorialDone) return { firstNight: true, event: null, slot80: 'dodam' };
   const list = NIGHTS[night].events;
-  const event = list.find(id => !profile.events[id]) || eventDue(profile, list);
+  const event = list.length ? list.find(id => !profile.events[id]) || eventDue(profile, list) : null; // v0.35 항해하는 마을에는 사건표가 없다
   const kidsNights = (profile.history || []).filter(entry => entry && entry.event === 'grandkids').length;
-  const slot80 = NIGHTS[night].slot80 || (event === 'market' ? 'dodam' : kidsNights % 2 === 0 ? 'rang' : 'dodam');
+  const slot80 = NIGHTS[night].voyage ? null : event === 'market' ? 'dodam' : kidsNights % 2 === 0 ? 'rang' : 'dodam';
   return { firstNight: false, event, slot80 };
 }
 
@@ -527,7 +545,7 @@ export function applyRun(profile, summary) {
     builder: '포탑은 적이 오는 길에 세우세요.',
   };
   // 원인이 분명하면 원인 문장이 먼저, 캐릭터 힌트는 그다음, 마지막이 기본 문장(PM §13)
-  const defeatHint = summary.result === 'dawn' ? null : (summary.night === 'shore' && GROWTH_COPY.defeatShore[summary.deathCause]) || DEFEAT_HINT[summary.deathCause] || (summary.experiment && EXP_HINT[summary.experiment.id]) || '적이 많으면 등대로 끌고 가서 한 번에 잡으세요.';
+  const defeatHint = summary.result === 'dawn' ? null : (summary.voyage && (UV_DEFEAT[summary.deathCause] || UV_DEFEAT_ANY)) || DEFEAT_HINT[summary.deathCause] || (summary.experiment && EXP_HINT[summary.experiment.id]) || '적이 많으면 등대로 끌고 가서 한 번에 잡으세요.';
   const records = { golds: summary.golds || 0, goldBest: next.records.goldReturns, goldRecord, maxBurst: summary.maxBurstKills, maxK: summary.maxK || 0 };
 
   // ── v0.13: 밤별 기록 ──
@@ -550,7 +568,7 @@ export function applyRun(profile, summary) {
       deep.bestRank = summary.rank.grade;
     }
   }
-  // v0.27 스테이지 단계 · v0.33 길: 새벽을 맞으면 길의 다음 칸이 열리고 그 칸이 골라진다. 새 무기와 보스 능력은 가장 많이 깬 단계로 열린다
+  // v0.27 스테이지 단계 · v0.33 길: 새벽을 맞으면 길의 다음 칸이 열리고 그 칸이 골라진다. 보스 능력은 가장 많이 깬 단계로 열린다
   const steps = next.steps[night];
   const step = summary.step || 1;
   const topBefore = stepTop(next);
@@ -567,7 +585,6 @@ export function applyRun(profile, summary) {
       cleared: steps.best,
       opened,
       embers: EMBER_LIST.filter(fresh).map(item => item.id),
-      weapons: KIT_LATE.filter(id => fresh(KIT_WEAPON_BY_ID[id]) && !next.meta.pool.includes(id)), // v0.28 이 단계로 열린 무기
     };
   }
   // v0.33 이 밤을 누구로 깼는지. 그 밤을 처음 깬 판이면 첫 클리어 보너스가 대신한다
@@ -650,7 +667,8 @@ function recordFound(next, summary) {
 
 // 오늘 밤의 장면 한 줄(우선순위: 눈부신 귀환 > 이름 있는 주민과 금빛 > 사건 성공 > 금빛 > 최대 폭발).
 function sceneLine(summary) {
-  const log = summary.goldLog || [];
+  // v0.37 가장 컸던 대폭발을 고른다(전에는 처음 것이라, 뒤에 예순 마리를 터뜨려도 첫 1분의 것이 적혔다)
+  const log = [...(summary.goldLog || [])].sort((a, b) => (b.n * 2 + b.k) - (a.n * 2 + a.k));
   const dazzling = log.find(entry => entry.tier === 'dazzling');
   if (dazzling) return `${formatTime(dazzling.t)} 대폭발 ×2 · 주민 ${dazzling.n} · 적 ${dazzling.k}`;
   const withNamed = log.find(entry => entry.named && entry.named.length && !entry.kidsAll);
@@ -658,7 +676,6 @@ function sceneLine(summary) {
   if (summary.event?.id === 'grandkids' && summary.event.success) return '손주 4명 모두 구출';
   // v0.26: 장날 성공 = 장터 사람 모두를 시간 안에 등대로(nightEvent.winEvent)
   if (summary.event?.id === 'market' && summary.event.success) return '장 보러 간 주민 8명 모두 구출';
-  if (summary.event?.id === 'boat' && summary.event.success) return '배에 탄 주민 8명 모두 구출';
   if (log.length) return `${formatTime(log[0].t)} 대폭발 · 주민 ${log[0].n} · 적 ${log[0].k}`;
   if (summary.maxBurstKills >= 5) return `폭발 한 번에 ${summary.maxBurstKills}마리 처치`;
   return null;
@@ -727,6 +744,7 @@ function saveRunRecord(summary) {
     difficulty: summary.difficulty ?? null,
     step: summary.step ?? null, // v0.27 스테이지 단계
     embers: summary.embers ? [...summary.embers.powers] : null, // v0.27 고른 불씨 능력
+    voyage: summary.voyage ? { stage: summary.voyage.stage, ship: summary.voyage.ship, at: summary.voyage.at || null, rams: summary.voyage.rams, chain: summary.voyage.chain, parts: [...summary.voyage.parts] } : null, // v0.35 항해한 판의 배(판 기록 화면이 같은 배를 다시 그린다)
     version: summary.version || GAME_VERSION, // 이 판을 기록한 게임 판(요약에 없으면 지금 판)
   };
 }

@@ -3,14 +3,16 @@
 import { clamp, dist2 } from './math.js';
 import { emit } from './run.js';
 import { damageEnemy, damageBoss } from './damage.js';
-import { gearMult, weaponPower, weaponHaste } from './items.js';
+import { forgePace, forgeSize, gearMult, weaponPower, weaponHaste } from './items.js';
 
 export const TL_TAU = Math.PI * 2;
 const tlQuery = [];
 
 export const tlLevel = (values, level) => values[Math.min(values.length, level) - 1];
 export const tlDamage = (state, id, base) => base * gearMult(state, 'damage') * weaponPower(state, id);
-export const tlPace = state => gearMult(state, 'cooldown') * weaponHaste(state);
+// id를 주면 그 무기의 대장간 ★ 몫까지(★2 크기 · ★4 쿨타임)
+export const tlPace = (state, id = null) => gearMult(state, 'cooldown') * weaponHaste(state) * (id ? forgePace(state, id) : 1);
+export const tlArea = (state, id) => gearMult(state, 'area') * forgeSize(state, id);
 export const tlLive = enemy => !enemy.dead && !enemy.practice && !enemy.airborne;
 // 보스와 보스만 한 적(대장). 무기마다 정한 보스 배수가 여기에 붙는다
 export const tlBig = enemy => Boolean(enemy.midboss) || enemy.radius >= 40;
@@ -69,13 +71,14 @@ export function tlNearest(state, x, y, range, skip = null) {
   return best;
 }
 // range 안 적 가운데 둘레(r)가 가장 붐비는 자리 { x, y, n }. 가까운 순으로 고르게 열둘만 견준다. skip = 이미 고른 자리들
+// 보스는 다섯, 해적선(hull)은 네 마리로 친다: 바다에서 넓은 무기가 배를 두고 물고기 떼에만 떨어졌다
 const tlPicks = [];
 export function tlCrowd(state, x, y, range, r, skip = null) {
   tlPicks.length = 0;
   for (const enemy of state.grid.query(x, y, range, tlQuery)) {
     if (!tlLive(enemy)) continue;
     const d2 = dist2(enemy.x, enemy.y, x, y);
-    if (d2 <= range * range && !(skip && skip.some(spot => dist2(spot.x, spot.y, enemy.x, enemy.y) < r * r))) tlPicks.push({ x: enemy.x, y: enemy.y - tlLift(enemy), d2, w: enemy.midboss ? 5 : 1 });
+    if (d2 <= range * range && !(skip && skip.some(spot => dist2(spot.x, spot.y, enemy.x, enemy.y) < r * r))) tlPicks.push({ x: enemy.x, y: enemy.y - tlLift(enemy), d2, w: enemy.midboss ? 5 : enemy.hull ? 4 : 1 });
   }
   const boss = tlBoss(state);
   if (boss && dist2(boss.x, boss.y, x, y) <= range * range) tlPicks.push({ x: boss.x, y: boss.y - 20, d2: 0, w: 5 });
@@ -94,6 +97,73 @@ export function tlCrowd(state, x, y, range, r, skip = null) {
   }
   return { x: best.x, y: best.y, n: bestN };
 }
+// 바다의 배는 멀리서부터 보이고 그 거리에서 쏜다: 가까이 와야 닿던 다올의 장판 · 침 · 올가미는 바다에서 더 멀리 던진다
+// (쪽배가 보인 뒤 금이 갈 때까지 피오 1.4초 · 도담 1.2초인데 다올만 2.7초였다)
+const TL_SEA_LOOK = 1.6;
+export const tlSeaLook = (state, look) => (state.voyage ? look * TL_SEA_LOOK : look);
+// 바다의 배는 한자리에 서 있지 않다: 배를 겨눠 던진 것(다올의 장판 · 연꽃)은 그 배에 올라붙어 함께 간다. 물 위에 깔면 배가 그냥 지나가 버린다
+export function tlBoard(state, item) {
+  if (!state.voyage) return;
+  if (item.ship === undefined) {
+    item.ship = null;
+    let near = 14 ** 2;
+    for (const enemy of state.grid.query(item.x, item.y, 60, tlQuery)) {
+      const d = enemy.hull && tlLive(enemy) ? dist2(enemy.x, enemy.y, item.x, item.y) : Infinity;
+      if (d < near) { near = d; item.ship = enemy; }
+    }
+  }
+  if (!item.ship || item.ship.dead) return;
+  item.x = item.ship.x;
+  item.y = item.ship.y;
+}
+// (x, y)를 지나는 길이 len의 줄 가운데 적이 가장 많이 걸리는 방향. from부터 n가지를 견준다(일섬)
+const tlLined = [];
+export function tlBestLine(state, x, y, len, half, n, from = 0) {
+  tlLined.length = 0;
+  for (const enemy of state.grid.query(x, y, len / 2, tlQuery)) if (tlLive(enemy)) tlLined.push(enemy);
+  let best = from;
+  let bestN = -1;
+  for (let i = 0; i < n; i++) {
+    const a = from + (i / n) * Math.PI;
+    const cos = Math.cos(a);
+    const sin = Math.sin(a);
+    let sum = 0;
+    for (const enemy of tlLined) if (Math.abs((enemy.y - y) * cos - (enemy.x - x) * sin) < half) sum += enemy.midboss ? 5 : 1;
+    if (sum > bestN) {
+      bestN = sum;
+      best = a;
+    }
+  }
+  return best;
+}
+// 앞줄이 휜 물결(파동 · 해일)에 닿은 적마다 each(enemy). item.x, y = 앞줄 가운데, 끝은 lag만큼 뒤처진다. band = 물결의 두께
+export function tlFront(state, item, half, lag, band, each) {
+  const cos = Math.cos(item.a);
+  const sin = Math.sin(item.a);
+  const back = (lag + band) * 0.5;
+  for (const enemy of state.grid.query(item.x - cos * back, item.y - sin * back, half + band + 60, tlQuery)) {
+    if (!tlLive(enemy)) continue;
+    const dx = enemy.x - item.x;
+    const dy = enemy.y - tlLift(enemy) - item.y;
+    const side = dy * cos - dx * sin;
+    if (Math.abs(side) > half + enemy.radius * 0.6) continue;
+    const along = dx * cos + dy * sin + lag * Math.min(1, (side / half) ** 2);
+    if (along > enemy.radius * 0.7 || along < -band - enemy.radius * 0.6) continue;
+    each(enemy);
+  }
+}
+export function tlFrontBoss(state, item, half, lag, band) {
+  const boss = tlBoss(state);
+  if (!boss) return false;
+  const cos = Math.cos(item.a);
+  const sin = Math.sin(item.a);
+  const dx = boss.x - item.x;
+  const dy = boss.y - 30 - item.y;
+  const side = dy * cos - dx * sin;
+  const along = dx * cos + dy * sin + lag * Math.min(1, (side / half) ** 2);
+  return Math.abs(side) < half + boss.radius && along < boss.radius && along > -band - boss.radius;
+}
+
 // 잠깐 멈춰 세운다(막 보스는 그대로, 대장 · 덩치는 짧게)
 export function tlStun(enemy, seconds) {
   if (enemy.dead || enemy.midboss) return;

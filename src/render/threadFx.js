@@ -6,14 +6,15 @@
 // - bossWrapped(보스 감기) · threadSnap · threadShield(실이 대신 끊어진다) · 점선 원 안내(thread.guide)
 // state.thread가 없으면 아무것도 하지 않는다. 상태는 읽기만 한다.
 import { TAU, clamp, lerp, easeOutCubic, damp } from '../core/math.js';
+import { forgeLook, forgeStar } from '../core/items.js';
 import { fusedEl } from '../core/kit.js';
 import { addTrauma } from './camera.js';
 import { chLace, chThread } from './charArt.js';
 import { MB_BODY, mobArtOf } from './mobArt.js';
 import { pfArrowHead, pfFont, pfLabel, pfTextSprite } from './practiceFx.js';
-import { taColor } from './toolArt.js';
+import { taTint } from './toolArt.js';
 import { lyHalo, lyStar } from './toolLight.js';
-import { vxPalette } from './vfxArt.js';
+import { VX_FORGED, vxPalette, vxPlain } from './vfxArt.js';
 
 const THR_KILL_CAUSES = new Set(['loop', 'snare', 'ember', 'pull', 'spiral', 'wrap', 'emberRing', 'star']);
 const THR_LAP = 0.2; // 빛이 둘레를 한 바퀴 도는 시간
@@ -90,7 +91,8 @@ export function createThreadFx({ ctx, camera, particles, strikes }) {
     rings.clear();
     wraps.length = 0;
   }
-  const fieldColor = state => taColor(state && fusedEl(state, 'blaze')) || 'light';
+  const silkTint = state => VX_FORGED[forgeLook(forgeStar(state, 'silk'))];
+  const fieldColor = state => (state && taTint(state, 'blaze')) || VX_FORGED[state ? forgeLook(forgeStar(state, 'blaze')) : 0];
 
   // ── 사건 → 연출 ──
   function handle(event, state) {
@@ -241,6 +243,7 @@ export function createThreadFx({ ctx, camera, particles, strikes }) {
         used++;
         lighting.add(pts[i].x, pts[i].y - 2, 46, 0.45 + 0.4 * (i / n));
       }
+      if (th.sea) for (let i = 4; i < th.sea.points.length; i += 7) lighting.add(th.sea.points[i].x, th.sea.points[i].y - 2, 50, 0.7);
       if (nearK > 0.02 && th.nearX != null) lighting.add(th.nearX, th.nearY - 2, 70, 0.6 * nearK, '#ffd45a', 0.26 * nearK);
     }
     const color = vxPalette(fieldColor(state))[2];
@@ -265,7 +268,7 @@ export function createThreadFx({ ctx, camera, particles, strikes }) {
     ctx.fillStyle = P[2];
     ctx.fill();
     ctx.globalAlpha = 1;
-    if (color === 'light') {
+    if (vxPlain(color)) {
       ctx.clip();
       chLace(ctx, ring.cx, ring.cy, ring.reach * 1.05, clock * 0.3 + ring.id, color, 0.85 * k);
     }
@@ -294,8 +297,16 @@ export function createThreadFx({ ctx, camera, particles, strikes }) {
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     for (const ring of rings.values()) drawField(ring, state);
-    if (silkShown(state)) chThread(ctx, silkTrail(state), silkWidth(state), clock);
+    if (silkShown(state)) chThread(ctx, silkTrail(state), silkWidth(state), clock, silkTint(state));
     ctx.restore();
+  }
+  // v0.36 바다: 뱃머리에서 배로 뻗은 실(core/seaArms.js). 배 위로 걸리므로 조명 위에서 한 번에 그린다
+  function drawSea(state) {
+    const { sea } = state.thread;
+    if (!sea || sea.points.length < 3 || !silkShown(state)) return;
+    chThread(ctx, sea.points, silkWidth(state) * 0.92, clock, silkTint(state), 0.95);
+    const tip = sea.points[sea.points.length - 1];
+    lyStar(ctx, tip.x, tip.y, 10 + 3 * Math.sin(clock * 16), 0, clock * 1.4, 0.01);
   }
 
   // ── 조명 위 ──
@@ -306,7 +317,8 @@ export function createThreadFx({ ctx, camera, particles, strikes }) {
     ctx.save();
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
-    if (silkShown(state)) chThread(ctx, silkTrail(state), silkWidth(state), clock, 'light', 0.55, true);
+    if (silkShown(state)) chThread(ctx, silkTrail(state), silkWidth(state), clock, silkTint(state), 0.55, true);
+    drawSea(state);
     // 닫힘 예고: 닫을 수 있는 점이 가까우면 나와 그 점 사이가 이어지고 이음매가 반짝인다
     if (nearK > 0.03 && th.nearX != null) {
       const { nearX: nx, nearY: ny } = th;

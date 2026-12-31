@@ -1,3 +1,4 @@
+// v0.36: 기물 이름(소독차 · 도깨비방망이)을 버리고 무협 · 신화 이름과 큰 한 방으로 바꿨다(오너 테스트 #13 "무기 진화해도 멋도없고 무슨 소독차가뭐냐").
 // 진화한 무기는 다른 무기다(오너 테스트 #9 "지금은 단순 속성부여같아보여", #10 "아직도 그냥 그 무기에 속성만 입힌 것 같아").
 // 무기마다 진화한 모습 하나(kit.js KIT_EVOLVED)가 있고, 바탕 무기에는 없는 움직임을 한다. 같은 틀(scripts/weapon-bench.mjs)에서 5단계 무기와 나란히 돌려 본다.
 import test from 'node:test';
@@ -5,34 +6,34 @@ import assert from 'node:assert/strict';
 import { benchRun } from '../../scripts/weapon-bench.mjs';
 import { FUSE_SPEC, KIT_ELEMENTS, KIT_EVOLVED, KIT_WEAPONS, KIT_WEAPON_BY_ID, fusedName } from '../../src/core/kit.js';
 import { objectivePace, createObjectivePace } from '../../src/core/objective.js';
-import { EV_ICON } from '../../src/render/evoArt.js';
-import { EV_SCENES } from '../../src/render/evoScenes.js';
+import { AI_BASE, AI_EVO } from '../../src/render/armoryIcon.js';
+import { AS_BASE, AS_EVO } from '../../src/render/armoryScenes.js';
 
 const some = (events, type, ok = () => true) => events.some(event => event.type === type && ok(event));
 const cast = kind => state => state.tools.casts.some(item => item.kind === kind);
 // 진화한 모습에서만 보이는 것(v0.31: 진화한 무기는 바탕 무기의 움직임을 이어받지 않는다)
 const SIGN = {
-  swatter: cast('hands'),
+  swatter: cast('cut'),
   coil: state => Boolean(state.tools.coil.dragon),
-  spray: cast('truck'),
+  spray: cast('tide'),
   top: state => Boolean(state.tools.top.storm),
   boomerang: cast('moon'),
   hoop: state => Boolean(state.tools.hoop.ring),
-  flail: cast('club'),
-  gong: cast('bell'),
-  bubble: cast('whale'),
+  flail: cast('smite'),
+  gong: cast('tiger'),
+  bubble: cast('hole'),
   landmine: cast('vent'),
-  firefly: cast('rocket'),
+  firefly: cast('arrow'),
   orbit: state => Boolean(state.tools.sky),
   meteor: cast('comet'),
-  split: (state, events) => some(events, 'pillar'),
-  scatter: state => Boolean(state.tools.scatter && state.tools.scatter.bloom),
+  split: cast('beam'),
+  scatter: cast('nova'),
   snipe: cast('spear'),
   pong: state => Boolean(state.tools.pong && state.tools.pong.table),
   twin: cast('guardian'),
   silk: state => Boolean(state.tools.silk && state.tools.silk.flare),
-  blaze: cast('garden'),
-  needle: cast('sew'),
+  blaze: cast('lotus'),
+  needle: cast('rain'),
   lasso: cast('cradle'),
   kite: cast('phoenix'),
   turret: (state, events) => some(events, 'shellBoom'),
@@ -44,7 +45,7 @@ const SIGN = {
 
 test('무기 28종 모두 진화한 이름 · 한 줄 · 아이콘 · 카드 그림이 있다', () => {
   const ids = KIT_WEAPONS.map(def => def.id).sort();
-  for (const table of [KIT_EVOLVED, EV_ICON, EV_SCENES, SIGN]) assert.deepEqual(Object.keys(table).sort(), ids);
+  for (const table of [KIT_EVOLVED, AI_EVO, AS_BASE, AS_EVO, SIGN]) assert.deepEqual(Object.keys(table).sort(), ids);
   for (const id of ids) assert.notEqual(KIT_EVOLVED[id].name, KIT_WEAPON_BY_ID[id].name);
 });
 
@@ -55,9 +56,21 @@ test('진화한 이름: 속성마다 다른 말 + 새 이름. 바탕 무기 이�
     assert.equal(fusedName(def.id), KIT_EVOLVED[def.id].name, '속성을 모를 때');
     for (const el of KIT_ELEMENTS) {
       const name = fusedName(def.id, el.id);
-      assert.equal(name, `${el.pre} ${KIT_EVOLVED[def.id].name}`);
+      const own = KIT_EVOLVED[def.id].names; // 용은 속성이 곧 이름이다(뇌룡 · 화룡). 초강력 태풍처럼 말이 겹치는 짝만 따로 적기도 한다
+      assert.equal(name, own && own[el.id] ? own[el.id] : `${el.pre} ${KIT_EVOLVED[def.id].name}`);
       assert.ok(!name.includes(def.name), `${def.name} → ${name}`);
     }
+  }
+  assert.deepEqual(KIT_ELEMENTS.map(el => fusedName('coil', el.id)), ['뇌룡', '화룡', '빙룡', '독룡', '풍룡', '폭룡']);
+});
+
+// 오너 테스트 #13 "무기이름 디자인등 성능 구림 … 무슨 소독차가뭐냐": 물건 · 탈것 · 동물원 이름을 다시 쓰지 않게 지킨다
+test('이름은 짧고 세다: 놀림거리가 된 옛 이름(소독차 · 도깨비방망이 · 거인의 손 …)이 남지 않았다', () => {
+  const old = ['소독차', '도깨비방망이', '거인의 손', '불도깨비', '고래', '범종', '파리채', '분무기', '핑퐁', '비눗방울', '훌라후프', '팽이', '허수아비', '우박 트럭'];
+  for (const def of KIT_WEAPONS) {
+    const evolved = KIT_EVOLVED[def.id];
+    for (const text of [def.name, evolved.name, evolved.what, def.what]) for (const word of old) assert.ok(!text.includes(word), `${def.id}: ${text}`);
+    assert.ok(def.name.length <= 4 && evolved.name.length <= 5, `${def.name} · ${evolved.name}: 한눈에 읽힌다`);
   }
 });
 

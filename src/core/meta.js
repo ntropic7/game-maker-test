@@ -6,12 +6,13 @@
 // state.meta가 없으면(옛 판·실험 판·기존 테스트) 모든 무기가 열리고 곱은 1이다. 그때 이 모듈의 도우미는 상태를 바꾸지 않고 난수도 쓰지 않는다
 // (옛 판 재현이 한 틱도 어긋나지 않게).
 // 이 모듈은 config·items·run·growthCopy만 읽는다(loot·lighthouse·player·sim이 이 모듈을 읽으므로 순환을 막는다).
-import { META, WEAPON_SEALS, STAGE_STEPS, EMBER_POWERS, TIDE } from './config.js';
+import { META, WEAPON_SEALS, STAGE_STEPS, EMBER_POWERS } from './config.js';
 import { GAME_VERSION } from './config.js';
 import { ITEM_BY_ID, itemChar, charWeapons, addTrialWeapon } from './items.js';
 import { emit, announce } from './run.js';
+import { VOYAGE_PAY } from './voyageTable.js';
 import { GROWTH_COPY } from './growthCopy.js';
-import { KIT_LATE, KIT_WEAPON_BY_ID, KIT_LEGENDS, kitForgeIds, kitOpen } from './kit.js';
+import { KIT_SALE, KIT_WEAPON_BY_ID, KIT_LEGENDS, kitFor, kitForgeIds, kitOpen } from './kit.js';
 
 // 훈련 단계를 0~최대로 다듬는다(모르는 id·잘못된 값은 0). 판 옵션·저장 정규화가 함께 쓴다.
 export function metaTrainLevels(raw) {
@@ -87,10 +88,15 @@ export function applyMeta(state, meta) {
   const fresh = seal => !found.has(seal.id) && !unsealed.has(seal.id);
   const sealQueue = def.seals.filter(seal => !seal.legend && fresh(seal)).map(seal => seal.id);
   const legend = def.seals.find(seal => seal.legend && fresh(seal));
-  // v0.28 주워 쓰는 판: 봉인 상자에는 아직 안 열린 함께 쓰는 무기가 든다(KIT_LATE 차례). 전설만 대장간에서 푼다. ★는 무기마다 하나(캐릭터가 함께 쓴다)
+  // v0.36 주워 쓰는 판: 무기 상자에는 이 캐릭터가 아직 안 산 무기가 든다. 그 판에서 바로 써 보고(시험 칸), 대장간에서 반값에 산다.
+  // 아직 못 만나 본 것부터, 판마다 다른 무기부터(시드로 돌린다). ★는 무기마다 하나(캐릭터가 함께 쓴다)
   if (state.draft) {
+    const seen = Array.isArray(meta.seen) ? meta.seen : [];
+    const rest = KIT_SALE.filter(id => kitFor(KIT_WEAPON_BY_ID[id], char) && !kitOpen(state, id));
+    const turn = rest.length ? Math.abs(Math.floor(Number(state.seed) || 0)) % rest.length : 0;
+    const order = [...rest.slice(turn), ...rest.slice(0, turn)];
     sealQueue.length = 0;
-    sealQueue.push(...KIT_LATE.filter(id => !kitOpen(state, id)));
+    sealQueue.push(...order.filter(id => !seen.includes(id)), ...order.filter(id => seen.includes(id)));
     open.push(...kitForgeIds(char).filter(id => id !== KIT_LEGENDS[char] && !open.includes(id)));
   }
   const { mult, add } = metaEffects(train, char);
@@ -230,7 +236,6 @@ export function metaSummary(state) {
     revived: s.revived || 0,
     midbossKills: s.midbossKills || 0,
     sealCash: s.sealCash || 0,
-    pearls: s.tide ? s.tide.pearls : 0, // v0.33 갯마을에서 주운 진주
     nested: s.nested || 0,
     nestRescued: s.nestRescued || 0,
     moruRescued: s.namedBanked.includes('moru'),
@@ -249,13 +254,14 @@ export function metaSummary(state) {
     difficulty: state.difficulty,
     step: state.step, // 빠뜨리면 2~4단계 엽전이 1단계와 같아진다(v0.27 개발 중 실제로 그랬다)
     embers: state.embers,
+    voyage: Boolean(state.voyage), // 빠뜨리면 바다에서 태운 사람이 한 명 한 닢으로 세어진다
   });
   return out;
 }
 
 // 엽전(§2.1): 판 요약(sim.runSummary, 또는 같은 필드를 가진 객체)으로 센다. 져도 받는다.
 // parts = [{ id, n, amount }] — amount가 0인 항목은 뺀다. id는 GROWTH_COPY.result.parts의 키다.
-//   villagers(n 맡긴 주민) · time(n 버틴 초) · kills(n 처치) · midboss(n 마리) · sealCash(n 번) · pearls(n 개, 갯마을) · boss · dawn · first
+//   villagers(n 맡긴 주민) · time(n 버틴 초) · kills(n 처치) · midboss(n 마리) · sealCash(n 번) · boss · dawn · first
 //   · stepFirst(n = 처음 깬 단계. 프로필을 알아야 해서 저장할 때 더한다: save.saveGrowthRun) · deep(n = 배율, amount = 배율로 늘어난 몫, 화면 이름 '단계 보너스') · greed(욕심쟁이 등불을 든 판, 위와 같은 꼴)
 export function shardsFor(summary) {
   const spec = META.shards;
@@ -271,12 +277,11 @@ export function shardsFor(summary) {
   // 옛 요약(중간 보스 수가 없다)은 중간 보스 처치 시각이 있으면 1마리로 센다
   const midbosses = s.midbossKills != null ? count(s.midbossKills) : s.midbossDefeatedAt != null ? 1 : 0;
   const sealCash = count(s.sealCash);
-  add('villagers', banked, banked * spec.perVillager);
+  add('villagers', banked, Math.floor(banked * spec.perVillager * (s.voyage ? VOYAGE_PAY : 1))); // v0.35 항해는 태우는 사람이 네 배쯤이다
   add('time', time, Math.floor(time / spec.perSeconds));
   add('kills', kills, Math.floor(kills / spec.perKills));
   add('midboss', midbosses, midbosses * spec.midboss);
   add('sealCash', sealCash, sealCash * spec.sealCash);
-  add('pearls', count(s.pearls), count(s.pearls) * TIDE.pearl);
   if (s.bossDefeatedAt != null) add('boss', 1, spec.boss);
   if (s.result === 'dawn') add('dawn', 1, spec.dawn);
   if (s.firstNight) add('first', 1, spec.first);

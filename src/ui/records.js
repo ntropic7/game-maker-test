@@ -96,6 +96,7 @@ export function uiRecordSummary(entry) {
   copy('difficulty', e.difficulty);
   copy('step', uiRecNum(e.step)); // v0.27 스테이지 단계 · 고른 불씨 능력
   copy('embers', Array.isArray(e.embers) ? { powers: e.embers } : null);
+  copy('voyage', e.voyage && Array.isArray(e.voyage.parts) ? e.voyage : null); // v0.35 항해한 배
   copy('deathCause', e.deathCause);
   copy('golds', e.golds);
   copy('kills', e.kills);

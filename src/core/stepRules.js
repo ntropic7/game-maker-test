@@ -3,14 +3,14 @@
 //   1 고요한 밤: 규칙 없음 · 2 바람 부는 밤: 돌풍이 나와 벌레를 함께 민다 · 3 별똥별 밤: 별똥별이 떨어져 나도 적도 맞는다(빛 조각이 남는다)
 //   4 꺼져 가는 밤: 등대 불빛이 저절로 준다(어두울수록 나방이 몰린다) · 5 붉은 달 밤: 보스가 처음부터 분노해 있다(director.armActBoss)
 // 목록 · 배율은 config STAGE_STEPS(읽기는 difficulty.js), 여기는 매 틱 움직임만. 상태: state.stepRun = { wind | stars | dim }
-// v0.32 단계마다 새 몹과 패널티가 하나씩 있다: 2 메뚜기 떼 · 돌풍에 밀린다 / 3 별벌레 · 별똥별에 맞는다 / 4 박쥐 떼 · 좁은 시야와 줄어드는 등대 체력 / 5 셋 모두 · 등대에서 회복 없음
+// v0.32 단계마다 새 몹과 페널티가 하나씩 있다: 2 메뚜기 떼 · 돌풍에 밀린다 / 3 별벌레 · 별똥별에 맞는다 / 4 박쥐 떼 · 좁은 시야와 줄어드는 등대 체력 / 5 셋 모두 · 등대에서 회복 없음
 // (나오는 때는 stepPacks.js, 움직임은 stepMobs.js). 떨어진 별은 조각으로 남는다: 내가 주우면 터져서 벌레를 다치게 하고, 벌레가 먹으면 별벌레가 된다.
 // 사건: windWarn { dx, dy, dur } · windStart { dx, dy, dur } · windEnd · starFall { x, y, r, dur } · starHit { x, y, r, kills } · starPick { x, y, r, kills } · starEat { x, y, id }
 import { STEP_WIND, STEP_STAR, STEP_DIM, ENEMIES } from './config.js';
 import { clamp, dist2 } from './math.js';
 import { emit } from './run.js';
-import { stepInfo, deepScale } from './difficulty.js';
-import { addHazard, hpCurveScale } from './enemies.js';
+import { stepInfo } from './difficulty.js';
+import { addHazard, mothUnit } from './enemies.js';
 import { damageEnemy, damageBoss } from './damage.js';
 import { addPickup } from './loot.js';
 import { spawnStarbug, updatePacks } from './stepPacks.js';
@@ -78,8 +78,7 @@ function updateWind(state, run, dt) {
 
 function starsSparse(state) {
   const { midboss } = state.director;
-  if ((midboss && !midboss.dead) || (state.boss && state.boss.state !== 'dead')) return true;
-  return Boolean(state.tide && state.tide.phase !== 'low' && state.tide.phase !== 'ebb');
+  return Boolean((midboss && !midboss.dead) || (state.boss && state.boss.state !== 'dead'));
 }
 // ── 별똥별: 빨간 원(예고) → 떨어진다. 원 안의 적은 크게 다치고 빛 조각이 남는다. 나를 노리는 것 하나 + 둘레에 몇 개
 function updateStars(state, run) {
@@ -88,7 +87,7 @@ function updateStars(state, run) {
   if (state.t >= run.next && state.phase === 'playing') {
     run.next = state.t + state.rng.range(spec.gap[0], spec.gap[1]);
     const { player, world } = state;
-    // v0.33 보스와 싸우는 동안, 갯마을에서 섬으로 뛰는 동안과 물이 차 섬에 갇힌 동안에는 하나씩만 떨어진다(피할 자리가 좁다)
+    // v0.33 보스와 싸우는 동안에는 하나씩만 떨어진다(피할 자리가 좁다)
     const count = starsSparse(state) ? 1 : spec.count[Math.min(spec.count.length, state.act || 1) - 1];
     for (let i = 0; i < count; i++) {
       const a = state.rng.range(0, Math.PI * 2);
@@ -180,8 +179,7 @@ function pickPiece(state, piece) {
 }
 // 별이 터지는 자리 둘레의 적을 다치게 한다(power = 지금 나방 체력의 몇 배). 쓰러뜨린 수를 돌려준다
 function starBlast(state, x, y, r, power) {
-  const moth = ENEMIES.moth;
-  const unit = (moth.hp + Math.floor(state.t / 90) * (moth.hpGrowthPer90s || 0)) * hpCurveScale(state, 'moth') * deepScale(state, 'mothHp');
+  const unit = mothUnit(state);
   let kills = 0;
   for (const enemy of state.grid.query(x, y, r + 60, stepNear)) {
     if (enemy.dead || enemy.practice || dist2(enemy.x, enemy.y, x, y) > (r + enemy.radius * 0.6) ** 2) continue;

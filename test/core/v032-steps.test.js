@@ -1,4 +1,4 @@
-// v0.32 단계마다 다른 컨셉과 패널티(오너 테스트 #11 "1단계 2단계 차이를 못느끼겠어. 똑같은데? … 2단계가 오히려 더 쉽게 깼다" ·
+// v0.32 단계마다 다른 컨셉과 페널티(오너 테스트 #11 "1단계 2단계 차이를 못느끼겠어. 똑같은데? … 2단계가 오히려 더 쉽게 깼다" ·
 // "뭔가의 패널티 그리고 컨셉등 단계마다 적용되어야 할거야"). 새 몹 넷(stepMobs · stepPacks) · 별 조각(stepRules) · 달라진 보스(stepBoss) · 회복 인원 · 등대 갉기 한도.
 // 규칙만 본다. 그림은 render/nightBeasts.js · stepFx.js, 재미와 난이도는 오너 테스트로만 안다.
 import test from 'node:test';
@@ -41,13 +41,13 @@ const kindsOf = state => new Set(state.enemies.filter(e => !e.dead).map(e => e.k
 // 새 몹 떼만 다시 켠다(다른 생성은 그대로 멈춰 있다)
 const packsOn = state => { step(state, STEP); state.director.quiet = false; };
 
-test('2~5단계마다 새로 나오는 것 한 줄과 패널티 한 줄이 있고, 하트가 차는 데 필요한 사람이 늘다가 5단계에서는 차지 않는다', () => {
+test('2~5단계마다 새로 나오는 것 한 줄과 페널티 한 줄이 있고, 하트가 차는 데 필요한 사람이 늘다가 5단계에서는 차지 않는다', () => {
   assert.equal(STAGE_STEPS[0].penalty, '');
   for (const s of STAGE_STEPS.slice(1)) {
     assert.ok(s.rule.length > 5 && s.rule.length <= 28, `${s.n}단계 규칙: ${s.rule}`);
-    assert.ok(s.penalty.length > 5 && s.penalty.length <= 26, `${s.n}단계 패널티: ${s.penalty}`);
+    assert.ok(s.penalty.length > 5 && s.penalty.length <= 26, `${s.n}단계 페널티: ${s.penalty}`);
   }
-  assert.equal(new Set(STAGE_STEPS.slice(1).map(s => s.penalty)).size, 4, '패널티는 단계마다 다르다');
+  assert.equal(new Set(STAGE_STEPS.slice(1).map(s => s.penalty)).size, 4, '페널티는 단계마다 다르다');
   const heals = STAGE_STEPS.map(s => s.healMin);
   for (let i = 1; i < 4; i++) assert.ok(heals[i] > heals[i - 1], `회복 인원 ${heals}`);
   assert.equal(heals[4], 0);

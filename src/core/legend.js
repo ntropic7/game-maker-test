@@ -14,7 +14,7 @@ import { LEGEND } from './config.js';
 import { dist2 } from './math.js';
 import { emit } from './run.js';
 import { damageEnemy, damageBoss } from './damage.js';
-import { gearMult, itemLevel, itemChar, metaMult } from './items.js';
+import { forgePace, forgeSize, gearMult, itemLevel, itemChar, metaMult } from './items.js';
 import { weaponPower, weaponHaste } from './items.js';
 
 const legendQuery = [];
@@ -58,13 +58,13 @@ export function updateMilkyway(state, dt) {
   const spec = LEGEND.milkyway;
   const fx = legendFx(state);
   const arms = legendBy(spec.arms, level);
-  const area = gearMult(state, 'area');
+  const area = gearMult(state, 'area') * forgeSize(state, 'milkyway');
   const len = legendBy(spec.len, level) * area;
   const width = legendBy(spec.width, level) * area;
   // 손놀림·등잔 기름(재사용 장비)과 피오 특기 연사(pioCooldown)는 더 빨리 돌게 한다(갈래가 다시 오는 대기 시간이 줄어든다).
   // 카드 고르는 동안은 판 시간처럼 느려진다(dt에 이미 timeScale이 들어 있다)
   // v0.22 빛을 머금은 동안도 더 빨리 돈다(무기 대기 × weaponHaste)
-  const spin = spec.spin / (gearMult(state, 'cooldown') * metaMult(state, 'pioCooldown') * weaponHaste(state));
+  const spin = spec.spin / (gearMult(state, 'cooldown') * metaMult(state, 'pioCooldown') * weaponHaste(state) * forgePace(state, 'milkyway'));
   const step = (LEGEND_TAU / arms);
   const before = Math.floor(fx.milkyTurn / step);
   fx.milkyTurn += spin * dt;
@@ -158,12 +158,12 @@ export function triggerMoonHalo(state, x, y, loopR) {
   if (state.t < fx.haloReadyAt) return null;
   const spec = LEGEND.moonHalo;
   // 큰 불씨(범위 장비)와 다올 특기 넓은 장판(daolField)이 달무리도 넓힌다
-  const area = gearMult(state, 'area') * metaMult(state, 'daolField');
+  const area = gearMult(state, 'area') * metaMult(state, 'daolField') * forgeSize(state, 'moonHalo');
   const core = Math.min(spec.coreMax, Math.max(spec.coreMin, loopR));
   const r = Math.round((core + legendBy(spec.reach, level)) * area);
   // 끌 적이 하나도 없으면 띄우지 않는다(빈 원에 대기를 쓰지 않게: 다음 원에서 뜬다)
   if (!haloHasPrey(state, x, y, r)) return null;
-  fx.haloReadyAt = state.t + legendBy(spec.cooldown, level) * gearMult(state, 'cooldown') * weaponHaste(state);
+  fx.haloReadyAt = state.t + legendBy(spec.cooldown, level) * gearMult(state, 'cooldown') * weaponHaste(state) * forgePace(state, 'moonHalo');
   fx.haloSeq += 1;
   const halo = {
     id: fx.haloSeq, x: Math.round(x), y: Math.round(y),
@@ -328,7 +328,7 @@ function raiseFireTower(state, level) {
     y = Math.round(Math.max(60, Math.min(state.world.height - 20, lh.y + uy * spec.lighthouseClear)));
   }
   // 다시 세우기 대기는 재사용 장비·도담 특기 손빠름(dodamReady), 수명은 지속 장비·도담 특기 튼튼한 설치(dodamLife)를 받는다
-  fx.towerReadyAt = state.t + legendBy(spec.every, level) * gearMult(state, 'cooldown') * metaMult(state, 'dodamReady') * weaponHaste(state);
+  fx.towerReadyAt = state.t + legendBy(spec.every, level) * gearMult(state, 'cooldown') * metaMult(state, 'dodamReady') * weaponHaste(state) * forgePace(state, 'fireTower');
   const towers = legendState(state).fireTower;
   const life = legendBy(spec.life, level) * gearMult(state, 'duration') * metaMult(state, 'dodamLife');
   const near = towers.find(tower => dist2(tower.x, tower.y, x, y) < spec.spacing * spec.spacing);
@@ -358,7 +358,7 @@ function fireVolley(state, tower) {
   const range = spec.range * gearMult(state, 'area');
   const topY = tower.y - spec.top;
   const want = legendBy(spec.targets, level);
-  const blast = legendBy(spec.blast, level) * gearMult(state, 'area');
+  const blast = legendBy(spec.blast, level) * gearMult(state, 'area') * forgeSize(state, 'fireTower');
   const pool = [];
   for (const enemy of state.grid.query(tower.x, topY, range, legendQuery)) {
     if (enemy.dead || enemy.practice) continue;
@@ -385,7 +385,7 @@ function fireVolley(state, tower) {
     else towerPicks.push(item);
   }
   for (let i = 0; towerPicks.length < want && i < towerSkipped.length; i++) towerPicks.push(towerSkipped[i]);
-  tower.cd = spec.fire * gearMult(state, 'cooldown') * weaponHaste(state);
+  tower.cd = spec.fire * gearMult(state, 'cooldown') * weaponHaste(state) * forgePace(state, 'fireTower');
   for (const pick of towerPicks) {
     tower.shells.push({ x: tower.x, y: topY, tx: Math.round(pick.x), ty: Math.round(pick.y), t: 0, tMax: spec.flight, r: Math.round(blast) });
   }

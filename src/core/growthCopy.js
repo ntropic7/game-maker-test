@@ -42,7 +42,7 @@ export const GROWTH_COPY = gcFreeze({
     daolExtra: { name: '장판 추가', line: '장판 최대 +1', desc: '' },
     dodamReady: { name: '빠른 설치', line: '설치 시간 −6%', desc: '' },
     dodamLife: { name: '튼튼한 설치', line: '설치물 지속 시간 +10%', desc: '' },
-    dodamExtra: { name: '설치 추가', line: '포탑 최대 +1', levels: ['포탑 최대 +1', '토템 · 허수아비 최대 +1'], desc: '' },
+    dodamExtra: { name: '설치 추가', line: '포탑 최대 +1', levels: ['포탑 최대 +1', '토템 · 철갑병 최대 +1'], desc: '' },
   },
   trainTabs: { common: '공통', char: '{name}', charNote: '{name} 전용' },
   // hello · done · short = 건물지기 한마디, locked = 여는 방법, role = 탭 아래 한 줄
@@ -75,17 +75,36 @@ export const GROWTH_COPY = gcFreeze({
       opened: '망루가 열렸습니다!',
     },
   },
-  // 대장간. where = 닫힌 무기를 여는 방법
+  // 대장간. where = 무기를 얻는 방법
   forge: {
-    open: '해금', found: '발견', unknown: '미발견', legend: '전설', unseal: '해금', ask: '한 번 더 누르기', up: '강화', top: '최대',
-    start: '기본',
+    open: '구매', found: '발견', unknown: '미발견', legend: '전설', unseal: '구매', ask: '한 번 더 누르기', up: '강화', top: '최대',
+    start: '기본', mine: '내 무기', sale: '파는 무기', half: '반값', try: '시험장', close: '닫기', bought: '구매 완료!', lookName: '모습',
     where: {
-      seal: '잠긴 무기는 보스나 대장이 떨어뜨리는 무기 상자에서도 나옵니다',
+      seal: '보스나 대장이 떨어뜨리는 무기 상자를 등대로 가져오면, 그 무기를 반값에 살 수 있습니다',
       legend: '마지막 보스를 잡으면 나옵니다',
-      step: '{n}단계 클리어',
     },
     refund: '무기가 개편되어 엽전 {n}개를 돌려받았습니다',
+    // 별마다 바뀌는 것(META.forge). more = ★3에 늘어나는 것, 무기마다 다르다
+    stars: { hit: '공격력 +{n}%', size: '크기 +{n}%', pace: '공격 속도 +{n}%', finish: '필살기: 적 {n}마리마다 거대한 {weapon} 투하' },
+    looks: { 3: '은빛', 5: '흑금' },
+    drop: { gong: '호랑이', silk: '실타래', blaze: '연꽃', snipe: '저격총', scatter: '총알' }, // 필살기로 떨어지는 것의 이름이 무기 이름과 다른 것
+    more: {
+      swatter: '한 번 더 벱니다', coil: '진이 두 번씩 울립니다', spray: '파동 +1번', top: '톱날 +1개', boomerang: '수리검 +1개', hoop: '칼바퀴 +1개', flail: '철퇴 +1개', gong: '포효 +1번', bubble: '중력구 +1개', landmine: '지뢰를 둘씩 놓습니다',
+      firefly: '추적탄 +2발', orbit: '위성 +1개', meteor: '운석 +1개', split: '탄환 +1발', silk: '공격력 +{n}%', blaze: '장판 +1개', turret: '포탑 +1개', scatter: '총알 +3발', snipe: '저격 +1발', pong: '연쇄탄 +1발', twin: '분신 +1명',
+      needle: '은침 +1개', lasso: '올가미 +1개', kite: '송골매 +1마리', totem: '토템 +1개', scarecrow: '철갑병 +1개', anvil: '바위 +1개', cart: '충차 +1대',
+      milkyway: '공격력 +{n}%', moonHalo: '공격력 +{n}%', fireTower: '공격력 +{n}%',
+    },
+    moreEvolved: '진화하면 연달아 한 번 더',
   },
+  // v0.36 한 판에 진화할 수 있는 수
+  evo: {
+    name: '진화 횟수', now: '한 판에 {n}번', free: '제한 없음',
+    next: '{n}번으로 늘리기', nextFree: '제한 없애기',
+    full: '이번 판 진화를 다 썼습니다. 대장간에서 늘릴 수 있습니다',
+    left: '진화 {used}/{max}',
+  },
+  // v0.36 시험장: 무기와 진화를 바로 바꿔 들고 휘둘러 본다
+  arena: { name: '시험장', aria: '시험장, 무기와 진화를 바로 써 보기', leave: '나가기', dps: '초당 피해', weapons: '무기 묶음', elements: '속성', plain: '진화 전', awake: '각성' },
   shop: { confirmTrain: '한 번 더 누르기', confirmUnseal: '한 번 더 누르기', short: '엽전 부족', max: '최대', level: '{n}단계' },
   // 무기 상자(보스 · 대장이 떨군다). 등대로 가져가면 그 판부터 쓴다
   seal: {
@@ -99,10 +118,9 @@ export const GROWTH_COPY = gcFreeze({
     bankedLegend: '전설 상자 획득!',
     allFound: '엽전 +{n}',
     thief: '부엉이가 상자를 노립니다!',
-    thiefShore: '갈매기가 상자를 노립니다!',
     dawnBank: '',
     chip: '상자', chipAria: '줄에 무기 상자 {n}개',
-    sources: { kingBurr: '왕밤송이', queenSpider: '왕거미', elite: '대장', beetle: '장수풍뎅이', kingCrab: '왕집게', kingOcto: '왕문어', imugi: '이무기' },
+    sources: { kingBurr: '왕밤송이', queenSpider: '왕거미', elite: '대장', beetle: '장수풍뎅이' },
     by: {},
     nuri: { legendDrop: {}, dawnBank: {} },
   },
@@ -116,18 +134,18 @@ export const GROWTH_COPY = gcFreeze({
     gift: { name: '담금질', line: '모든 무기 공격력 +10%' },
     goldReturn: '속이 다 시원하네!',
   },
-  // 둥지(과수원 부엉이 · 갯마을 갈매기): 잡아간 주민 · 상자가 가장자리에 25초 남는다
+  // 부엉이 둥지: 잡아간 주민 · 상자가 가장자리에 25초 남는다
   nest: {
     drop: { villager: '주민이 납치됐습니다!', seal: '무기 상자를 빼앗겼습니다!' },
     rescue: { villager: '구출 성공!', seal: '되찾았습니다!' },
     gone: { villager: '주민을 구하지 못했습니다' },
   },
-  // 막: banner = 큰 글씨("·" 뒤는 작은 둘째 줄), sub = 그 막에 새로 나오는 적(마을마다 다르다: actSubOf)
+  // 막: banner = 큰 글씨("·" 뒤는 작은 둘째 줄), sub = 그 막에 새로 나오는 적(마을마다 다르다: actSubOf. 갯마을은 막 대신 바다의 이름이 뜬다)
   acts: [
     null,
     { n: 1, name: '1막', banner: '1막', sub: null },
-    { n: 2, name: '2막', banner: '2막', sub: { orchard: '거미 등장', shore: '주꾸미 등장' } },
-    { n: 3, name: '3막', banner: '3막', sub: { orchard: '멧돼지 떼 등장', shore: '갯가재 떼 등장' } },
+    { n: 2, name: '2막', banner: '2막', sub: { orchard: '거미 등장' } },
+    { n: 3, name: '3막', banner: '3막', sub: { orchard: '멧돼지 떼 등장' } },
   ],
   actBreak: {
     label: '휴식',
@@ -141,11 +159,11 @@ export const GROWTH_COPY = gcFreeze({
   },
   enemies: {
     spider: '거미', spiderling: '새끼 거미', wisp: '도깨비불', boar: '멧돼지', queenSpider: '왕거미', hopper: '메뚜기', starbug: '별벌레', bat: '박쥐', spiderEgg: '거미 알',
-    // v0.33 갯마을(config SHORE_LOOKS): 과수원의 어느 몹과 같은 일을 하는 다른 몹
-    crab: '돌게', skipper: '짱뚱어', hermit: '소라게', starfish: '불가사리', clam: '가시조개', gull: '갈매기', octo: '주꾸미', jelly: '해파리', mantis: '갯가재',
-    kingCrab: '왕집게', kingOcto: '왕문어', imugi: '이무기',
+    // v0.35 갯마을의 바다
+    sloop: '해적 쪽배', galley: '해적 전선', powder: '화약배', battery: '해안 포대', flagship: '해적 기함', ghostShip: '유령선', shark: '상어', fish: '날치', jelly: '해파리', octo: '주꾸미', puffer: '복어',
+    kingCrab: '무쇠집게', kingOcto: '대왕문어', imugi: '이무기',
   },
-  eliteNames: { boar: '대장 멧돼지', crab: '대장 돌게', hermit: '대장 소라게', clam: '대장 가시조개', mantis: '대장 갯가재' },
+  eliteNames: { boar: '대장 멧돼지' },
   enemyWarn: {
     wisp: '도깨비불',
     queenSpider: '왕거미',
@@ -173,41 +191,6 @@ export const GROWTH_COPY = gcFreeze({
     blade: '장수풍뎅이가 일으킨 바람에는 칼날이 섞여 있습니다.',
     starRow: '별똥별이 줄지어 떨어질 때는 옆으로 피하세요.',
     quake: '땅에 퍼지는 고리에는 빈틈이 있습니다.',
-    clawSlam: '왕집게는 집게를 내려친 뒤에 잠깐 움직이지 못합니다.',
-    crabDash: '왕집게는 옆으로 끝까지 달렸다가 되돌아옵니다.',
-    clawSweep: '왕집게가 휘두를 때는 반대쪽으로 피하세요.',
-    bubble: '줄지어 오는 거품에는 빈 곳이 있습니다.',
-    burrow: '왕집게가 땅에 숨으면 멈추지 말고 달리세요.',
-    claw: '던진 집게는 크게 돌아서 되돌아옵니다.',
-    kingCrab: '왕집게와 조금 떨어져서 싸우세요.',
-    armRise: '땅에서 솟은 다리는 곧 이쪽으로 쓰러집니다.',
-    armSlap: '땅에서 솟은 다리는 곧 이쪽으로 쓰러집니다.',
-    armFan: '왕문어가 내려친 다리 사이에는 빈 곳이 있습니다.',
-    armClock: '왕문어가 한 바퀴 쓸 때는 이미 지나간 쪽으로 피하세요.',
-    ambush: '왕문어가 사라지면 멈추지 말고 달리세요.',
-    armWhirl: '소용돌이에서는 다리가 도는 쪽으로 같이 도세요.',
-    kingOcto: '왕문어와 조금 떨어져서 싸우세요.',
-    imugiPass: '이무기가 땅에 숨으면 곧 긴 몸으로 지나갑니다. 옆으로 피하세요.',
-    water: '이무기가 입을 벌리면 곧 물을 뱉습니다.',
-    wrap: '이무기가 에워싸면 머리와 꼬리 사이로 빠져나오세요.',
-    crush: '이무기가 에워싸면 머리와 꼬리 사이로 빠져나오세요.',
-    bolt: '번개는 서 있던 자리에 떨어집니다. 계속 움직이세요.',
-    spout: '물기둥은 따라옵니다. 크게 돌아서 따돌리세요.',
-    beam: '빛줄기 사이에는 빈 곳이 있습니다.',
-    tide: '종이 울리면 섬으로 올라가세요. 갯벌에 남으면 물에 맞습니다.',
-  },
-  // 갯마을에서는 같은 원인도 다른 몹이 한 일이다(save.js applyRun)
-  defeatShore: {
-    moth: '돌게가 많으면 밀물 때 섬으로 올라가세요. 물이 한꺼번에 쓸어 갑니다.',
-    biter: '짱뚱어는 줄 맨 뒤 주민을 노립니다.',
-    biterDash: '짱뚱어는 줄 맨 뒤 주민을 노립니다.',
-    spine: '가시조개는 입을 벌리면 곧 진주를 쏩니다. 그때 때리면 크게 다칩니다.',
-    burr: '가시조개는 입을 벌리면 곧 진주를 쏩니다. 그때 때리면 크게 다칩니다.',
-    spider: '주꾸미 먹물을 밟으면 느려집니다. 돌아서 가세요.',
-    wisp: '해파리는 터지기 전에 잡거나 멀리 피하세요.',
-    boar: '갯가재는 똑바로만 달립니다. 옆으로 피하세요.',
-    boarCharge: '갯가재는 똑바로만 달립니다. 옆으로 피하세요.',
-    lighthouse: '불가사리가 등대를 갉아먹었습니다. 보이면 먼저 잡으세요.',
   },
   legends: {
     milkyway: {
@@ -234,7 +217,7 @@ export const GROWTH_COPY = gcFreeze({
     shardsTitle: '엽전',
     people: '마을 주민 +{n}',
     seals: '찾은 상자',
-    sealsNew: '새 무기',
+    sealsNew: '이제 반값에 살 수 있습니다',
     sealItem: '{weapon}',
     toVillage: '마을',
     again: '다시 출동',
@@ -243,9 +226,10 @@ export const GROWTH_COPY = gcFreeze({
     next: {
       tower: '망루가 열렸습니다. 기록과 도전 과제를 볼 수 있습니다.',
       step: '{n}단계 {name} 해금!',
-      forge: '대장간에서 {weapon} 해금 가능!',
+      forge: '대장간에서 {weapon} 구매 가능!',
       forgeUp: '대장간에서 {weapon} 강화 가능!',
-      forgeSave: '엽전 {n}개만 더 모으면 {weapon} 해금',
+      forgeSave: '엽전 {n}개만 더 모으면 {weapon} 구매',
+      evo: '대장간에서 진화 횟수를 늘릴 수 있습니다',
       train: '훈련장에서 능력치를 올릴 수 있습니다',
       boss: '{boss}만 잡으면 클리어!',
       act3: '3막 보스는 {boss}입니다',
@@ -264,7 +248,7 @@ export const GROWTH_COPY = gcFreeze({
     canBuy: '구매 가능 {n}개',
     tower: { records: '기록', far: '최고 도달', rank: '최고 랭크', dawn: '클리어', none: '-', achv: '도전 과제' },
     sealed: '잠김',
-    sealedFound: '대장간에서 해금',
+    sealedFound: '대장간에서 구매',
     secret: '???',
   },
   v22: {
@@ -291,14 +275,13 @@ export const GROWTH_COPY = gcFreeze({
     trial: { got: '{weapon} 획득!', tag: '새 무기' },
     forge: {
       star: '별 {n}개',
-      perStar: '별 1개마다 공격력 +{damage}%, 카드에도 더 자주 나옵니다',
       done: '다 됐다. 가져가.',
       maxLine: '여긴 더 손볼 데가 없네.',
     },
     preview: { bossIn: '지금 등대로!', bossInAria: '지금 가면 보스도 맞습니다' },
     manualUi: { button: '설명서', prev: '이전', next: '다음', close: '닫기', page: '{n}/{total}', replay: '첫 판 다시 하기', replayNote: '피오로 첫 판을 다시 합니다. 엽전과 훈련은 그대로 남습니다.' },
     icons: { tapHint: '', level: '지금', next: '다음', pair: '진화 짝', star: '강화', close: '계속하기' },
-    village: { firstTrain: '훈련을 하나 골라 보세요', firstForge: '강화할 무기를 골라 보세요' },
+    village: { firstTrain: '훈련을 하나 골라 보세요', firstForge: '무기를 하나 눌러 보세요' },
     records: {
       button: '기록', title: '판 기록', empty: '아직 기록이 없습니다', dawn: '클리어', fallen: '실패', act: '{n}막', time: '{time}',
       rescued: '구출 {n}명', rank: '랭크', shards: '엽전', back: '뒤로', open: '이 판 보기', recent: '최근 {n}판',

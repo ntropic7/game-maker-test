@@ -19,7 +19,7 @@ import { addTrauma, addFlash, isOnScreen } from './camera.js';
 import { bxCrownSprite, bxEdgeSpot, bxEdgeBadge, bxEdgeBudget, bxWebShot } from './bestiaryFx.js';
 import { BA_R, baLeapPose, baPoseFor, baWalk, drawBossBody, drawBossGlow } from './bossArt.js';
 import { MB_EYES, MB_STEPS, mbBoarEye, mbDrawBoar, mbDrawSpider, mbDrawSpiderling, mbDrawWisp, mbEyeAt, mbEyeSprite, mbSpiderHeadY, mbSpiderlingBob, mobArtOf } from './mobArt.js';
-import { mbDrawJelly, mbDrawMantis, mbDrawOcto } from './shoreMobArt.js';
+import { mbDrawJelly, mbDrawOcto } from './shoreMobArt.js';
 import { mbDrawBat, mbDrawHopper, mbDrawSpiderEgg, mbDrawStarbug, smBatBob, smHopperEye, smStarbugEye } from './stepMobArt.js';
 import { ENEMIES } from '../core/config.js';
 import { stepInfo } from '../core/difficulty.js';
@@ -222,17 +222,14 @@ const NB_SHEETS = {
   bat: nbSheet(76, 64, 57, 1, mbDrawBat, MB_STEPS.bat),
   starbug: nbSheet(82, 72, 64, 2, mbDrawStarbug, MB_STEPS.starbug),
   spiderEgg: nbSheet(56, 54, 47, 2, mbDrawSpiderEgg, MB_STEPS.spiderEgg),
-  // v0.33 갯마을: 밤거미 · 도깨비불 · 멧돼지 자리
-  octo: nbSheet(88, 62, 50, 3, mbDrawOcto, MB_STEPS.octo),
-  jelly: nbSheet(70, 70, 60, 3, mbDrawJelly, MB_STEPS.jelly),
-  mantis: nbSheet(124, 78, 64, 4, mbDrawMantis, MB_STEPS.mantis),
+  // 갯마을 바다의 주꾸미와 해파리(voyageFoes.js: 종류는 밤거미 · 도깨비불이고 look이 이 이름이다)
+  octo: nbSheet(88, 62, 50, 1, mbDrawOcto, MB_STEPS.octo),
+  jelly: nbSheet(70, 70, 60, 1, mbDrawJelly, MB_STEPS.jelly),
 };
-const NB_BIG_BOAR = nbSheet(92, 74, 63, 4, mbDrawBoar, MB_STEPS.boar, NB_ELITE);
-const NB_BIG_MANTIS = nbSheet(124, 78, 64, 4, mbDrawMantis, MB_STEPS.mantis, NB_ELITE);
-const nbBigSheet = e => (e.kind === 'boar' && e.elite ? (mobArtOf(e) === 'mantis' ? NB_BIG_MANTIS : NB_BIG_BOAR) : null);
 const NB_JELLY_ALT = 5; // 해파리는 물에 떠 있다: 촉수 끝이 물에 잠긴다
+const NB_BIG_BOAR = nbSheet(92, 74, 63, 4, mbDrawBoar, MB_STEPS.boar, NB_ELITE);
 // 머리 높이(발에서 위로, 배율 1): 왕관·체력 막대 자리
-const NB_HEAD = { spider: 34, spiderling: 14, wisp: 46, boar: 46, queenSpider: 96, hopper: 42, starbug: 52, bat: 52, spiderEgg: 44, octo: 42, jelly: 46, mantis: 50 };
+const NB_HEAD = { spider: 34, spiderling: 14, wisp: 46, boar: 46, queenSpider: 96, hopper: 42, starbug: 52, bat: 52, spiderEgg: 44 };
 // 기준 반지름: 코어 반지름이 이보다 크면 그림도 그만큼(최대 1.3배)
 const NB_BASE_R = { spider: 14, spiderling: 7, wisp: 12, boar: 18, hopper: 12, starbug: 17, bat: 11, spiderEgg: 18 };
 
@@ -255,78 +252,6 @@ function nbLandSprite() {
   g.stroke();
   return (nbLandCache = canvas);
 }
-
-// ── 먹물 판(갯마을 문어): 번진 먹물 웅덩이. 어두운 갯벌 위라 가장자리에 보랏빛 테를 두른다 ──
-const nbInkCache = [null, null];
-function nbInkSprite(variant) {
-  const v = variant ? 1 : 0;
-  if (nbInkCache[v]) return nbInkCache[v];
-  const R = 50;
-  const { canvas, g } = nbCanvas(R * 2 + 4, R * 2 + 4, 3);
-  g.translate(R + 2, R + 2);
-  const blot = k => {
-    g.beginPath();
-    const n = 22;
-    for (let i = 0; i <= n; i++) {
-      const a = (i / n) * TAU;
-      const r = R * k * (0.86 + 0.12 * Math.sin(a * 3 + v * 2) + 0.07 * nbHash(i % n, v + 3));
-      const x = Math.cos(a) * r;
-      const y = Math.sin(a) * r;
-      if (i) g.quadraticCurveTo(Math.cos(a - 0.14) * r * 1.03, Math.sin(a - 0.14) * r * 1.03, x, y);
-      else g.moveTo(x, y);
-    }
-    g.closePath();
-  };
-  blot(0.98);
-  g.fillStyle = 'rgba(26,10,44,0.86)';
-  g.fill();
-  g.strokeStyle = 'rgba(196,138,255,0.9)';
-  g.lineWidth = 2.4;
-  g.stroke();
-  blot(0.72);
-  g.fillStyle = 'rgba(12,4,26,0.8)';
-  g.fill();
-  // 튄 방울과 윤기
-  for (let i = 0; i < 7; i++) {
-    const a = nbHash(i, v + 9) * TAU;
-    const d = R * (0.84 + 0.12 * nbHash(i, 4));
-    g.fillStyle = 'rgba(30,12,52,0.9)';
-    g.beginPath();
-    g.arc(Math.cos(a) * d, Math.sin(a) * d, 1.8 + nbHash(i, 5) * 2.4, 0, TAU);
-    g.fill();
-  }
-  g.strokeStyle = 'rgba(214,176,255,0.7)';
-  g.lineWidth = 2;
-  g.beginPath();
-  g.ellipse(-R * 0.26, -R * 0.36, R * 0.24, R * 0.09, -0.5, Math.PI, TAU);
-  g.moveTo(R * 0.42, R * 0.2);
-  g.ellipse(R * 0.28, R * 0.2, R * 0.14, R * 0.05, -0.3, 0, Math.PI, true);
-  g.stroke();
-  nbInkCache[v] = canvas;
-  return canvas;
-}
-// 날아가는 먹물 덩이
-let nbInkDropCache = null;
-function nbInkDrop() {
-  if (nbInkDropCache) return nbInkDropCache;
-  const { canvas, g } = nbCanvas(20, 20, 4);
-  g.translate(10, 10);
-  g.fillStyle = 'rgba(206,150,255,0.95)';
-  g.beginPath(); g.arc(0, 0, 7.6, 0, TAU); g.fill();
-  const ball = g.createRadialGradient(-2, -2.2, 0.4, 0, 0, 6.6);
-  ball.addColorStop(0, '#8a5ac4');
-  ball.addColorStop(0.45, '#3a1a5e');
-  ball.addColorStop(1, '#160826');
-  g.fillStyle = ball;
-  g.beginPath(); g.arc(0, 0, 6.2, 0, TAU); g.fill();
-  g.fillStyle = 'rgba(244,226,255,0.9)';
-  g.beginPath(); g.ellipse(-2.2, -2.6, 1.7, 1, -0.6, 0, TAU); g.fill();
-  nbInkDropCache = canvas;
-  return canvas;
-}
-// 밟으면 느려지는 판의 그림 묶음
-const NB_WEB_LOOK = { ink: false, pool: nbWebSprite, drop: nbGlobSprite, sheen: '#cfd8ff', dew: '#e8ecff', dot: '#e8ecff', ring: '#e0e4ff', thread: '#f4f4ff' };
-const NB_INK_LOOK = { ink: true, pool: nbInkSprite, drop: nbInkDrop, sheen: '#a070ff', dew: '#e2b8ff', dot: '#3a1a5e', ring: '#c48aff', thread: '#2c1250' };
 
 export function createNightBeasts({ ctx, camera, particles, sprites, stage = null }) {
   const killCauses = new Set();
@@ -353,7 +278,6 @@ export function createNightBeasts({ ctx, camera, particles, sprites, stage = nul
   for (let i = 0; i < 10; i++) flashes.push({ on: false, t: 0, dur: 1, x: 0, y: 0, r: 0, color: '#fff' });
   const spot = { x: 0, y: 0, angle: 0, d2: 0 };
   const eyeAt = { x: 0, y: 0 };
-  let goo = NB_WEB_LOOK; // 밟으면 느려지는 판의 그림: 과수원은 거미줄, 갯마을은 먹물
 
   function reset() {
     recN = 0;
@@ -380,20 +304,16 @@ export function createNightBeasts({ ctx, camera, particles, sprites, stage = nul
   // 시작 화면에서도 부른다: 그때는 판이 없다(state = null)
   function prewarm(state) {
     const deep = isDeep(state);
-    const shore = Boolean(state && state.night && state.night.looks);
-    warmKinds(shore ? ['octo', 'jelly', 'mantis'] : ['spider', 'spiderling', 'wisp', 'boar']);
-    if (state) prewarmStep(stepInfo(state).id);
+    const sea = Boolean(state && state.voyage); // 바다에는 땅의 몹도 단계의 몹도 없다
+    warmKinds(sea ? ['octo', 'jelly'] : ['spider', 'spiderling', 'wisp', 'boar']);
+    if (state && !sea) prewarmStep(stepInfo(state).id);
     sprites.prewarm(() => {
-      if (shore) {
-        nbInkSprite(0);
-        nbInkSprite(1);
-        nbInkDrop();
-      } else {
+      if (!sea) {
         nbWebSprite(0);
         nbWebSprite(1);
         nbGlobSprite();
       }
-      for (const key of shore ? ['octo', 'jelly', 'jellyFuse', 'mantis'] : ['spider', 'spiderling', 'wisp', 'wispFuse', 'boar']) mbEyeSprite(MB_EYES[key], false, deep);
+      for (const key of sea ? ['octo', 'jelly'] : ['spider', 'spiderling', 'wisp', 'wispFuse', 'boar']) mbEyeSprite(MB_EYES[key], false, deep);
       for (const color of ['#cfd8ff', '#8ad8c4', '#6ab8a8', '#ff5a3a', '#ff6a4a', '#fff4d0', '#ffe85a', '#e8ecff', '#b8a8ff', '#ff3a5a', '#d8c0a0', '#e8fff4', '#b48aff', '#e8e0ff', '#c8b8ff', '#ffc94a']) glowSprite(color);
       glowSprite('#9a7ac8', 128);
       glowSprite('#9a7ac8');
@@ -464,25 +384,14 @@ export function createNightBeasts({ ctx, camera, particles, sprites, stage = nul
       case 'spiderSpit': {
         // 실젖에서 덩이가 튀어 나간다: 은빛 실 가루 + 작은 고리
         launchGlob(event.x, event.y - 20, event.tx ?? event.x, event.ty ?? event.y, false);
-        p.burst(event.x, event.y - 22, n(5), { kind: 'dot', color: goo.dot, speed: 70, life: 0.35, size: 1.4, additive: !goo.ink });
-        p.spawn({ kind: 'ring', x: event.x, y: event.y - 22, size: 4, endSize: 16, life: 0.2, color: goo.ring, width: 2 });
+        p.burst(event.x, event.y - 22, n(5), { kind: 'dot', color: '#e8ecff', speed: 70, life: 0.35, size: 1.4 });
+        p.spawn({ kind: 'ring', x: event.x, y: event.y - 22, size: 4, endSize: 16, life: 0.2, color: '#d8dcff', width: 2 });
         return true;
       }
       case 'webLand':
         landGlob(event.x, event.y, event.r || NB_WEB_R);
         return true;
-      case 'jellyDive': {
-        // 해파리가 물속으로 잠긴다: 물이 튀고 동그라미가 퍼진다
-        p.burst(event.x, event.y - 4, n(7), { kind: 'dot', color: '#cfeaff', speed: 110, life: 0.42, size: 1.8, gravity: 260, additive: false });
-        p.spawn({ kind: 'ring', x: event.x, y: event.y, size: 6, endSize: 26, life: 0.4, color: '#bfe4ff', width: 2.4 });
-        return true;
-      }
       case 'wispBlink': {
-        if (event.look === 'jelly') {
-          p.burst(event.x, event.y - 6, n(9), { kind: 'dot', color: '#e6f4ff', speed: 150, life: 0.45, size: 2, gravity: 280, additive: false });
-          p.spawn({ kind: 'ring', x: event.x, y: event.y, size: 6, endSize: 30, life: 0.35, color: '#e2b8ff', width: 3 });
-          return true;
-        }
         // 순간이동: 떠난 자리에 푸른 불티가 흩어진다(도착은 상태의 심지 고리가 보여 준다)
         p.burst(event.x, event.y - NB_WISP_ALT, n(12), { kind: 'spark', color: '#8ad8c4', speed: 150, life: 0.4, size: 2 });
         p.burst(event.x, event.y - NB_WISP_ALT, n(6), { kind: 'glow', color: '#6ab8a8', speed: 60, life: 0.5, size: 4, gravity: -60 });
@@ -491,13 +400,11 @@ export function createNightBeasts({ ctx, camera, particles, sprites, stage = nul
       }
       case 'wispBoom': {
         const r = event.r || NB_WISP_RING;
-        if (event.look === 'jelly') jellyZapAt(event.x, event.y - 14, r);
         // v0.30: 청록 불티와 고리는 우리 무기처럼 보였다. 몹의 터짐은 빨간 가시 하나로
-        // 해파리는 가시를 작게 두고 번개가 고리 끝까지 뻗는다
-        p.spawn({ kind: 'anim', frames: vxBoomFrames('foe'), x: event.x, y: event.y - 4, size: r * VX_BOOM_FIT * (event.look === 'jelly' ? 0.58 : 1), life: event.look === 'jelly' ? 0.3 : 0.42 });
+        p.spawn({ kind: 'anim', frames: vxBoomFrames('foe'), x: event.x, y: event.y - 4, size: r * VX_BOOM_FIT, life: 0.42 });
         p.burst(event.x, event.y - 10, n(14), { kind: 'spark', color: '#ff6a52', speed: 300, life: 0.45, size: 2.6 });
-        p.burst(event.x, event.y - 10, n(6), { kind: 'spark', color: event.look === 'jelly' ? '#f2c4ff' : '#8ad8c4', speed: 200, life: 0.4, size: 2 });
-        if (event.look !== 'jelly') p.burst(event.x, event.y, n(8), { kind: 'smoke', color: 'rgba(54,40,80,0.45)', speed: 90, life: 0.7, size: 9, endSize: 18, additive: false, gravity: -30 });
+        p.burst(event.x, event.y - 10, n(6), { kind: 'spark', color: '#8ad8c4', speed: 200, life: 0.4, size: 2 });
+        p.burst(event.x, event.y, n(8), { kind: 'smoke', color: 'rgba(54,40,80,0.45)', speed: 90, life: 0.7, size: 9, endSize: 18, additive: false, gravity: -30 });
         flash(event.x, event.y - 10, r * 2.4, 0.3, '#ff5a4a');
         addTrauma(camera, 0.22);
         return true;
@@ -532,10 +439,7 @@ export function createNightBeasts({ ctx, camera, particles, sprites, stage = nul
         return true;
       case 'eliteSpawn':
         // 큰 멧돼지 그림을 미리 굽기 대기열에 넣는다(금빛 고리 연출은 bestiaryFx가 이어서 한다)
-        if (event.kind === 'boar') {
-          const big = state && state.night && state.night.looks ? NB_BIG_MANTIS : NB_BIG_BOAR;
-          for (let pose = 0; pose < 4; pose++) for (let f = 0; f < big.steps; f++) sprites.prewarm(() => { nbFrame(big, pose, f, false); });
-        }
+        if (event.kind === 'boar') for (let pose = 0; pose < 4; pose++) for (let f = 0; f < NB_BIG_BOAR.steps; f++) sprites.prewarm(() => { nbFrame(NB_BIG_BOAR, pose, f, false); });
         return false;
       case 'enemySpawned':
         // 새끼 거미가 알에서 톡 튀어나온다(화면 안만)
@@ -563,8 +467,8 @@ export function createNightBeasts({ ctx, camera, particles, sprites, stage = nul
       best.on = false;
     }
     const p = particles;
-    p.spawn({ kind: 'ring', x, y, size: r * 0.4, endSize: r * 1.05, life: 0.3, color: goo.ring, width: 3 });
-    p.burst(x, y - 4, Math.max(2, Math.round(7 * (1 - busy * 0.5))), { kind: 'dot', color: goo.dot, speed: 110, life: 0.35, size: goo.ink ? 2.2 : 1.5, additive: false });
+    p.spawn({ kind: 'ring', x, y, size: r * 0.4, endSize: r * 1.05, life: 0.3, color: '#e0e4ff', width: 3 });
+    p.burst(x, y - 4, Math.max(2, Math.round(7 * (1 - busy * 0.5))), { kind: 'dot', color: '#eef0ff', speed: 110, life: 0.35, size: 1.5, additive: false });
   }
 
   function handleQueen(event, state, n) {
@@ -637,7 +541,7 @@ export function createNightBeasts({ ctx, camera, particles, sprites, stage = nul
     switch (event.kind) {
       // v0.29: 터지는 모양과 몸 조각은 rosterFx.onKillPop이 몹 몸 색으로 그린다
       case 'spider':
-        p.burst(x, y - 14, n(5), { kind: 'dot', color: goo.dot, speed: 130, life: 0.6, size: goo.ink ? 2.4 : 1.7, drag: 1.6, additive: false });
+        p.burst(x, y - 14, n(5), { kind: 'dot', color: event.look === 'octo' ? '#3a1a5e' : '#e8ecff', speed: 130, life: 0.6, size: 1.7, drag: 1.6, additive: false });
         if (!many) flash(x, y - 12, 60, 0.16, '#c8b8ff');
         break;
       case 'spiderling':
@@ -688,8 +592,6 @@ export function createNightBeasts({ ctx, camera, particles, sprites, stage = nul
     killsThisFrame = 0;
     lastState = state;
     deepNow = isDeep(state);
-    goo = state && state.night && state.night.looks ? NB_INK_LOOK : NB_WEB_LOOK;
-    for (const z of zaps) if (z.on && (z.t += dt) >= z.dur) z.on = false;
     for (const g of globs) {
       if (!g.on) continue;
       g.t += dt;
@@ -737,13 +639,7 @@ export function createNightBeasts({ ctx, camera, particles, sprites, stage = nul
         if (!v) { v = nbVis(); vis.set(e, v); }
         v.phase = e.phase;
         v.ring = e.ringR || NB_WISP_RING;
-        if (mobArtOf(e) === 'jelly') {
-          // 물속으로 옮겨 가는 동안 물 위로 방울이 줄지어 오른다
-          if (e.phase === 'blinkAim' && e.tx !== undefined && Math.random() < dt * 34 * rate) {
-            const q = clamp(phaseK(e, NB_WISP_BLINK) * 1.15, 0, 1);
-            particles.spawn({ kind: 'dot', x: e.x + (e.tx - e.x) * q + (Math.random() - 0.5) * 10, y: e.y + (e.ty - e.y) * q, vx: 0, vy: -16 - Math.random() * 14, size: 1.6 + Math.random(), life: 0.5, color: '#dff2ff', additive: false });
-          }
-        } else if (Math.random() < dt * 5 * rate && isOnScreen(camera, e.x, e.y, 30)) {
+        if (mobArtOf(e) !== 'jelly' && Math.random() < dt * 5 * rate && isOnScreen(camera, e.x, e.y, 30)) {
           particles.spawn({ kind: 'spark', x: e.x + (Math.random() - 0.5) * 10, y: e.y - NB_WISP_ALT - 10, vx: (Math.random() - 0.5) * 16, vy: -40 - Math.random() * 30, size: 1.8, life: 0.5, color: '#8ad8c4', drag: 1 });
         }
       }
@@ -913,7 +809,6 @@ export function createNightBeasts({ ctx, camera, particles, sprites, stage = nul
     r.tilt = 0;
     r.wide = 1;
     r.up = 0;
-    r.sunk = false;
     recN++;
     drawn.add(e);
     return r;
@@ -986,10 +881,9 @@ export function createNightBeasts({ ctx, camera, particles, sprites, stage = nul
     }
     // 큰 멧돼지는 1.6배로 따로 구운 그림, 다른 우두머리(설계에 없지만 코어가 만들면)는 같은 그림을 늘린다
     const art = mobArtOf(e);
-    const big = nbBigSheet(e);
-    const sheet = big || NB_SHEETS[art];
+    const sheet = kind === 'boar' && e.elite ? NB_BIG_BOAR : NB_SHEETS[art];
     const es = e.elite ? NB_ELITE : 1;
-    const extra = big ? 1 : es;
+    const extra = sheet === NB_BIG_BOAR ? 1 : es;
     const m = mobPose(e, art, pose, want, clock, frozen, es);
     const s = bodyScale(e);
     let sx = s * m.wide;
@@ -1039,8 +933,8 @@ export function createNightBeasts({ ctx, camera, particles, sprites, stage = nul
   // 도깨비불은 깊이 정렬 패스에 땅 그림자(푸른 빛 자국)만 남기고, 몸은 조명 위(drawWorld)에서 빛나게 그린다.
   function paintWispShadow(e, t) {
     const ph = e.phase;
+    const pose = ph === 'fuse' ? 1 : 0;
     const jelly = mobArtOf(e) === 'jelly';
-    const pose = ph === 'fuse' ? 1 : ph === 'dry' ? 2 : 0;
     const m = mobPose(e, jelly ? 'jelly' : 'wisp', pose, 1, clock, e.frozenUntil > t);
     const k = ph === 'blinkAim' ? phaseK(e, NB_WISP_BLINK) : ph === 'fuse' ? phaseK(e, e.fuse || NB_WISP_FUSE) : 0;
     if (!jelly) {
@@ -1049,7 +943,7 @@ export function createNightBeasts({ ctx, camera, particles, sprites, stage = nul
       ctx.ellipse(e.x, e.y, 10, 3.4, 0, 0, TAU);
       ctx.fill();
     }
-    const r = note(e, 'wisp', pose, m.f, 1, bodyScale(e), k, jelly ? (pose === 2 ? 0 : NB_JELLY_ALT) : NB_WISP_ALT);
+    const r = note(e, 'wisp', pose, m.f, 1, bodyScale(e), k, jelly ? NB_JELLY_ALT : NB_WISP_ALT);
     r.up = m.up;
     r.frame = m.frame;
     r.tilt = m.tilt;
@@ -1181,7 +1075,7 @@ export function createNightBeasts({ ctx, camera, particles, sprites, stage = nul
       const grow = age < 0.22 ? 0.7 + 0.3 * easeOutCubic(age / 0.22) : 1;
       const R = r * grow * (52 / 50);
       ctx.globalAlpha = a;
-      ctx.drawImage(goo.pool((w.id ?? Math.round(w.x)) & 1), w.x - R, w.y - R, R * 2, R * 2);
+      ctx.drawImage(nbWebSprite((w.id ?? Math.round(w.x)) & 1), w.x - R, w.y - R, R * 2, R * 2);
     }
     ctx.globalAlpha = 1;
   }
@@ -1196,8 +1090,8 @@ export function createNightBeasts({ ctx, camera, particles, sprites, stage = nul
     const webs = state.webs;
     if (webs && webs.length) {
       ctx.globalCompositeOperation = 'screen';
-      const sheen = glowSprite(goo.sheen);
-      const dew = glowSprite(goo.dew);
+      const sheen = glowSprite('#cfd8ff');
+      const dew = glowSprite('#e8ecff');
       for (const w of webs) {
         const r = w.r || NB_WEB_R;
         if (!isOnScreen(camera, w.x, w.y, r)) continue;
@@ -1226,7 +1120,6 @@ export function createNightBeasts({ ctx, camera, particles, sprites, stage = nul
       if (r.kind === 'wisp') paintWisp(r, state);
       else if (r.e.elite) paintEliteRing(r);
     }
-    drawZaps();
   }
 
   // 거미줄 위의 피오·줄 주민: 발에서 판으로 끈적한 실 가닥이 늘어진다("밟으면 느려진다"가 보이게)
@@ -1260,20 +1153,17 @@ export function createNightBeasts({ ctx, camera, particles, sprites, stage = nul
       ctx.beginPath();
       ctx.moveTo(fx, fy - 2);
       ctx.quadraticCurveTo((fx + ex) / 2, (fy + ey) / 2 + sag, ex, ey);
-      ctx.strokeStyle = goo.ink ? 'rgba(226,190,255,0.7)' : 'rgba(20,14,34,0.55)';
-      ctx.lineWidth = (goo.ink ? 4 : 2.8) * scale;
+      ctx.strokeStyle = 'rgba(20,14,34,0.55)';
+      ctx.lineWidth = 2.8 * scale;
       ctx.globalAlpha = a;
       ctx.stroke();
-      ctx.strokeStyle = goo.thread;
-      if (goo.ink) ctx.lineWidth = 2.6 * scale;
-      ctx.stroke();
-      ctx.strokeStyle = goo.thread;
+      ctx.strokeStyle = '#f4f4ff';
       ctx.lineWidth = 1.4 * scale;
       ctx.stroke();
     }
     // 발목에 감긴 실 고리
     ctx.globalAlpha = 0.85 * a;
-    ctx.strokeStyle = goo.ring;
+    ctx.strokeStyle = '#e8ecff';
     ctx.lineWidth = 1.4 * scale;
     ctx.beginPath();
     ctx.ellipse(x, y - 1, 9 * scale, 3 * scale, 0, 0, TAU);
@@ -1282,93 +1172,21 @@ export function createNightBeasts({ ctx, camera, particles, sprites, stage = nul
     return true;
   }
 
-  // 해파리: 물 위에 떠 있다. 잠기면 물속 그림자가 떠오를 자리로 미끄러져 가고, 물이 빠지면 갯벌에 퍼진다
+  // 해파리: 물 위에 떠서 천천히 오르내린다
   function paintJelly(r) {
     const e = r.e;
-    const ph = e.phase;
     const s = r.s;
     const sheet = NB_SHEETS.jelly;
-    if (ph === 'blinkAim') {
-      const sink = clamp(r.k / 0.3, 0, 1);
-      if (sink < 1) {
-        ctx.save();
-        ctx.beginPath();
-        ctx.rect(e.x - 50, e.y - 90, 100, 92);
-        ctx.clip();
-        blit(nbFrame(sheet, 0, r.frame, false), sheet, e.x, e.y - r.alt + 46 * sink, 1, s, s, 1 - 0.4 * sink, 1, 0);
-        ctx.restore();
-      }
-      if (e.tx !== undefined) {
-        // 물속 그림자: 떠오를 자리까지 흘러간다
-        const q = easeOutCubic(clamp((r.k - 0.1) / 0.8, 0, 1));
-        const x = e.x + (e.tx - e.x) * q;
-        const y = e.y + (e.ty - e.y) * q;
-        ctx.globalAlpha = 0.55 * clamp(r.k * 5, 0, 1);
-        ctx.fillStyle = '#2a1148';
-        ctx.beginPath();
-        ctx.ellipse(x, y, 17 * s, 7 * s, 0, 0, TAU);
-        ctx.fill();
-        ctx.globalCompositeOperation = 'screen';
-        ctx.globalAlpha = 0.5;
-        ctx.drawImage(glowSprite('#c48aff'), x - 20, y - 14, 40, 28);
-        ctx.globalCompositeOperation = 'source-over';
-        ctx.globalAlpha = 1;
-      }
-      r.sunk = true;
-      return;
-    }
-    let grow = 1;
-    if (ph === 'fuse') {
-      const up = clamp((e.t || 0) / 0.16, 0, 1); // 물을 가르고 솟는다
-      grow = (0.7 + 0.3 * up) * (1 + (0.04 + 0.08 * r.k) * Math.sin(clock * (14 + 26 * r.k)));
-    }
-    const y = e.y - r.alt - r.up + (ph === 'dry' ? 0 : Math.sin(clock * 2.2 + e.id) * 1.6);
+    const y = e.y - r.alt - r.up + Math.sin(clock * 2.2 + e.id) * 1.6;
     ctx.globalCompositeOperation = 'screen';
-    ctx.globalAlpha = ph === 'fuse' ? 0.6 : ph === 'dry' ? 0.14 : 0.32;
+    ctx.globalAlpha = 0.32;
     ctx.drawImage(glowSprite('#b070ff', 128), e.x - 30 * s, y - 56 * s, 60 * s, 60 * s);
     ctx.globalCompositeOperation = 'source-over';
     ctx.globalAlpha = 1;
-    const fade = ph === 'dry' ? 1 - 0.5 * clamp(((e.t || 0) - 1.4) / 1.2, 0, 1) : 1;
-    blit(nbFrame(sheet, r.pose, r.frame, false), sheet, e.x, y, 1, s * grow, s * grow, fade, 1, r.tilt);
+    blit(nbFrame(sheet, 0, r.frame, false), sheet, e.x, y, 1, s, s, 1, 1, r.tilt);
     const white = hitWhite(e);
-    if (white > 0) blit(nbFrame(sheet, r.pose, r.frame, true), sheet, e.x, y, 1, s * grow, s * grow, white * 0.8, 1, r.tilt);
+    if (white > 0) blit(nbFrame(sheet, 0, r.frame, true), sheet, e.x, y, 1, s, s, white * 0.8, 1, r.tilt);
     r.alt = e.y - y;
-  }
-  // 해파리의 전기 고리: 터지는 순간 바깥으로 갈라지는 번개 몇 줄기
-  const zaps = Array.from({ length: 6 }, () => ({ on: false, t: 0, dur: 0.34, x: 0, y: 0, r: 0 }));
-  function jellyZapAt(x, y, r) {
-    const z = zaps.find(item => !item.on) || zaps[0];
-    z.on = true;
-    z.t = 0;
-    z.x = x;
-    z.y = y;
-    z.r = r;
-  }
-  function drawZaps() {
-    for (const z of zaps) {
-      if (!z.on) continue;
-      const k = z.t / z.dur;
-      const beat = Math.floor(z.t * 30);
-      ctx.beginPath();
-      for (let i = 0; i < 9; i++) {
-        const a = (i / 9) * TAU + nbHash(i, beat) * 0.5;
-        ctx.moveTo(z.x + Math.cos(a) * z.r * 0.2, z.y + Math.sin(a) * z.r * 0.2);
-        for (let j = 1; j <= 4; j++) {
-          const rr = z.r * (0.2 + 0.2 * j);
-          const aa = a + (nbHash(i * 7 + j, beat) - 0.5) * 0.5;
-          ctx.lineTo(z.x + Math.cos(aa) * rr, z.y + Math.sin(aa) * rr);
-        }
-      }
-      ctx.lineJoin = 'round';
-      ctx.globalAlpha = 1 - k * k;
-      ctx.strokeStyle = VX_FOE.line;
-      ctx.lineWidth = 6.5;
-      ctx.stroke();
-      ctx.strokeStyle = '#fff2ff';
-      ctx.lineWidth = 2.6;
-      ctx.stroke();
-      ctx.globalAlpha = 1;
-    }
   }
 
   function paintWisp(r, state) {
@@ -1457,7 +1275,7 @@ export function createNightBeasts({ ctx, camera, particles, sprites, stage = nul
 
   // ── 적 탄: 날아가는 거미줄 덩이(사건으로 띄운 것 + 적 탄 목록의 거미줄) ──
   function drawShots(state) {
-    const glob = goo.drop();
+    const glob = nbGlobSprite();
     for (const g of globs) {
       if (!g.on) continue;
       const k = clamp(g.t / g.dur, 0, 1);
@@ -1591,7 +1409,7 @@ export function createNightBeasts({ ctx, camera, particles, sprites, stage = nul
     ctx.fill();
     ctx.globalAlpha = 0.25 + 0.55 * k;
     const R = r * (0.4 + 0.6 * k) * (52 / 50);
-    ctx.drawImage(goo.pool(1), x - R, y - R, R * 2, R * 2);
+    ctx.drawImage(nbWebSprite(1), x - R, y - R, R * 2, R * 2);
     ctx.globalAlpha = 1;
     // 어두운 밑줄은 실선(점선 긋기는 비싸다), 밝은 줄만 점선으로 흐른다
     ctx.beginPath();
@@ -1638,7 +1456,7 @@ export function createNightBeasts({ ctx, camera, particles, sprites, stage = nul
     ctx.globalCompositeOperation = 'screen';
     ctx.globalAlpha = 0.5 + 0.5 * k;
     const gs = 6 + 10 * k;
-    ctx.drawImage(glowSprite(goo.dew), e.x + r.ox - gs, sy - gs, gs * 2, gs * 2);
+    ctx.drawImage(glowSprite('#e8ecff'), e.x + r.ox - gs, sy - gs, gs * 2, gs * 2);
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
   }
@@ -1870,11 +1688,10 @@ export function createNightBeasts({ ctx, camera, particles, sprites, stage = nul
     let ey = 0;
     let s = r.s;
     const art = mobArtOf(e);
-    if (r.sunk) return; // 물속에 잠긴 해파리
     switch (r.kind !== 'queen' && art !== e.kind ? 'look' : r.kind) {
       case 'look': {
-        // 마을마다 다른 모습: 눈 자리는 그림이 안다
-        spec = art === 'jelly' && r.pose === 1 ? MB_EYES.jellyFuse : MB_EYES[art];
+        // 종류는 같고 그림만 다른 바다의 몹: 눈 자리는 그림이 안다
+        spec = MB_EYES[art];
         const at = mbEyeAt(art, r.pose, r.f);
         ex = at.x;
         ey = at.y - r.alt / s;
@@ -1931,7 +1748,7 @@ export function createNightBeasts({ ctx, camera, particles, sprites, stage = nul
   function drawCrown(r) {
     const e = r.e;
     const v = vis.get(e);
-    const head = (NB_HEAD[mobArtOf(e)] || 30) * r.s;
+    const head = (NB_HEAD[e.kind] || 30) * r.s;
     const bob = Math.sin(clock * 3 + e.id) * 1.5;
     const top = e.y - head - 6 + bob;
     ctx.drawImage(bxCrownSprite(), e.x + r.ox - 10, top - 14, 20, 16);

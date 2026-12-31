@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { drainEvents, stepNight, STEP } from '../../src/core/sim.js';
 import { KIT_EVOLVED, KIT_HAMMER, KIT_WEAPONS } from '../../src/core/kit.js';
 import { kitWindow } from '../../src/core/kitDraft.js';
+import { fuseInto } from '../../src/core/fuse.js';
 import { EMBER_LIST } from '../../src/core/embers.js';
 import { spawnEnemy } from '../../src/core/enemies.js';
 import { benchRun } from '../../scripts/weapon-bench.mjs';
@@ -82,9 +83,10 @@ test('도담은 걸으면서도 포탑을 세운다. 멈추면 더 빨리 세운
 });
 
 test('도담의 망치: 포탑 단계가 오르면 같이 세지고, 닿는 범위를 그림에 알려 준다', () => {
-  const hit = level => {
+  const hit = (level, el = null) => {
     const state = quiet('dodam');
     state.cards.owned.turret = level;
+    if (el) fuseInto(state, 'turret', el);
     state.builds.ready.length = 0;
     state.builds.cds.turret = 1e9;
     const { player } = state;
@@ -100,6 +102,8 @@ test('도담의 망치: 포탑 단계가 오르면 같이 세지고, 닿는 범�
   const last = hit(5);
   assert.ok(last.damage > first.damage * 1.8, `1단계 ${first.damage} · 5단계 ${last.damage}`);
   assert.equal(first.swing.r, KIT_HAMMER.radius);
+  const evolved = hit(5, 'flame');
+  assert.ok(evolved.damage > last.damage * 1.5, `v0.36 포탑이 공성포가 되면 망치도 세진다(대포 한 발의 배율을 따라가 반으로 줄던 것): ${last.damage} → ${evolved.damage}`);
 });
 
 test('내 무기와 능력에는 몹 이름이 없다', () => {

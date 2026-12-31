@@ -13,10 +13,11 @@ import { addLight, openGoldWindows, emit, newId, lineMax, lighthouseRecharge, ad
 import { damageEnemy, damageBoss } from './damage.js';
 import { canJoinNow, joinLost } from './line.js';
 import { weaponLevel, byLevel, freezeInside, zapField, thunderField, shatterFrozen } from './weapons.js';
-import { gearMult, isEvolved, isFormB, itemLevel, metaMult, metaAdd } from './items.js';
+import { forgeSize, gearMult, isEvolved, isFormB, itemLevel, metaMult, metaAdd } from './items.js';
 import { weaponPower } from './items.js';
 import { KIT_RING, KIT_RING_FIELD, TOOL_SPEC, fuseExtra } from './kit.js';
 import { threadTouch } from './charTools.js';
+import { seaThread } from './seaArms.js';
 import { triggerMoonHalo, updateMoonHalo, haloHeld } from './legend.js';
 import { silkHold, pillarField, netFields, seedFrost } from './evoForms.js';
 
@@ -135,6 +136,7 @@ export function updateThread(state, dt) {
   thread.length = headD - points[0].d;
   thread.canClose = thread.max >= THREAD.minLength;
   updateLure(state);
+  if (state.voyage) seaThread(state, dt, weaponLevel(state, 'silk')); // v0.36 바다의 실은 뱃머리에서 가까운 배로 뻗는다
   updateTangle(state, dt);
   findClosure(state, headD);
   thread.hx = player.x;
@@ -171,7 +173,7 @@ function updateTangle(state, dt) {
   const weaver = state.experiment === 'weaver';
   // 빛실 화상 범위는 큰 불씨(범위 장비)로 넓어지고, 화상은 빛실 단계(+50%씩)·옛 타는 빛실 카드·부싯돌(피해 장비)로 세진다
   // v0.21 빛실 4·5단계: 실이 굵어진다(닿는 폭 ×1.25·×1.5). thread.silkWidth = 그 배율(아트가 실 굵기에 쓴다)
-  const silkWidth = weaver ? byLevel(DAOL_WEAPONS.silk.width, weaponLevel(state, 'silk') || 1) * fuseExtra(state, 'silk', 'width', 1) : 1;
+  const silkWidth = weaver ? byLevel(DAOL_WEAPONS.silk.width, weaponLevel(state, 'silk') || 1) * fuseExtra(state, 'silk', 'width', 1) * forgeSize(state, 'silk') : 1;
   state.thread.silkWidth = silkWidth;
   const range = weaver ? Math.max(spec.range, WEAVER.trailRange * gearMult(state, 'area') * silkWidth) : spec.range;
   const burnLevels = (state.cards?.owned?.trailBurn || 0) * WEAVER.trailPerLevel + silkBonus(state) * DAOL_WEAPONS.silk.burnPerLevel;
@@ -182,8 +184,9 @@ function updateTangle(state, dt) {
   // v0.31 주워 쓰는 판: 닿는 순간은 한 방, 그 뒤로는 틱마다(charTools.threadTouch). 초당 피해는 카드에 적힌 수치 그대로다
   const drafted = weaver && Boolean(state.draft);
   const dps = drafted ? byLevel(TOOL_SPEC.silk.damage, weaponLevel(state, 'silk') || 1) * gearMult(state, 'damage') * weaponPower(state, 'silk') : 0;
-  for (let i = points.length - 1; i >= 0; i -= 2) {
-    const point = points[i];
+  const { sea } = state.thread;
+  for (const line of sea ? [points, sea.points] : [points]) for (let i = line.length - 1; i >= 0; i -= 2) {
+    const point = line[i];
     for (const enemy of state.grid.query(point.x, point.y, range + 12, threadQuery)) {
       if (enemy.dead || enemy.practice) continue;
       if (!weaver && (enemy.kind !== 'moth' || enemy.tangledUntil >= until)) continue;
@@ -211,11 +214,13 @@ function updateTangle(state, dt) {
     const bodyY = boss.y - 30;
     // v0.31 주워 쓰는 판은 틱마다 모아서 준다: 프레임마다 때리면 보스가 내내 하얗게 번쩍인다
     if (drafted && state.t - (boss.silkT ?? -9) < TOOL_SPEC.silk.tick) return;
-    for (let i = points.length - 1; i >= 0; i -= 4) {
-      if (dist2(boss.x, bodyY, points[i].x, points[i].y) > reach) continue;
+    const touches = line => {
+      for (let i = line.length - 1; i >= 0; i -= 4) if (dist2(boss.x, bodyY, line[i].x, line[i].y) <= reach) return true;
+      return false;
+    };
+    if (touches(points) || (sea && touches(sea.points))) {
       boss.silkT = state.t;
       damageBoss(state, (drafted ? dps * TOOL_SPEC.silk.tick : burn) * WEAVER.trailBossScale * bigBurn, 'loop', 'burn');
-      break;
     }
   }
 }
@@ -832,6 +837,7 @@ function updateGuide(state, dt) {
   thread.guide = null;
   const practice = state.practice;
   if (practice && (practice.phase === 'show' || practice.phase === 'ready')) return;
+  if (state.voyage) return; // v0.35 바다에서는 원이 아니라 들이받기다
   if (state.t - thread.lastLoopAt < THREAD.guideIdle || state.t < EXPERIMENT.practice.at + 2) return;
   // v0.31 장판은 저절로 깔린다. 원 그리기는 덤이라 처음 한 번만 권한다(오너 테스트 #10 "원을 그려야지만 뭔가 되는 건 페널티가 너무 크긴 해")
   if (state.draft && (state.stats.exp.loops > 0 || state.t > 75)) return;

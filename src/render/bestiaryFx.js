@@ -14,14 +14,13 @@
 //   (timer·timerMax, dirX·dirY, rollLength, spiralAngle). state.midboss는 HUD용 거울(적 목록의 왕밤송이와 다른 객체)이라 그리지 않는다.
 //   없는 값은 없을 때도 그려지게 한다(가시 첫 각이 없으면 왕밤송이 가시 고리는 차선 대신 둥근 예고).
 import { TAU, clamp, easeOutCubic } from '../core/math.js';
-import { BOSS_SPECIAL, ENEMIES, SHORE_MOBS } from '../core/config.js';
+import { BOSS_SPECIAL } from '../core/config.js';
 import { glowSprite } from './particles.js';
 import { addTrauma, addFlash, isOnScreen } from './camera.js';
 import { spriteSpec, SP_MOB_ART } from './sprites.js';
 import { mobFlap, mobPose } from './mobGait.js';
 import { bdBadge, bdDraw } from './markerArt.js';
-import { MB_EYES, MB_GNAW_R, MB_STEPS, mbAppleHop, mbBurrCenter, mbDrawApple, mbDrawBurr, mbDrawGnawer, mbDrawOwl, mbDrawWorm, mbEyeAt, mbEyeSprite, mbGnawPose, mbWormEye, mobArtOf } from './mobArt.js';
-import { mbClamMouth, mbDrawClam, mbDrawGull, mbDrawStarfish, mbStarPose } from './shoreMobArt.js';
+import { MB_EYES, MB_GNAW_R, MB_STEPS, mbAppleHop, mbBurrCenter, mbDrawApple, mbDrawBurr, mbDrawGnawer, mbDrawOwl, mbDrawWorm, mbEyeAt, mbEyeSprite, mbGnawPose, mbWormEye } from './mobArt.js';
 import { VX_FOE, vxHitState, vxWhiten } from './vfxArt.js';
 import { brushKeep, brushMob } from './brush.js';
 import { BA_R, baLeapPose, baPoseFor, baCenter, baWalk, drawBossBody, drawBossGlow } from './bossArt.js';
@@ -162,26 +161,6 @@ function bxSpineSprite() {
   return canvas;
 }
 
-// 진주: 적의 탄이라 붉은 테를 두른다(내 총알은 노랗고 뾰족하다)
-let bxPearlCache = null;
-function bxPearlSprite() {
-  if (bxPearlCache) return bxPearlCache;
-  const { canvas, g } = bxCanvas(20, 20, 4);
-  g.translate(10, 10);
-  g.fillStyle = BX_INK;
-  g.beginPath(); g.arc(0, 0, 9, 0, TAU); g.fill();
-  g.fillStyle = '#ff3d63';
-  g.beginPath(); g.arc(0, 0, 7.8, 0, TAU); g.fill();
-  const ball = g.createRadialGradient(-2, -2.4, 0.4, 0, 0, 6.4);
-  ball.addColorStop(0, '#ffffff');
-  ball.addColorStop(0.5, '#ffe4ee');
-  ball.addColorStop(1, '#ff9ab8');
-  g.fillStyle = ball;
-  g.beginPath(); g.arc(0, 0, 5.8, 0, TAU); g.fill();
-  bxPearlCache = canvas;
-  return canvas;
-}
-
 // ── 가장자리 표시(배지 + 꼬리): 위협(부엉이·빛갉이·왕밤송이)과 물건(상자·등롱)이 함께 쓴다 ──
 // 이번 프레임에 그린 수(위협이 먼저 그리고, 물건은 남은 자리만 쓴다). 렌더러가 drawScreen을 위협 → 물건 순으로 부른다.
 export const bxEdgeBudget = { used: 0, max: BX_EDGE_MAX };
@@ -287,7 +266,7 @@ function bxBigSheet(kind, look) {
   if (base) {
     sheet = bxSheet(Math.ceil(base.w * k), Math.ceil(base.h * k), base.foot * k, base.poses, (g, pose, f) => { g.scale(k, k); base.draw(g, pose, f); }, false, base.steps);
   } else {
-    const spec = spriteSpec((look.art && look.art[kind]) || kind);
+    const spec = spriteSpec(kind);
     if (spec) {
       const poses = kind === 'biter' ? 3 : kind === 'lump' ? 2 : 1;
       sheet = bxSheet(Math.ceil(spec.w * k), Math.ceil(spec.h * k), spec.foot * k, poses, (g, pose, f) => {
@@ -301,7 +280,7 @@ function bxBigSheet(kind, look) {
   return sheet;
 }
 
-// 중간 보스 중 왕밤송이인가. v0.21 왕거미(queenSpider)도 enemy.midboss라서 kind로 가른다(왕거미 그림·연출은 nightBeasts, 갯마을의 둘은 shoreBossFx).
+// 중간 보스 중 왕밤송이인가. v0.21 왕거미(queenSpider)도 enemy.midboss라서 kind로 가른다(왕거미 그림·연출은 nightBeasts, 바다의 셋은 voyageBossFx).
 function bxIsKing(e) {
   return e.kind === 'kingBurr' || (Boolean(e.midboss) && e.kind !== 'queenSpider' && e.kind !== 'kingCrab' && e.kind !== 'kingOcto');
 }
@@ -313,7 +292,7 @@ export function bxWebShot(s) {
 // 처치 연출 대상(이 모듈이 그리는 종류)
 const BX_KINDS = { gnawer: true, burr: true, apple: true, worm: true, owl: true, kingBurr: true };
 // 머리 높이(발에서 위로, 배율 1): 왕관·체력 막대 자리
-const BX_HEAD = { moth: 40, biter: 32, lump: 62, gnawer: 30, burr: 40, apple: 44, worm: 16, owl: 27, kingBurr: 92, crab: 36, skipper: 36, hermit: 62, starfish: 36, clam: 46, gull: 28 };
+const BX_HEAD = { moth: 40, biter: 32, lump: 62, gnawer: 30, burr: 40, apple: 44, worm: 16, owl: 27, kingBurr: 92 };
 
 // carried(v, x, y, swing, clock): v0.21 부엉이가 나르는 것이 봉인 상자면 그 그림을 대신 그리고 true(sealFx). 없으면 주민 그림.
 export function createBestiaryFx({ ctx, camera, particles, sprites, carried = null, stage = null }) {
@@ -378,15 +357,14 @@ export function createBestiaryFx({ ctx, camera, particles, sprites, carried = nu
     pickLook(state);
     const L = look;
     const deep = isDeep(state);
-    for (const kind in L.sheets) {
+    if (!(state && state.voyage)) for (const kind of ['gnawer', 'burr', 'apple', 'worm', 'owl']) { // 바다에는 땅의 몹이 없다. 시작 화면에서는 판이 없다(null)
       const sheet = L.sheets[kind];
       for (let pose = 0; pose < sheet.poses; pose++) {
         for (let f = 0; f < sheet.steps; f++) sprites.prewarm(() => { bxFrame(sheet, pose, f, false); });
       }
     }
     sprites.prewarm(() => {
-      if (L.art) bxPearlSprite();
-      else bxSpineSprite();
+      bxSpineSprite();
       bxCrownSprite();
       for (const key in L.eye) mbEyeSprite(L.eye[key], false, deep);
       bdBadge(L.owlIcon, '#c9a2ff');
@@ -417,19 +395,6 @@ export function createBestiaryFx({ ctx, camera, particles, sprites, carried = nu
           const a = (i / 7) * TAU + Math.random() * 0.5;
           p.spawn({ kind: 'dot', x: x + Math.cos(a) * 30, y: y + Math.sin(a) * 22, vx: -Math.cos(a) * 70, vy: -Math.sin(a) * 52, size: 1.6, endSize: 0.4, life: 0.45, color: '#ffcf8a', drag: 0.5 });
         }
-        return true;
-      }
-      case 'clamFire': {
-        // 진주를 뱉는 순간: 쏘는 쪽으로 물보라
-        p.burst(event.x, event.y - 16, n(7), { kind: 'dot', color: '#ffd9ea', angle: event.angle, spread: 1, speed: 190, life: 0.32, size: 2, drag: 3 });
-        flash(event.x, event.y - 14, 60, 0.12, '#ff9ac0');
-        return true;
-      }
-      case 'clamDig':
-      case 'clamRise': {
-        // 갯벌이 튄다: 파고들 때와 솟을 때
-        const up = event.type === 'clamRise';
-        p.burst(event.x, event.y - 2, n(up ? 9 : 7), { kind: 'smoke', color: 'rgba(66,54,66,0.62)', speed: up ? 74 : 96, life: 0.5, size: 4.6, endSize: 11, additive: false, gravity: 130 });
         return true;
       }
       case 'burrFire': {
@@ -934,7 +899,7 @@ export function createBestiaryFx({ ctx, camera, particles, sprites, carried = nu
   let plateFade = 1;
   function collect(pushDraw, state) {
     const lh = state.lighthouse;
-    if (lh && isOnScreen(camera, lh.x, lh.y + 50, 80)) pushDraw(lh.y + BX_PLATE_Y, plateRef, 0);
+    if (lh && !state.voyage && isOnScreen(camera, lh.x, lh.y + 50, 80)) pushDraw(lh.y + BX_PLATE_Y, plateRef, 0);
     // 왕밤송이는 적 목록(drawEnemy)에서만 그린다. state.midboss는 HUD용 거울이라 그리지 않는다.
   }
   function drawItem(item, state) {
@@ -975,7 +940,6 @@ export function createBestiaryFx({ ctx, camera, particles, sprites, carried = nu
     r.alt = alt;
     r.s = e.elite ? BX_ELITE : 1;
     r.tilt = 0;
-    r.sunk = false;
     const v = vis.get(e);
     r.glow = v ? v.glow : 0.4;
     recN++;
@@ -1028,13 +992,8 @@ export function createBestiaryFx({ ctx, camera, particles, sprites, carried = nu
     const frozen = e.frozenUntil > t;
     let pose = 0;
     let k = 0;
-    const art = mobArtOf(e); // 마을마다 다른 모습(갯마을: 불가사리 · 조개 · 갈매기)
     if (kind === 'gnawer') pose = e.state === 'gnaw' ? 1 : 0;
-    else if (art === 'clam') {
-      if (!clamBody(e)) return; // 갯벌에 파고든 동안은 그릴 몸이 없다
-      pose = clamAt.pose;
-      k = clamAt.k;
-    } else if (kind === 'burr') {
+    else if (kind === 'burr') {
       pose = e.state === 'charge' ? 1 : e.state === 'cool' || (e.state === 'walk' && e.cooldown > BX_BURR_COOL - 0.55) ? 2 : 0;
       if (pose === 1) k = clamp(1 - (e.timer || 0) / BX_BURR_CHARGE, 0, 1);
     }
@@ -1044,12 +1003,7 @@ export function createBestiaryFx({ ctx, camera, particles, sprites, carried = nu
       if (Math.abs(dx) > 3) want = dx < 0 ? -1 : 1;
     }
     const s = e.elite ? BX_ELITE : 1;
-    const m = mobPose(e, art, kind === 'owl' ? (e.state === 'mark' ? 1 : e.state === 'carry' ? 2 : 0) : pose, want, clock, frozen, s);
-    if (art === 'clam' && clamAt.f >= 0) {
-      // 벌리는 동안은 시계가 아니라 예고가 찬 만큼 벌어진다
-      m.frame = clamAt.f;
-      m.f = clamAt.f;
-    }
+    const m = mobPose(e, kind, kind === 'owl' ? (e.state === 'mark' ? 1 : e.state === 'carry' ? 2 : 0) : pose, want, clock, frozen, s);
     const sx = s * (1 + k * 0.16) * m.wide;
     const sy = s * (1 + k * 0.16) * m.tall;
     let ox = m.ox;
@@ -1076,53 +1030,11 @@ export function createBestiaryFx({ ctx, camera, particles, sprites, carried = nu
     const use = big || sheet;
     const ds = big ? s : 1;
     const white = vxHitState(e, clock).white;
-    if (art === 'clam' && clamAt.sink > 0) {
-      // 갯벌로 파고들거나 솟는 중: 땅 위로 나온 만큼만 보인다
-      const down = clamAt.sink * 40 * s;
-      ctx.save();
-      ctx.beginPath();
-      ctx.rect(x - 80 * s, y - 160 * s, 160 * s, 160 * s + 3);
-      ctx.clip();
-      blit(bxFrame(use, pose, m.frame, false), use, x, y + down, m.dir, sx / ds, sy / ds, 1, m.tilt);
-      ctx.restore();
-      note(e, kind, pose, m.f, m.dir, sx, sy, ox, oy + down, 0, alt).sunk = true;
-      return;
-    }
     blit(bxFrame(use, pose, m.frame, false), use, x, y, m.dir, sx / ds, sy / ds, 1, m.tilt);
     if (white > 0) blit(bxFrame(use, pose, m.frame, true), use, x, y, m.dir, sx / ds, sy / ds, white, m.tilt);
     const r = note(e, kind, pose, m.f, m.dir, sx, sy, ox, oy, k, alt);
     r.tilt = m.tilt;
     if (kind === 'gnawer' && pose === 1 && e.gnawAt !== undefined) r.glow = clamp(0.45 + (t - e.gnawAt) * 0.12, 0.45, 1);
-  }
-
-  // 조개의 지금 모습(shoreMobs.updateClam): 자세 · 벌린 장 · 예고가 찬 만큼 · 갯벌에 묻힌 만큼. 다 묻혔으면 false
-  const clamAt = { pose: 0, f: -1, k: 0, sink: 0 };
-  function clamBody(e) {
-    const spec = SHORE_MOBS.clam;
-    const left = Math.max(0, e.timer || 0);
-    clamAt.pose = 0;
-    clamAt.f = -1;
-    clamAt.k = 0;
-    clamAt.sink = 0;
-    if (e.state === 'charge') {
-      clamAt.k = clamp(1 - left / ENEMIES.burr.telegraph, 0, 1);
-      clamAt.pose = 1;
-      clamAt.f = Math.min(7, Math.floor(clamAt.k * 8));
-    } else if (e.state === 'open') {
-      clamAt.pose = left > 0.2 ? 2 : 1;
-      if (left <= 0.2) clamAt.f = Math.min(7, Math.floor((left / 0.2) * 7)); // 탁 닫힌다
-    } else if (e.state === 'dig') {
-      clamAt.sink = clamp((spec.dig - left) / 0.32, 0, 1);
-      if (clamAt.sink >= 1) return false;
-    } else if (e.state === 'rise') {
-      // 앞의 절반은 갯벌이 들썩이고(handle clamRise), 뒤의 절반에 솟는다
-      clamAt.sink = 1 - clamp((spec.rise - left - spec.rise * 0.4) / (spec.rise * 0.45), 0, 1);
-      if (clamAt.sink >= 1) {
-        if (Math.random() < 0.3 && isOnScreen(camera, e.x, e.y, 20)) particles.spawn({ kind: 'smoke', x: e.x + (Math.random() - 0.5) * 26, y: e.y, vx: (Math.random() - 0.5) * 30, vy: -26 - Math.random() * 30, size: 3, endSize: 8, life: 0.4, color: 'rgba(66,54,66,0.55)', additive: false, gravity: 120 });
-        return false;
-      }
-    }
-    return true;
   }
 
   // 무거운 몸이 땅을 디딜 때 발밑에 이는 먼지
@@ -1170,8 +1082,7 @@ export function createBestiaryFx({ ctx, camera, particles, sprites, carried = nu
     const kind = e.kind;
     const frozen = e.frozenUntil > t;
     const pose = kind === 'biter' ? (e.state === 'telegraph' ? 1 : e.state === 'dash' ? 2 : 0) : kind === 'lump' ? (e.state === 'telegraph' ? 1 : 0) : 0;
-    const art = mobArtOf(e);
-    const m = mobPose(e, art, pose, art !== 'moth' && e.facing < 0 ? -1 : 1, clock, frozen, BX_ELITE);
+    const m = mobPose(e, kind, pose, kind !== 'moth' && e.facing < 0 ? -1 : 1, clock, frozen, BX_ELITE);
     let ox = m.ox;
     if (!frozen && e.state === 'telegraph') ox += Math.sin(clock * 70) * 2.2;
     if (m.thud && !frozen && isOnScreen(camera, e.x, e.y, 10)) thudDust(e.x + ox + m.foot * 18, e.y + m.oy, BX_ELITE);
@@ -1312,10 +1223,9 @@ export function createBestiaryFx({ ctx, camera, particles, sprites, carried = nu
       const e = r.e;
       if (r.kind === 'gnawer') {
         if (hiddenByTower(e)) continue;
-        // 훔친 빛이 고이는 자리: 빛갉이는 등의 주머니, 불가사리는 한가운데 입
-        const star = mobArtOf(e) === 'starfish' ? mbStarPose(r.pose, r.f) : null;
-        const s = star ? null : mbGnawPose(r.pose, r.f);
-        const at = star ? spotOn(r, star.x + 1, star.y + 3.2) : spotOn(r, s.x[2] - 0.6, s.y[2] - MB_GNAW_R[2] + 0.6);
+        // 훔친 빛이 고이는 자리: 등의 주머니
+        const s = mbGnawPose(r.pose, r.f);
+        const at = spotOn(r, s.x[2] - 0.6, s.y[2] - MB_GNAW_R[2] + 0.6);
         const lx = at.x;
         const ly = at.y;
         const flick = 0.85 + 0.15 * Math.sin(clock * 9 + e.id);
@@ -1325,11 +1235,10 @@ export function createBestiaryFx({ ctx, camera, particles, sprites, carried = nu
         ctx.globalAlpha = 0.9;
         ctx.drawImage(glowSprite('#fff4d0'), lx - 4 * r.s, ly - 4 * r.s, 8 * r.s, 8 * r.s);
       } else if (r.kind === 'burr' && r.k > 0) {
-        const cy = e.y + r.oy + (mobArtOf(e) === 'clam' ? mbClamMouth(1, r.f) : mbBurrCenter(1, 0)) * r.sy;
+        const cy = e.y + r.oy + mbBurrCenter(1, 0) * r.sy;
         const size = (18 + 18 * r.k) * r.s;
         ctx.globalAlpha = 0.25 + 0.45 * r.k;
         ctx.drawImage(glowSprite('#ff7a3a'), e.x + r.ox - size, cy - size, size * 2, size * 2);
-        if (mobArtOf(e) === 'clam') clamPearl(e.x + r.ox, cy, r.k * r.s);
       } else if (r.kind === 'king') {
         const v = vis.get(e);
         if (!v) continue;
@@ -1471,7 +1380,6 @@ export function createBestiaryFx({ ctx, camera, particles, sprites, carried = nu
     if (!shots || !shots.length) return;
     const base = ctx.getTransform();
     const a0 = base.a;
-    const pearl = look.art ? bxPearlSprite() : null; // 갯마을 조개가 쏘는 진주
     const spine = bxSpineSprite();
     const halo = glowSprite('#ff2d55');
     const L = BX_SPINE_LIFT;
@@ -1511,12 +1419,6 @@ export function createBestiaryFx({ ctx, camera, particles, sprites, carried = nu
       const c = s.vx / sp;
       const sn = s.vy / sp;
       const k = (s.r || 5) / 5;
-      if (s.look === 'pearl' && pearl) {
-        ctx.setTransform(base);
-        const size = 8.4 * k;
-        ctx.drawImage(pearl, s.x - size, s.y - L - size, size * 2, size * 2);
-        continue;
-      }
       // 기본 변환(카메라) × 회전: 탄마다 save/restore 없이 setTransform 한 번
       ctx.setTransform(a0 * c * k, a0 * sn * k, -a0 * sn * k, a0 * c * k, base.e + a0 * s.x, base.f + a0 * (s.y - L));
       ctx.drawImage(spine, -13, -6, 26, 12);
@@ -1533,7 +1435,7 @@ export function createBestiaryFx({ ctx, camera, particles, sprites, carried = nu
     for (let i = 0; i < recN; i++) {
       const r = recs[i];
       const e = r.e;
-      if (r.kind === 'burr' && e.state === 'charge') { if (mobArtOf(e) === 'clam') drawClamLanes(e, r, blinkOn); else drawBurrLanes(e, r, blinkOn); }
+      if (r.kind === 'burr' && e.state === 'charge') drawBurrLanes(e, r, blinkOn);
       else if (r.kind === 'owl' && e.state === 'mark') drawOwlMark(e, state, blinkOn);
       else if (r.kind === 'king') drawKingTele(e, blinkOn);
     }
@@ -1544,52 +1446,6 @@ export function createBestiaryFx({ ctx, camera, particles, sprites, carried = nu
       const r = recs[i];
       if (r.e.elite) drawCrown(r);
     }
-  }
-
-  // 조개 입 안에서 커지는 진주(쏠 것이 무엇인지 보인다)
-  function clamPearl(x, y, k) {
-    ctx.globalCompositeOperation = 'source-over';
-    ctx.globalAlpha = 1;
-    const size = 3 + 8 * k;
-    ctx.drawImage(bxPearlSprite(), x - size, y - size, size * 2, size * 2);
-    ctx.globalCompositeOperation = 'screen';
-  }
-
-  // 조개: 겨눈 쪽으로 부챗살(진주가 날아갈 길). 찰수록 길어진다
-  function drawClamLanes(e, r, blinkOn) {
-    const k = r.k;
-    const white = (e.timer || 0) < BX_TELE_FLASH && blinkOn;
-    const spec = SHORE_MOBS.clam;
-    const count = e.elite ? spec.eliteShots : spec.shots;
-    const cx = e.x;
-    const cy = e.y - BX_SPINE_LIFT;
-    const r0 = 24 * r.s;
-    const r1 = r0 + 26 + 96 * k;
-    const lanes = () => {
-      ctx.beginPath();
-      for (let i = 0; i < count; i++) {
-        const a = (e.aimA || 0) + (i - (count - 1) / 2) * spec.spread;
-        const c = Math.cos(a);
-        const s = Math.sin(a);
-        ctx.moveTo(cx + c * r0, cy + s * r0);
-        ctx.lineTo(cx + c * r1, cy + s * r1);
-        // 화살촉
-        ctx.moveTo(cx + c * (r1 - 9) - s * 5, cy + s * (r1 - 9) + c * 5);
-        ctx.lineTo(cx + c * r1, cy + s * r1);
-        ctx.lineTo(cx + c * (r1 - 9) + s * 5, cy + s * (r1 - 9) - c * 5);
-      }
-      ctx.stroke();
-    };
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-    ctx.strokeStyle = 'rgba(30,6,6,0.55)';
-    ctx.lineWidth = 6;
-    lanes();
-    ctx.strokeStyle = white ? VX_FOE.hot : VX_FOE.line;
-    ctx.globalAlpha = white ? 1 : 0.5 + 0.5 * k;
-    ctx.lineWidth = white ? 3.4 : 2.8;
-    lanes();
-    ctx.globalAlpha = 1;
   }
 
   function drawBurrLanes(e, r, blinkOn) {
@@ -1774,17 +1630,7 @@ export function createBestiaryFx({ ctx, camera, particles, sprites, carried = nu
     let ex = 0;
     let ey = 0;
     let scale = r.s;
-    if (r.sunk) return; // 갯벌에 잠긴 조개
-    const art = mobArtOf(e);
-    switch (r.kind !== 'old' && art !== e.kind ? 'look' : r.kind) {
-      case 'look': {
-        // 마을마다 다른 모습: 눈 자리는 그림이 안다
-        if (e.kind === 'gnawer' && hiddenByTower(e)) return;
-        const at = mbEyeAt(art, r.pose, r.f);
-        ex = at.x;
-        ey = at.y;
-        break;
-      }
+    switch (r.kind) {
       case 'gnawer': {
         if (hiddenByTower(e)) return;
         const s = mbGnawPose(r.pose, r.f);
@@ -1818,10 +1664,9 @@ export function createBestiaryFx({ ctx, camera, particles, sprites, carried = nu
         return;
       case 'old': {
         // 우두머리 나방·꼬리물이·재덩이: renderer와 같은 눈 자리 × 1.6
-        const name = mobArtOf(e);
-        const art = SP_MOB_ART[name];
+        const art = SP_MOB_ART[e.kind];
         if (!art) return;
-        const at = mbEyeAt(name, r.pose, r.f);
+        const at = mbEyeAt(e.kind, r.pose, r.f);
         const w0 = spotOn(r, at.x * art, at.y * art);
         const eye = mbEyeSprite(spec, e.sleep > 0, deepNow);
         const w = eye.w * r.sx * 0.9;
@@ -1842,7 +1687,7 @@ export function createBestiaryFx({ ctx, camera, particles, sprites, carried = nu
   function drawCrown(r) {
     const e = r.e;
     const v = vis.get(e);
-    const kind = r.kind === 'king' ? 'kingBurr' : mobArtOf(e);
+    const kind = r.kind === 'king' ? 'kingBurr' : e.kind;
     const head = (BX_HEAD[kind] || 30) * r.s + (r.kind === 'owl' ? r.alt : 0);
     const bob = Math.sin(clock * 3 + e.id) * 1.5;
     const top = e.y - head - 6 + bob;
@@ -2057,7 +1902,7 @@ export function createBestiaryFx({ ctx, camera, particles, sprites, carried = nu
         if (d < bestD) { bestD = d; best = e; }
       }
       if (best && bxEdgeSpot(camera, w, h, best.x, best.y - 14, spot)) {
-        bxEdgeBadge(ctx, spot.x, spot.y, spot.angle, look.gnawIcon, '#ff9a4a', clock < gnawAlertUntil, false, clock);
+        bxEdgeBadge(ctx, spot.x, spot.y, spot.angle, 'gnaw', '#ff9a4a', clock < gnawAlertUntil, false, clock);
         used++;
       }
     }
@@ -2114,21 +1959,8 @@ const BX_SHEETS = {
 const BX_EYE = { gnawer: MB_EYES.gnawer, burr: MB_EYES.burr, apple: MB_EYES.apple, worm: MB_EYES.worm, owl: MB_EYES.owl, moth: MB_EYES.moth, biter: MB_EYES.biter, lump: MB_EYES.lump };
 // 마을별 생김새 묶음: 그림·눈·처치 조각 색·왕밤송이 빛·도둑 배지 아이콘. big = 우두머리 큰 그림 캐시
 const BX_NIGHT_LOOK = {
-  // v0.33 갯마을: art = 옛 종류(나방 · 꼬리물이 · 잿덩이)의 그림 이름. 사과 · 애벌레는 이 마을에 없다
-  shore: {
-    art: { moth: 'crab', biter: 'skipper', lump: 'hermit' },
-    sheets: {
-      gnawer: bxSheet(56, 50, 42, 2, mbDrawStarfish, false, MB_STEPS.starfish),
-      burr: bxSheet(62, 66, 56, 3, mbDrawClam, false, MB_STEPS.clam),
-      owl: bxSheet(98, 76, 42, 1, mbDrawGull, false, MB_STEPS.gull),
-    },
-    eye: { gnawer: MB_EYES.starfish, burr: MB_EYES.clam, owl: MB_EYES.gull, moth: MB_EYES.crab, biter: MB_EYES.skipper, lump: MB_EYES.hermit },
-    big: {}, owlIcon: 'gull', gnawIcon: 'starfish',
-    kingGlow: '#ff5a3a', kingSpark: '#ff8a3a', kingLight: ['#ffb04a', '#ff5a2a'],
-    puff: { gnawer: '#452a86', juice: '#ffb6c8', feather: '#8f9ecb', featherLight: '#ffffff', owlSpark: '#ffc23a', kingHusk: '#84697a', kingHuskDark: '#5e4a58' },
-  },
   orchard: {
-    sheets: BX_SHEETS, eye: BX_EYE, big: {}, owlIcon: 'owl', gnawIcon: 'gnaw',
+    sheets: BX_SHEETS, eye: BX_EYE, big: {}, owlIcon: 'owl',
     kingGlow: '#ff5a3a', kingSpark: '#ff8a3a', kingLight: ['#ffb04a', '#ff5a2a'],
     puff: { gnawer: '#2c3a5e', husk: '#a89e48', nut: '#8e4a22', fruit: '#8a2232', juice: '#d8ff8a', worm: '#f4c0b8', wormSpark: '#ff9ac0', feather: '#8a8ea8', featherLight: '#e2d6bc', owlSpark: '#ffc23a', kingHusk: '#a89e48', kingHuskDark: '#6c6830' },
   },

@@ -8,15 +8,16 @@ import { loseHeat, heatShield } from './heat.js';
 import { threadShield } from './thread.js';
 
 import { webSlowAt } from './webs.js';
-import { tideSlowAt } from './tideField.js';
 import { emberBlock } from './emberMult.js';
+import { voyageMove } from './voyageHelm.js';
 
 export function updatePlayer(state, dt, input) {
+  if (state.voyage) { voyageMove(state, dt, input); return; }
   const player = state.player;
   const magnitude = Math.min(1, Math.hypot(input.x, input.y));
   // v0.17 다올(감고 다니는 캐릭터)은 조금 빠르다
   // v0.19 가벼운 신(장비 speed)이 더한다. v0.21 거미줄 판 위에서는 ×ENEMIES.spider.webSlow(webs.js)
-  const speed = PLAYER.speed * (state.experiment === 'weaver' ? WEAVER.speedScale : 1) * gearMult(state, 'speed') * webSlowAt(state, player.x, player.y) * tideSlowAt(state, player.x, player.y); // v0.33 갯마을 물속은 느리다
+  const speed = PLAYER.speed * (state.experiment === 'weaver' ? WEAVER.speedScale : 1) * gearMult(state, 'speed') * webSlowAt(state, player.x, player.y);
   const targetVx = magnitude > 0 ? (input.x / Math.max(magnitude, 1e-6)) * magnitude * speed : 0;
   const targetVy = magnitude > 0 ? (input.y / Math.max(magnitude, 1e-6)) * magnitude * speed : 0;
   // 빠르게 붙되 순간 정지·출발이 딱딱하지 않게 짧은 가감속을 준다. v0.19: 18 → 26, 반대로 돌 때 34(방향 전환이 굼뜨지 않게)
@@ -34,7 +35,8 @@ export function updatePlayer(state, dt, input) {
 
 export function hurtPlayer(state, cause) {
   const player = state.player;
-  if (player.inv > 0 || state.phase !== 'playing') return false;
+  if (player.inv > 0 || state.phase !== 'playing' || state.arena) return false; // 시험장에서는 다치지 않는다
+  if (state.voyage && state.t < state.voyage.safeUntil) return false; // v0.35 충파로 달려드는 동안과 막 부순 뒤에는 무엇에도 다치지 않는다
   // 스침 불꽃: 열기 25 이상이면 하트 대신 열기가 흩어진다(방패)
   if (heatShield(state)) {
     player.inv = PLAYER.invulnerable;
@@ -53,7 +55,7 @@ export function hurtPlayer(state, cause) {
     showRuleTip(state, 'threadShield', '실이 대신 끊어졌습니다', 2.4);
     return true;
   }
-  // v0.33 물방울 방패(왕집게의 능력): 방패가 대신 터진다
+  // v0.33 물방울 방패(보스 능력): 방패가 대신 터진다
   if (emberBlock(state)) {
     player.inv = PLAYER.invulnerable;
     return true;

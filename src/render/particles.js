@@ -9,6 +9,7 @@ const glowCache = new Map();
 // 색별 방사형 빛 스프라이트를 한 번만 만들어 두고 drawImage로 재사용한다.
 const glowCache64 = new Map(); // 기본 크기(64)는 문자열 키를 만들지 않고 색으로 바로 찾는다(입자마다 매 프레임 부르는 경로)
 export function glowSprite(color, size = 64) {
+  if (color.length === 9) color = color.slice(0, 7); // 각성한 무기의 색(#rrggbbff): 번짐은 그 속성 색 그대로
   if (size === 64) {
     const hit = glowCache64.get(color);
     if (hit) return hit;

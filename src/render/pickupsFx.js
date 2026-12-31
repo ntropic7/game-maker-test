@@ -262,6 +262,13 @@ export function createPickupsFx({ ctx, camera, particles, sprites }) {
     for (const l of lights) if (l.on && (l.t += dt) > l.dur) l.on = false;
     if (!state) return;
     pickLantern(state);
+    // 피오에게 날아오는 속성 상자: 그 속성 빛이 꼬리로 남는다
+    for (const pk of state.pickups) {
+      if (!pk.el || !pk.fly || pk.kind === 'mote') continue;
+      const color = taColor(pk.el);
+      particles.spawn({ kind: 'glow', x: pk.x + (Math.random() - 0.5) * 10, y: pk.y - 16 + (Math.random() - 0.5) * 10, size: 15, endSize: 2, life: 0.4, color });
+      particles.spawn({ kind: 'spark', x: pk.x, y: pk.y - 16, vx: (Math.random() - 0.5) * 90, vy: (Math.random() - 0.5) * 90, size: 2, life: 0.35, color });
+    }
     // 켜진 등롱에서 가끔 불티가 오른다(화면 안만)
     const lanterns = state.lanterns;
     if (lanterns && Math.random() < dt * 3 * (1 - busy * 0.6)) {

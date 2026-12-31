@@ -8,9 +8,7 @@ const ebPeople = line => {
 export function emberOn(state, id) {
   return Boolean(state.embers && state.embers.on && state.embers.on[id]);
 }
-// 이번 판에 주운 진주(갯마을 물때, core/tide.js)
-export const emberPearls = state => (state.stats && state.stats.tide ? state.stats.tide.pearls : 0);
-// 물방울 방패(왕집게의 능력): 방패가 있으면 하트 대신 방패가 터진다(player.hurtPlayer가 부른다). 터지는 물결은 emberRun.js가 다음 틱에 낸다
+// 물방울 방패: 방패가 있으면 하트 대신 방패가 터진다(player.hurtPlayer가 부른다). 터지는 물결은 emberRun.js가 다음 틱에 낸다
 export function emberBlock(state) {
   const embers = state.embers;
   const spec = embers && embers.on && embers.on.guard;
@@ -20,18 +18,22 @@ export function emberBlock(state) {
   embers.guard.at = state.t + spec.every;
   return true;
 }
+// v0.36 바다는 화면이 0.86배로 멀어지고 배가 벌레보다 크다. 무기를 뭍의 크기 그대로 두면 작아 보이고 배 한 척을 스치기만 한다
+const EB_SEA_SIZE = 1.2;
 export function emberMult(state, key) {
   const on = state.embers && state.embers.on;
-  if (!on) return 1;
-  let mult = 1;
+  let mult = state.voyage && key === 'damage' ? state.voyage.arms : 1; // v0.35 바다의 배는 단단하고 띄엄띄엄 온다: 고른 무기가 함포에 묻히지 않게
+  if (state.voyage && key === 'area') mult = EB_SEA_SIZE;
+  if (!on) return mult;
   if (key === 'damage') {
     if (on.crowd) mult *= 1 + Math.min(on.crowd.max, on.crowd.per * ebPeople(state.line));
     if (on.solo && !state.line.length) mult *= on.solo.damage;
     if (on.glass) mult *= on.glass.damage;
-    if (on.pearl) mult *= 1 + Math.min(on.pearl.max, on.pearl.per * emberPearls(state));
   } else if (key === 'speed') {
     if (on.solo && !state.line.length) mult *= on.solo.speed;
     if (on.surf && state.embers.surf) mult *= 1 + on.surf.speed * state.embers.surf.k;
+  } else if (key === 'cooldown') {
+    if (on.drum && state.voyage && state.voyage.drumUntil > state.t) mult /= 1 + state.voyage.drumK; // v0.35 전투북: 배를 부순 뒤 잠깐
   } else if (key === 'mote') {
     if (on.greed) mult *= on.greed.light;
   } else if (key === 'crowdRate') {

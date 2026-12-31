@@ -10,6 +10,7 @@
 //     [--log=경로.jsonl]  한 판 끝날 때마다 한 줄씩 덧붙인다(도는 중에도 --from으로 읽을 수 있다)
 //     [--sharp[=15]]  오너처럼 잘 피하는 봇(scripts/sharp-bot.mjs, 숫자는 반응 시간 틱). v0.32부터 난이도는 이 봇으로 맞춘다:
 //       기본 봇은 한 밤에 하트를 9개쯤 잃어서(오너는 3개) 그 봇에 맞추면 오너에게는 쉽다(테스트 #11)
+//     [--evo=2]  한 판에 진화할 수 있는 수를 이것으로 못박는다(적지 않으면 그 성장 단계에서 산 만큼)
 //   --budget = 이만큼(초) 지나면 새 판을 시작하지 않고 그때까지 것으로 표를 낸다. --from=a.json,b.json = 나눠 돌린 것을 합쳐 표만 다시 낸다
 // 칸 = 성장단계:스테이지단계(성장단계는 meta-sim STAGES: none · 0 · early · mid · end)
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
@@ -29,21 +30,21 @@ const formArg = text => (typeof text === 'string' && text.includes(':') ? Object
 const med = list => (list.length ? [...list].sort((a, b) => a - b)[Math.floor(list.length / 2)] : null);
 
 async function worker() {
-  const { jobs, src, embers, forms, form, open, until, draft, sharp } = workerData;
+  const { jobs, src, embers, forms, form, open, until, draft, sharp, evo } = workerData;
   const base = await loadCore(resolve(ROOT, src));
   const core = sharp ? { ...base, bot: { ...base.bot, createBot: strategy => createSharpBot(base, strategy, { lag: sharp }) } } : base;
   const api = growthApi(base);
   const { emberOpenIds } = await import(pathToFileURL(resolve(ROOT, src, 'core/embers.js')).href).catch(() => ({ emberOpenIds: null }));
-  const { kitOpenIds } = await import(pathToFileURL(resolve(ROOT, src, 'core/kit.js')).href).catch(() => ({ kitOpenIds: null }));
   for (const job of jobs) {
     if (Date.now() > until) break;
     const stage = STAGES[job.stage];
-    const meta = stage.meta === false ? null : api.metaFor(stageProfile(api, job.stage, job.char).profile, job.char);
+    const profile = stageProfile(api, job.stage === 'none' ? '0' : job.stage, job.char).profile;
+    const meta = stage.meta === false ? null : api.metaFor(profile, job.char);
     const plan = job.seed % 2 === 1 ? { event: 'market', slot80: 'dodam' } : { event: 'grandkids', slot80: job.seed % 4 === 0 ? 'rang' : 'dodam' };
     const spec = { char: job.char, seed: job.seed, firstNight: false, ...plan, meta, step: job.step, difficulty: job.step === 5 ? 'deep' : 'normal', forms, form };
     if (emberOpenIds) spec.embers = embers ? { open: open || emberOpenIds(job.step - 1), avoid: [] } : null;
-    // v0.28 주워 쓰는 판(기본). --no-draft면 v0.27 규칙. 무기는 그 단계까지 깬 만큼 열려 있다
-    if (draft && kitOpenIds) Object.assign(spec, { draft: { open: kitOpenIds(job.step - 1), avoid: [] }, forms: false, start: draft === true ? undefined : String(draft) });
+    // v0.28 주워 쓰는 판(기본). --no-draft면 v0.27 규칙. v0.36 무기와 진화 횟수는 그 성장 단계까지 산 만큼(meta-sim STAGES의 seals · arms · evo)
+    if (draft && base.save.draftOptions) Object.assign(spec, { draft: { ...base.save.draftOptions(profile), avoid: [], ...(evo ? { evoMax: evo } : null) }, forms: false, start: draft === true ? undefined : String(draft) });
     const { rec } = playNight(core, api, spec);
     parentPort.postMessage({ ...job, rec });
   }
@@ -93,7 +94,7 @@ async function main() {
     for (const r of results) if (!cells.some(c => c.stage === r.stage && c.step === r.step)) cells.push({ stage: r.stage, step: r.step });
   }
   if (!from) await Promise.all(Array.from({ length: count }, (_, w) => new Promise((done, fail) => {
-    const t = new Worker(fileURLToPath(import.meta.url), { workerData: { jobs: jobs.filter((_, i) => i % count === w), src: String(arg('src', 'src')), embers: !arg('no-embers', false), sharp: arg('sharp', false) === true ? 15 : Number(arg('sharp', 0)), forms: !arg('no-forms', false), draft: arg('no-draft', false) ? false : arg('start', true), form: formArg(arg('form', null)), open: arg('open', null) ? String(arg('open', '')).split(',') : null, until: started + Number(arg('budget', 100)) * 1000 } });
+    const t = new Worker(fileURLToPath(import.meta.url), { workerData: { jobs: jobs.filter((_, i) => i % count === w), src: String(arg('src', 'src')), embers: !arg('no-embers', false), sharp: arg('sharp', false) === true ? 15 : Number(arg('sharp', 0)), forms: !arg('no-forms', false), draft: arg('no-draft', false) ? false : arg('start', true), form: formArg(arg('form', null)), open: arg('open', null) ? String(arg('open', '')).split(',') : null, evo: Number(arg('evo', 0)) || 0, until: started + Number(arg('budget', 100)) * 1000 } });
     t.on('message', r => {
       results.push(r);
       if (log) appendFileSync(resolve(ROOT, log), `${JSON.stringify(r)}\n`);

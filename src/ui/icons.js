@@ -23,6 +23,9 @@ export const ICONS = {
   people: '<circle cx="8" cy="8" r="3"/><circle cx="16.5" cy="9" r="2.5"/><path d="M3 20a5 5 0 0 1 10 0M13 20a4 4 0 0 1 8 0"/>',
   house: '<path d="M4 11 12 4l8 7v9H4Z"/><path d="M10 20v-5h4v5"/>',
   arrow: '<path d="M5 12h14M13 6l6 6-6 6"/>',
+  // v0.36 대장간: 제한 없음 · 닫기 · 시험장
+  infinity: '<path d="M12 12c-2-2.8-3.6-4.2-5.6-4.2a4.2 4.2 0 0 0 0 8.4c2 0 3.6-1.4 5.6-4.2 2-2.8 3.6-4.2 5.6-4.2a4.2 4.2 0 0 1 0 8.4c-2 0-3.6-1.4-5.6-4.2Z"/>',
+  target: '<circle cx="12" cy="12" r="8.6"/><circle cx="12" cy="12" r="4.1"/><path d="M12 1.8v4M12 18.2v4M1.8 12h4M18.2 12h4"/>',
   // ── v0.12 금빛 등불(진화 4 · 금빛 선물 3 · 심지) ──
   // 별가루 부채: 갈래 빛이 부채처럼 펼쳐지고 끝에 별 파편
   'evo-split': '<path d="M12 21 5.2 10.6M12 21V7.8M12 21l6.8-10.4"/><path d="M5.2 10.6a9.4 9.4 0 0 1 13.6 0"/><path d="M5 2.6v3.6M3.2 4.4h3.6M19 2.6v3.6M17.2 4.4h3.6"/>',
@@ -299,7 +302,7 @@ export const UI_EYES = '<svg viewBox="0 0 16 10" aria-hidden="true"><circle cx="
 
 // 금빛 도감 칸 → 아이콘, 사건 → 아이콘
 export const UI_CODEX_ICON = { split: 'evo-split', tailLantern: 'evo-tail', knot: 'evo-knot', echo: 'evo-echo', bread: 'gold-bread', cannon: 'gold-cannon', lullaby: 'gold-lullaby' };
-export const UI_EVENT_ICON = { market: 'drum', grandkids: 'child', boat: 'boat' };
+export const UI_EVENT_ICON = { market: 'drum', grandkids: 'child' };
 
 // 이름 있는 주민과 주인공의 얼굴. v0.29: 화면마다 따로 그리던 점 눈 얼굴을 버리고 판 안 그림을 당겨 구운 얼굴(portraitArt.js)을 쓴다.
 // 자리 크기는 전처럼 감싸는 칸의 svg 규칙이 정한다. known이 거짓이면 아직 못 만난 사람의 그림자

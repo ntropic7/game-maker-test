@@ -90,6 +90,7 @@ export function createBossStage({ ctx, camera, particles }) {
   let fight = 0; // 전투 카메라 0 → 1
   let muted = false;
   let reduce = false;
+  let wet = null; // v0.35 바다의 보스: 먼지와 진흙 대신 물이 솟는다. wet(x, y, n, power)
   let waiting = null; // 등장을 기다리는 보스(카드 창이 닫히면 시작한다): 그때까지 보이지 않는다
   let gained = 0; // 주인공 둘레를 도는 불씨 수(날아와 닿은 것만)
   let home = null; // 새벽에 등대로 돌아가는 불씨 { x, y(등실), t, n, in(들어간 수) }
@@ -111,10 +112,11 @@ export function createBossStage({ ctx, camera, particles }) {
   const signal = (type, kind, extra) => out.push(extra ? { type, kind, ...extra } : { type, kind });
 
   // ── 등장 ──
+  const bsSize = (kind, e) => e.artSize || (e.radius || BA_R[kind]) / BA_R[kind];
   function startIntro(kind, e, long) {
     waiting = null;
     if (muted || !BA_R[kind]) return false;
-    const s = (e.radius || BA_R[kind]) / BA_R[kind];
+    const s = bsSize(kind, e);
     intro = { kind, e, x: e.x, y: e.y, s, t: 0, tm: long ? BS_INTRO.long : BS_INTRO.short, fired: 0, long };
     signal('introStart', kind, { long });
     return true;
@@ -142,10 +144,12 @@ export function createBossStage({ ctx, camera, particles }) {
     fire();
   }
   function dustRing(x, y, n, speed) {
+    if (wet) { wet(x, y, Math.ceil(n * 0.4), speed / 260); return; }
     particles.burst(x, y - 4, n, { kind: 'smoke', color: 'rgba(120,104,90,0.42)', speed, life: 0.9, size: 13, endSize: 30, additive: false });
   }
-  // 갯벌에서 솟는 보스 둘레로 튀는 진흙
+  // 물에서 솟는 보스 둘레로 튀는 물
   function mudUp(sc, n, power) {
+    if (wet) { wet(sc.x, sc.y, Math.max(2, Math.ceil(n * 0.7)), power); return; }
     dustRing(sc.x, sc.y, Math.ceil(n * 0.6), 190 * power);
     particles.burst(sc.x, sc.y - 6, n, { kind: 'shard', color: '#6d6a74', speed: 330 * power, life: 0.8, size: 3.6, gravity: 560, spin: 9, additive: false });
     particles.burst(sc.x, sc.y - 6, Math.ceil(n * 0.6), { kind: 'shard', color: '#9fd0e2', speed: 280 * power, life: 0.6, size: 2.6, gravity: 520, additive: false });
@@ -304,10 +308,17 @@ export function createBossStage({ ctx, camera, particles }) {
 
   // ── 처치 ──
   // n = 이제까지 되찾은 불씨 수(이번 것 포함). quick = 떨림 없이 바로 터진다(봇 · 빨리 감기)
-  function startDeath(kind, e, n) {
+  // sea = v0.35 들이받아 부순 바다의 보스: 떨림 없이 그 자리에서 터지고(폭발과 가라앉는 몸은 voyageBossFx.js), 판은 잠깐만 멈춘다
+  function startDeath(kind, e, n, sea = false) {
     if (!BA_R[kind]) return;
+    if (sea) {
+      intro = null;
+      death = { kind, x: e.x, y: e.y, s: bsSize(kind, e), t: BS_DEATH.shake, held: !muted, pose: null, n: 0, fired: 0, ex: 0, ey: 0, gone: true, sea: true };
+      signal('deathStart', kind, { n: 0 });
+      return;
+    }
     const last = baPoseFor(e);
-    const s = (e.radius || BA_R[kind]) / BA_R[kind];
+    const s = bsSize(kind, e);
     const pose = baPose({ ...last, x: e.x, y: e.y, s, alt: 0, roll: 0, sx: 1, sy: 1, open: 1, eyes: 1, white: 0, crouch: 0, go: 0, hop: 0, sway: 0, mode: BS_LAST[kind] || 'still', k: 1, phase2: true, sink: 0, bare: false, aim: 0, shadow: 1 });
     intro = null;
     death = { kind, x: e.x, y: e.y, s, t: muted ? BS_DEATH.shake : 0, held: !muted, pose, n, fired: 0, ex: 0, ey: 0, gone: false };
@@ -334,6 +345,7 @@ export function createBossStage({ ctx, camera, particles }) {
       for (let i = 0; i < 3; i++) beat(d, 4 + i, shake * (0.12 + i * 0.3), () => signal('crack', d.kind, { i }));
       return;
     }
+    if (d.sea) beat(d, 0, shake, () => signal('boom', d.kind, { n: 0 }));
     beat(d, 0, shake, () => {
       addTrauma(camera, 1);
       addFlash(camera, reduce ? 0.35 : 0.8, '#fff0c0');
@@ -465,7 +477,7 @@ export function createBossStage({ ctx, camera, particles }) {
       v.dark = since < 0 ? p0 : lerp(1, 0.18, clamp(since / 0.14, 0, 1)) * (1 - p3);
     } else if (death && death.held && death.t < BS_DEATH.shake + BS_DEATH.back) {
       const d = death;
-      const inK = easeOutCubic(clamp(d.t / 0.35, 0, 1));
+      const inK = d.sea ? easeOutCubic(clamp((d.t - BS_DEATH.shake) / 0.12, 0, 1)) * 0.5 : easeOutCubic(clamp(d.t / 0.35, 0, 1));
       const outK = easeInOutSine(clamp((d.t - BS_DEATH.shake - 0.1) / (BS_DEATH.back - 0.1), 0, 1));
       v.on = true;
       v.follow = inK * (1 - outK) * 0.82;
@@ -626,6 +638,7 @@ export function createBossStage({ ctx, camera, particles }) {
     drawOver,
     drawOrbit,
     addLights,
+    onWater: splash => { wet = splash || null; },
     mute: on => { muted = Boolean(on); },
     calm: on => { reduce = Boolean(on); },
     goHome,

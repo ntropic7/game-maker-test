@@ -1,7 +1,6 @@
 // 몹 한 마리의 지금 몸짓: 걸음의 몇째 장인가, 어느 쪽을 보나, 몸이 얼마나 기울고 밀리나.
 // 전에는 시계로만 장을 넘겨 빠른 몹은 발이 땅에서 미끄러지고, 오르내릴 때도 옆모습 그대로 밀려다녔다(오너 테스트 #9: 그림이 그냥 좌우로 상하로 움직이는 것 같다).
 // 몸(조명 아래)과 눈(조명 위)을 따로 그리므로 한 프레임에 한 번만 셈해 둘이 나눠 쓴다. 게임 상태는 읽기만 한다.
-import { SHORE_MOBS } from '../core/config.js';
 import { TAU } from '../core/math.js';
 import { gaitSpeed } from './gait.js';
 import { MB_STEPS, mbHopSlip } from './mobArt.js';
@@ -25,29 +24,22 @@ const MG_STEP = Object.freeze({
   bat: [{ hz: 3.1 }],
   starbug: [{ stride: 27, most: 2.6 }, { hz: 1.3 }],
   spiderEgg: [{ hz: 0.8 }, { hz: 2 }],
-  // v0.33 갯마을(짱뚱어의 튀기와 해파리의 갓은 판의 시각에 맞춘다: 아래 mgBeat)
-  crab: [{ stride: 27, most: 3.4 }],
-  skipper: [{ hz: 1.6 }, { hz: 1.6 }, { stride: 80, most: 3.6 }],
-  hermit: [{ stride: 40, most: 1.4 }, { hz: 0.9 }],
-  starfish: [{ stride: 26, most: 2 }, { hz: 1.5 }],
-  clam: [{ hz: 0.5 }, { hz: 1 }, { hz: 0.9 }],
-  gull: [{ hz: 1.3 }, { hz: 2.2 }, { hz: 1.8 }],
-  octo: [{ stride: 34, most: 2 }, { hz: 0.8 }, { hz: 1.2 }],
-  jelly: [{ hz: 0.54 }, { hz: 3 }, { hz: 0.5 }],
-  mantis: [{ stride: 30, most: 2.8 }, { hz: 0.9 }, { stride: 96, most: 3.6 }, { hz: 0.6 }],
+  // 갯마을 바다(해파리의 갓은 판의 시각에 맞춘다: 아래 mgBeat)
+  fish: [{ hz: 2.2 }],
+  octo: [{ stride: 34, most: 2 }],
+  jelly: [{ hz: 0.54 }],
 });
-// 규칙이 정한 박자를 그림이 그대로 따라야 하는 몹: 튀어 오른 그림일 때 앞으로 나아가고, 갓을 오므릴 때 쭉 미끄러진다
+// 판의 시각으로 도는 몹: 멈추면 함께 멈춘다
 const mgBeat = Object.freeze({
-  skipper: (e, pose) => (pose === 0 ? mgState / SHORE_MOBS.skipper.hop + (e.phase || 0) : -1),
-  jelly: (e, pose) => (pose === 0 ? (mgState * 3.4 + (e.id || 0)) / TAU + 0.5 : -1),
+  jelly: e => (mgState * 3.4 + (e.id || 0)) / TAU + 0.5,
 });
 // 옆모습 몹은 오르내릴 때 머리를 가는 쪽으로 숙이거나 든다(가는 각도의 몫). 달려들 때는 더 크게 튼다
-const MG_PITCH = Object.freeze({ biter: 0.34, boar: 0.3, gnawer: 0.3, worm: 0.36, hopper: 0.3, starbug: 0.2, skipper: 0.3, mantis: 0.24 });
-const MG_CHARGE = Object.freeze({ biter: 0.62, boar: 0.5, skipper: 0.62, mantis: 0.44 });
+const MG_PITCH = Object.freeze({ biter: 0.34, boar: 0.3, gnawer: 0.3, worm: 0.36, hopper: 0.3, starbug: 0.2 });
+const MG_CHARGE = Object.freeze({ biter: 0.62, boar: 0.5 });
 // 앞모습 몹은 가는 쪽으로 몸을 기울인다
-const MG_BANK = Object.freeze({ moth: 0.2, wisp: 0.16, owl: 0.2, spider: 0.05, spiderling: 0.12, burr: 0.08, bat: 0.2, crab: 0.05, starfish: 0.1, gull: 0.18, octo: 0.06, jelly: 0.22 });
+const MG_BANK = Object.freeze({ moth: 0.2, wisp: 0.16, owl: 0.2, spider: 0.05, spiderling: 0.12, burr: 0.08, bat: 0.2, fish: 0.05, octo: 0.06, jelly: 0.22 });
 // 맞는 순간 밀리고 눌리는 정도(가벼운 몹은 크게, 무거운 몹은 조금)
-const MG_LIGHT = Object.freeze({ moth: 1.15, biter: 0.8, lump: 0.4, gnawer: 0.9, burr: 0.75, apple: 0.8, worm: 1, owl: 0.7, spider: 0.6, spiderling: 1.2, wisp: 1, boar: 0.5, hopper: 1, bat: 1.2, starbug: 0.6, spiderEgg: 0.5, crab: 1.1, skipper: 0.9, hermit: 0.35, starfish: 0.9, clam: 0.3, gull: 0.7, octo: 0.7, jelly: 1, mantis: 0.45 });
+const MG_LIGHT = Object.freeze({ moth: 1.15, biter: 0.8, lump: 0.4, gnawer: 0.9, burr: 0.75, apple: 0.8, worm: 1, owl: 0.7, spider: 0.6, spiderling: 1.2, wisp: 1, boar: 0.5, hopper: 1, bat: 1.2, starbug: 0.6, spiderEgg: 0.5, fish: 1, octo: 0.7, jelly: 1 });
 const MG_FLIP = 0.12; // 돌아서는 데 걸리는 시간
 const MG_HOLD = 0.28; // 돌아선 뒤 이만큼은 다시 돌아서지 않는다(코어의 facing은 나와 거의 같은 세로줄에 서면 프레임마다 뒤집힌다)
 const mgClamp = (v, m) => (v > m ? m : v < -m ? -m : v);
@@ -79,7 +71,7 @@ export function mobPose(e, kind, pose, want, now, frozen, size = 1) {
       const cap = s.most * dt;
       g.p += turn > cap ? cap + (turn - cap) * 0.3 : turn;
     } else g.p += s.hz * dt;
-    const beat = mgBeat[kind] ? mgBeat[kind](e, pose) : -1;
+    const beat = mgBeat[kind] ? mgBeat[kind](e) : -1;
     if (beat >= 0) g.p = beat;
     if (want !== g.dir && now - g.turned > MG_HOLD) {
       g.dir = want;
@@ -97,7 +89,7 @@ export function mobPose(e, kind, pose, want, now, frozen, size = 1) {
   if (MG_PITCH[kind]) {
     const charge = pose === 2 && MG_CHARGE[kind];
     tilt = shoved ? -0.16 : mgClamp(Math.atan2(g.dy, Math.abs(g.dx) + 10) * (charge || MG_PITCH[kind]), charge ? 0.72 : 0.34) * go;
-    if ((kind === 'boar' || kind === 'mantis') && pose === 1 && typeof e.angle === 'number') tilt = mgClamp(Math.atan2(Math.sin(e.angle), Math.abs(Math.cos(e.angle)) + 0.2) * 0.4, 0.5);
+    if (kind === 'boar' && pose === 1 && typeof e.angle === 'number') tilt = mgClamp(Math.atan2(Math.sin(e.angle), Math.abs(Math.cos(e.angle)) + 0.2) * 0.4, 0.5);
   } else if (MG_BANK[kind]) tilt = (g.dx / (g.v + 14)) * MG_BANK[kind] * g.dir;
   g.sway += (tilt - g.sway) * Math.min(1, dt * 11);
   g.tilt = g.sway;

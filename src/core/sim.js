@@ -39,7 +39,10 @@ import { nextFuse } from './fuse.js';
 import { updateTools } from './tools.js';
 import { updateElements } from './elements.js';
 import { kitLevelOf } from './kitDraft.js';
-import { setupTide, tideHud, updateTide } from './tide.js';
+import { startVoyage, stepVoyage } from './voyageStep.js';
+import { voySalute, voyageHud, voyageSummary } from './voyage.js';
+import { seaHud } from './voyageRoute.js';
+import { ARENA_EXP, setupArena, updateArena, arenaInput } from './arena.js';
 
 export const STEP = 1 / 60;
 const ZERO = { x: 0, y: 0 };
@@ -47,9 +50,11 @@ const ZERO = { x: 0, y: 0 };
 export function startNight(options = {}) {
   const state = createRun(options);
   state.grid = createGrid(state.world.width + 200, state.world.height + 200, 64);
-  setupNight(state);
-  setupTide(state); // v0.33 갯마을의 물때
-  setupNightEvent(state);
+  startVoyage(state); // v0.35 갯마을은 항해다(voyage*.js): 막 · 떼 · 사건표 대신 길을 따라간다
+  if (!state.voyage) {
+    setupNight(state);
+    setupNightEvent(state);
+  }
   if (state.experiment === 'thread' || state.experiment === 'weaver') setupThread(state);
   else if (state.experiment === 'graze') setupHeat(state);
   else if (state.experiment === 'builder') setupBuilder(state);
@@ -58,6 +63,11 @@ export function startNight(options = {}) {
   if (options.meta) applyMeta(state, options.meta);
   if (options.startItems) applyStartItems(state, options.startItems); // v0.32 엽전으로 산 시작 아이템
   return state;
+}
+
+// v0.36 시험장(arena.js): 조용한 과수원 밤에 고른 무기 하나만 들고 선다. meta = 그 캐릭터가 키운 힘(growth.metaFor), prev = 방금까지 돌던 시험장
+export function startArena({ char = 'pio', weapon = 'swatter', el = null, star = 0, awake = false, seed = 7, meta = null } = {}, prev = null) {
+  return setupArena(startNight({ seed, firstNight: false, experiment: ARENA_EXP[char], draft: { open: null }, meta }), { weapon, el, star, awake }, prev);
 }
 
 function rebuildGrid(state) {
@@ -84,6 +94,7 @@ export function stepNight(state, dt, input = ZERO) {
       updatePlayer(state, dt, { x: input.x * 0.4, y: input.y * 0.4 });
       recordTrail(state);
       updateLine(state, dt);
+      if (state.voyage) voySalute(state); // v0.35 바다에서는 축포를 쏜다
       // 새벽 끝 0.8초: 다음 마을의 실루엣과 뱃고동, 누리의 한마디(밤 정의의 teaser. 마지막 마을은 없다)
       if (!state.teaserShown && state.endTimer >= 2.6) {
         state.teaserShown = true;
@@ -101,25 +112,32 @@ export function stepNight(state, dt, input = ZERO) {
     return;
   }
   const scaled = dt * state.timeScale;
+  const calm = Boolean(state.arena); // v0.36 시험장: 밤의 시계 · 안내 · 등대가 쉰다
   state.t += scaled;
   rebuildGrid(state);
+  if (state.voyage) {
+    stepVoyage(state, dt, scaled, input); // v0.35 항해하는 밤은 한 틱의 차례가 다르다
+    return;
+  }
+  if (calm) input = arenaInput(state, scaled, input);
   updatePlayer(state, scaled, input);
   recordTrail(state);
-  if (state.thread) updateThread(state, scaled);
+  if (state.thread && !(calm && !state.arena.thread)) updateThread(state, scaled);
   updateLine(state, scaled);
   if (state.phase === 'playing') tryJoin(state);
   updateLost(state, scaled);
-  updateDirector(state, scaled);
-  updateMoru(state); // v0.21 대장장이 모루(성장 판에서 대장간이 닫혀 있을 때만, Core-M)
-  updateSealThieves(state); // v0.21 §5.1 봉인 도둑 부엉이(줄에 선 봉인 상자가 있을 때만, Core-M)
-  updateNightEvent(state, scaled);
-  updateTutorial(state, scaled);
-  updateFirstNightTips(state);
+  if (!calm) {
+    updateDirector(state, scaled);
+    updateMoru(state); // v0.21 대장장이 모루(성장 판에서 대장간이 닫혀 있을 때만, Core-M)
+    updateSealThieves(state); // v0.21 §5.1 봉인 도둑 부엉이(줄에 선 봉인 상자가 있을 때만, Core-M)
+    updateNightEvent(state, scaled);
+    updateTutorial(state, scaled);
+    updateFirstNightTips(state);
+  }
   updateEnemies(state, scaled);
   updateMidboss(state, scaled); // v0.19 중간 보스 왕밤송이(적 목록 안, 움직임·패턴은 midboss.js)
   updateBoss(state, scaled);
-  updateMoves(state, dt); // v0.33 보스 특기의 띠 · 고리(bossMoves.js)
-  updateTide(state, scaled); // v0.33 갯마을의 물때(tide.js)
+  updateMoves(state); // v0.33 보스 특기의 띠 · 고리(bossMoves.js)
   updateFiring(state, scaled);
   updatePioWeapons(state, scaled); // v0.18 피오 무기(반딧불 유도·회전 등불)
   if (state.builds) updateBuilder(state, scaled, input); // v0.18 도담 설치물(v0.19 멈춤 판정에 입력을 쓴다)
@@ -133,19 +151,22 @@ export function stepNight(state, dt, input = ZERO) {
   updateCannon(state, scaled);
   updateTwinCannon(state, scaled);
   updateHazards(state, scaled);
-  updateStep(state, scaled); // v0.27 단계 규칙(돌풍 · 별똥별 · 꺼져 가는 등대)
-  updateRaid(state); // v0.31 등대 습격(2단계부터)
-  if (state.experiment === 'graze') updateHeat(state, scaled, input);
-  if (state.experiment) updatePractice(state);
-  updateLighthouse(state, scaled);
-  updateBeacon(state, scaled); // v0.19 등대 불빛(튼튼한 등대 회복·최대치)
+  if (!calm) {
+    updateStep(state, scaled); // v0.27 단계 규칙(돌풍 · 별똥별 · 꺼져 가는 등대)
+    updateRaid(state); // v0.31 등대 습격(2단계부터)
+    if (state.experiment === 'graze') updateHeat(state, scaled, input);
+    if (state.experiment) updatePractice(state);
+    updateLighthouse(state, scaled);
+    updateBeacon(state, scaled); // v0.19 등대 불빛(튼튼한 등대 회복·최대치)
+  }
   updatePickups(state, scaled); // v0.19 빛 방울·상자·등롱
   updateFlares(state); // v0.26 등대 불길: 끝난 끌기 정리(flareEnd)
   settleEnemyDeaths(state); // v0.19 처치 뒤처리(사과 갈라짐·부엉이 주민 되찾기·우두머리 상자)와 중간 보스 거울(state.midboss)
   if (state.enemies.some(enemy => enemy.dead)) state.enemies = state.enemies.filter(enemy => !enemy.dead);
   state.combo.timer = Math.max(0, state.combo.timer - scaled);
   if (state.bubbles.length) state.bubbles = state.bubbles.filter(bubble => bubble.until > state.t);
-  updateMeet(state); // v0.23 처음 보는 것: 판에서 처음 만난 것마다 사건 meet(상태는 읽기만, 멈춤 · 카드는 main.js)
+  if (calm) updateArena(state, scaled);
+  else updateMeet(state); // v0.23 처음 보는 것: 판에서 처음 만난 것마다 사건 meet(상태는 읽기만, 멈춤 · 카드는 main.js)
   if (state.phase === 'dawn') state.result = 'dawn';
 }
 
@@ -204,7 +225,6 @@ export function hudSnapshot(state) {
     golds: state.stats.golds,
     offerGold: state.cards.offerGold,
     guard: state.player.guard,
-    tide: tideHud(state), // v0.33 갯마을 물때 { phase, left, k, n, wet, pearls } | null
     event: state.event ? {
       id: state.event.id,
       name: state.event.name,
@@ -239,12 +259,13 @@ export function hudSnapshot(state) {
     builds: buildCounts(state),
     weapons: Object.fromEntries(WEAPON_IDS.map(id => [id, weaponLevel(state, id)])),
     // v0.19 등대 불빛 { hp, maxHp, low, gnawers }
-    beacon: beaconSnapshot(state),
+    beacon: state.voyage ? null : beaconSnapshot(state),
     // v0.20 구조 목표 { rescued, goal, done, waiting(누리가 등대에서 기다림), need }
-    mission: missionSnapshot(state),
+    mission: state.voyage ? null : missionSnapshot(state),
+    voyage: voyageHud(state), // v0.35 항해: 배 단계 · 태운 사람 · 이어 부수기 · 단 장비 | null
     // v0.19 밤 장면: midboss {name, hp, phase2}|null · elites [{id, kind, hp}] · wave {index, kind, warning, active, dirX?, dirY?}
     // · threats {gnawers, owls} · bossDue(보스 오는 초) · marks [{kind: 'wave'|'elite'|'midboss'|'boss', at, index?, wave?}]
-    ...nightHud(state),
+    ...(state.voyage ? seaHud(state) : nightHud(state)),
     // v0.19 가방(Core-A): { weapons, gear, lighthouse, caravan, gifts } 항목마다 { id, name, icon, level, max, line, next, evolved, evoReady, evoGear, … }
     items: itemsHud(state),
     rerolls: state.cards.rerolls,
@@ -321,18 +342,18 @@ export function runSummary(state) {
     byCause: { ...(s.byCause || {}) },
     kinds: { ...(s.kinds || {}) }, // v0.19 종류별 처치(도감)
     // v0.20 구조 목표·랭크 { grade, score, parts[{id, label, max, score, note}], goal, rescued, missionMet }
-    mission: missionSnapshot(state),
+    mission: state.voyage ? null : missionSnapshot(state), // v0.35 항해에는 구출 목표가 없다
     missionAt: s.missionAt ?? null,
     dawnBlockedAt: s.dawnBlockedAt ?? null,
     rank: computeRank(state),
     startItems: s.startItems ? [...s.startItems] : [], // v0.32 엽전으로 산 시작 아이템
-    ...(s.tide ? { tide: { ...s.tide } } : null), // v0.33 갯마을: 바다가 쓸어 간 벌레 · 진주 · 연 조개 · 물에 맞은 수
+    ...(state.voyage ? { voyage: voyageSummary(state) } : null), // v0.35 항해: 배 · 태운 사람 · 들이받은 수
     goldN: goldThresholds(state).n,
     goldK: goldThresholds(state).k,
     nearMiss: s.nearMiss || 0,
     // 예고(130초)에 닿기 전에 판이 끝났으면 사건을 본 것으로 치지 않는다.
     event: state.event && state.event.stage !== 'scheduled' ? { id: state.event.id, success: state.event.success, golds: state.event.golds, bestK: state.event.bestK, kidsHome: state.event.kidsHome, kidsFound: state.event.kidsFound,
-      ...(state.event.crowdTotal ? { crowdHome: state.event.crowdHome } : null) } : null, // 장날 · 떠내려온 배: 등대로 데려온 사람 수
+      ...(state.event.crowdTotal ? { crowdHome: state.event.crowdHome } : null) } : null, // 장날: 등대로 데려온 사람 수
     slot80: state.options.slot80,
     night: state.night.id,
     difficulty: state.difficulty, // v0.20 'normal' | 'deep'(깊은 밤, Core-N)

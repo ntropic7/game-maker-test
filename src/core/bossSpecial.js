@@ -3,7 +3,7 @@
 //   왕밤송이   2 세 번 이어 구르기 · 3 밤송이 비 · 4 그림자 구르기 · 5 세 겹 가시
 //   왕거미     2 그네 타기 · 3 알 낳기 · 4 천장에서 덮치기 · 5 거미줄 감옥
 //   장수풍뎅이 2 날갯바람 · 3 별똥별 줄 · 4 불길 돌진 · 5 뿔로 땅 치기
-//   갯마을 보스 셋은 shoreSpecial.js
+//   바다의 보스 셋은 제 차례표를 따로 쓴다(voyageBoss.js)
 // 걷는 중에 차례가 오면(specialTry) 시작한다. 기본 공격을 바꿔 쓰는 것(구르기 · 가시 · 알 · 내려찍기 · 돌진)은 그 보스 파일이 hooks로 받아서 하고, 나머지는 여기서 한다(specialStep).
 // 상태: b.spCd = 다음 특기까지 · b.spN = 쓴 횟수 · b.sp = { id, t, n, … }(하는 중) · b.steady = 특기를 쓰는 동안(기절에 끊기지 않는다) · b.state 'rain' | 'swing' | 'jail' | 'wings' | 'starCall' | 'horn'(그림이 자세로 쓴다)
 // 사건: bossSpecial { id, kind, x, y } · windBlade { x, y, a, n } · 모양마다의 사건은 bossMoves.js · enemies.addHazard
@@ -13,7 +13,6 @@ import { emit, newId } from './run.js';
 import { stepInfo } from './difficulty.js';
 import { addHazard } from './enemies.js';
 import { addArc, addLane, addRing, arcAt, arcEase, bmAim, bmOwner, bmSet, clearMoves, warnMove } from './bossMoves.js';
-import { SS_START, SS_STEP } from './shoreSpecial.js';
 
 const BSP_TAU = Math.PI * 2;
 const spKind = b => (b.kind === 'boss' ? b.type : b.kind);
@@ -103,7 +102,6 @@ export function castShadows(state, b, warn) {
 }
 
 const SP_START = Object.freeze({
-  ...SS_START,
   burrRain(state, b, sp, spec) {
     bmSet(b, 'rain', spec.charge + spec.waves * spec.gap);
   },
@@ -133,7 +131,6 @@ const SP_START = Object.freeze({
 });
 
 const SP_STEP = Object.freeze({
-  ...SS_STEP,
   // 몸을 부풀렸다가 밤송이를 하늘로 뿜는다. 하나는 내가 가는 쪽, 나머지는 둘레에
   burrRain(state, b, sp, spec) {
     while (sp.n < spec.waves && sp.t >= spec.charge + sp.n * spec.gap) {

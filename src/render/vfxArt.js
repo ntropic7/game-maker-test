@@ -13,6 +13,8 @@ import { LI_FIRE, liArc, liDisc, liFireFrames, liNeedle, liRgba, liRing, liSmoke
 const VX_THEMES = Object.freeze({
   light: ['#7c3a12', '#ee8c30', '#ffc452', '#ffeaa8', '#fffdf2'],
   gold: ['#74400a', '#e6981e', '#ffcb3e', '#fff0a4', '#fffdf2'],
+  silver: ['#26356c', '#6d90e6', '#bdd3ff', '#ecf3ff', '#ffffff'], // 대장간 ★3 은빛
+  onyx: ['#160a2c', '#5d22c4', '#a546ff', '#ffd35a', '#fffbe6'], // 대장간 ★5 흑금: 보랏빛 몸에 금빛 심
   fire: ['#5c1710', '#dc4a1c', '#ff8a2c', '#ffcf58', '#fff6d2'],
   mint: ['#0e4450', '#1f9a90', '#58dcc2', '#c4fff0', '#ffffff'],
   shade: ['#1c0f2c', '#4a2c6e', '#8257b4', '#c9a2ee', '#f4e6ff'],
@@ -35,6 +37,9 @@ export function vxIsFoe(color) {
   }
   return v;
 }
+// 진화 전 무기의 빛은 대장간 모습(0 그대로 · 1 은빛 · 2 흑금)을 따른다: 쇠만이 아니라 벤 자취와 터짐까지 바뀐다(오너 테스트 #13 "무기강화로 외형 이펙트도")
+export const VX_FORGED = Object.freeze(['light', 'silver', 'onyx']);
+export const vxPlain = color => VX_FORGED.includes(color); // 진화 전(속성 색이 아니다)
 const vxPaletteCache = new Map();
 function vxParse(color) {
   if (color[0] === '#') {
@@ -46,10 +51,18 @@ function vxParse(color) {
 }
 const vxHex = c => `#${c.map(v => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0')).join('')}`;
 const vxMix = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k);
+// v0.36 각성한 무기의 빛: 금빛 테를 두르고 속은 그 속성 색 그대로(통째로 금빛이면 여섯 속성이 한 가지로 보였다). 여덟 자리(#rrggbbff)로 적어 두면 그냥 색으로 쓰는 곳에서는 그 속성 색이다
+export const vxAwake = color => `${color}ff`;
+const vxIsAwake = color => color.length === 9 && color[0] === '#';
 export function vxPalette(color) {
   const named = VX_THEMES[color];
   if (named) return named;
   let P = vxPaletteCache.get(color);
+  if (!P && vxIsAwake(color)) {
+    const base = vxParse(color);
+    P = [vxHex(vxMix(base.map(v => v * 0.26), [48, 20, 8], 0.5)), '#ffb21e', vxHex(base), vxHex(vxMix(base, [255, 226, 122], 0.66)), '#fffdf0'];
+    vxPaletteCache.set(color, P);
+  }
   if (!P) {
     const base = vxParse(color);
     const deep = vxMix(base.map(v => v * 0.66), [90, 30, 90], 0.16);
@@ -484,16 +497,10 @@ export const VX_KILL = Object.freeze({
   bat: [25, 25, 'shade', ['#6c4fc4', '#ff9db8']],
   starbug: [22, 36, '#ffcf6a', ['#4c56c0', '#ffd84a']],
   spiderEgg: [18, 30, 'shade', ['#efe6ff', '#8a6cc4']],
-  // v0.33 갯마을
-  crab: [13, 22, '#e08a62', ['#c25a55', '#ffe6bd']],
-  skipper: [12, 28, '#5a8f98', ['#5d8d92', '#5a62c8']],
-  hermit: [30, 46, '#c8a890', ['#d8c3a4', '#d07a4a']],
-  starfish: [15, 25, '#8d63d6', ['#8d63d6', '#ffdf9a']],
-  clam: [15, 31, '#5a68b4', ['#4d5aa0', '#cfd6f6']],
-  gull: [40, 32, '#9fb0dc', ['#8f9ecb', '#ffffff']],
+  // 갯마을 바다
+  fish: [8, 24, '#5a86d8', ['#3f5cb8', '#ff8d58']],
   octo: [20, 31, 'shade', ['#c4527e', '#ff9cb4']],
   jelly: [26, 27, '#b070ff', ['#e2b8ff']],
-  mantis: [22, 39, '#4f9488', ['#4f9c86', '#f2d48a']],
 });
 export const VX_BOOM_FIT = VX_BOOM_SIDE / 2 / VX_BOOM_R; // 입자 크기 = 터짐 반지름 × 이 값
 

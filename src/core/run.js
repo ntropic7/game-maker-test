@@ -5,7 +5,8 @@ import { PLAYER, LIGHTHOUSE, LEVEL_THRESHOLDS, CARDS, ONBOARDING, GOLD, EVENTS, 
 import { ITEMS, LIGHT_LEVELS, FIRST_NIGHT_LIGHT_LEVELS } from './items.js';
 import { metaMult } from './items.js';
 import { emberMult } from './emberMult.js';
-import { KIT_ELEMENTS, KIT_FIRST_LIGHT_LEVELS, KIT_LIGHT_LEVELS, KIT_WEAPONS, createDraft } from './kit.js';
+import { KIT_ELEMENTS, KIT_FIRST_LIGHT_LEVELS, KIT_LIGHT_LEVELS, KIT_WEAPONS, createDraft, kitVillage } from './kit.js';
+import { swarmGoldK } from './swarmRule.js';
 
 export function emit(state, type, detail = {}) {
   // detail에 type·t가 섞여 와도 사건 종류와 시각을 덮지 못하게 마지막에 둔다(v0.13 보스 사건 결함).
@@ -133,6 +134,7 @@ export function createRun({ seed = 1, firstNight = true, runIndex = 0, event = n
     following: 0, // 피오를 쫓는 적 수(HUD "따라옴 N")
     stones: [],
     nuri: null,
+    swarm: null, // v0.37 과수원의 떼(swarm.setupSwarm)
     wave: { index: 0, warningAt: null, activeUntil: 0 },
     director: {
       mothCarry: 0,
@@ -267,7 +269,7 @@ export function lineWeight(state) {
 export function goldThresholds(state) {
   if (state.firstNight) return { n: GOLD.firstNightN, k: GOLD.firstNightK };
   // 밤마다 적 문턱이 다를 수 있다.
-  return { n: GOLD.n, k: state.night.goldK ?? GOLD.k };
+  return { n: GOLD.n, k: swarmGoldK(state, state.night.goldK ?? GOLD.k) };
 }
 
 export function eventActive(state, id) {
@@ -315,6 +317,7 @@ export function overdriveOn(state) {
 // 첫 판(튜토리얼)은 첫 문턱만 낮은 FIRST_NIGHT_LIGHT_LEVELS(첫 맡기기에서 첫 카드 창, 온보딩 그대로).
 export function levelThresholds(state) {
   if (state.experiment === 'thread' || state.experiment === 'graze') return LEVEL_THRESHOLDS;
+  if (state.night.levels) return state.night.levels; // v0.35 갯마을의 바다는 제 문턱을 쓴다
   if (state.draft) return state.firstNight ? KIT_FIRST_LIGHT_LEVELS : KIT_LIGHT_LEVELS; // v0.28 상한 없는 완만한 곡선
   return state.firstNight ? FIRST_NIGHT_LIGHT_LEVELS : LIGHT_LEVELS;
 }
@@ -322,9 +325,11 @@ export function levelThresholds(state) {
 // 빛(경험치) 더하기와 레벨업. 등대·빛 방울·빛실 고리·떼기가 함께 쓴다(lighthouse.js에서 옮김: 순환 import 방지).
 export function addLight(state, amount, source, n = 0) {
   if (amount <= 0) return;
+  if (state.arena) return; // v0.36 시험장에서는 레벨이 오르지 않는다
   // v0.21 공통 훈련 study: 얻는 빛 × 훈련 곱 light(성장 없는 판은 1이라 옛 값 그대로)
   amount *= metaMult(state, 'light');
-  if (source === 'mote') amount *= emberMult(state, 'mote'); // v0.27 욕심쟁이 등불
+  if (source === 'mote') amount *= emberMult(state, 'mote') * kitVillage(state, 'mote'); // v0.27 욕심쟁이 등불 · v0.36 벌레가 더 많은 마을
+  if (state.voyage) amount *= state.voyage.lightK; // v0.35 바다에는 빛이 훨씬 많이 뜬다: 레벨은 다른 마을과 비슷하게 오르도록 나눈다
   const thresholds = levelThresholds(state);
   state.light += amount;
   emit(state, 'light', { amount, total: state.light, source, n });

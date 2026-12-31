@@ -4,21 +4,22 @@
 const INTERP_TELEPORT = 80; // 한 걸음에 이보다 많이 움직였으면(되부름·순간이동) 보간하지 않는다
 
 function interpLists(state) {
-  const { tools, elems } = state; // v0.28 새 무기 · 회오리 · v0.33 독구름
+  const { tools, elems, voyage } = state; // v0.28 새 무기 · 회오리 · v0.33 독구름
   return [state.line, state.lost, state.enemies, state.shots, state.enemyShots, state.pickups, state.orbiters,
-    ...(tools ? interpTools(tools) : []), elems && elems.whirls, elems && elems.clouds, elems && elems.gusts];
+    ...(tools ? interpTools(tools) : []), elems && elems.whirls, elems && elems.clouds, elems && elems.gusts,
+    ...(voyage ? [voyage.shells, voyage.people, voyage.rocks] : [])]; // v0.35 함포알 · 물에 뜬 사람 · 흐르는 바위
 }
 // v0.31 용의 마디 · 해와 달 · 나타났다 사라지는 공격(casts) · 캐릭터 무기까지
 function interpTools(tools) {
   const { scatter, snipe, pong, twin, needle, kite } = tools;
-  return [tools.top.list, tools.boomerang.list, tools.hoop.list, tools.flail.balls, tools.bubble.list, tools.casts, tools.coil.dragon && tools.coil.dragon.seg, tools.sky && tools.sky.list,
+  return [tools.top.list, tools.boomerang.list, tools.hoop.list, tools.flail.balls, tools.bubble.list, tools.spray.list, tools.casts, tools.coil.dragon && tools.coil.dragon.seg, tools.sky && tools.sky.list,
     scatter && scatter.list, snipe && snipe.spears, pong && pong.list, pong && pong.table && pong.table.posts, twin && twin.list, twin && twin.shots, needle && needle.list, kite && kite.list];
 }
 
 function interpSingles(state) {
-  const { tools, event } = state;
-  return [state.player, state.boss, state.midboss, state.nuri, event && event.boat, // v0.33 떠내려온 배
-    tools && tools.top.storm, tools && tools.pong && tools.pong.ball];
+  const { tools, voyage } = state;
+  return [state.player, state.boss, state.midboss, state.nuri,
+    tools && tools.top.storm, tools && tools.pong && tools.pong.ball, voyage && voyage.cam]; // v0.35 북쪽으로 흐르는 창
 }
 
 function remember(entity) {

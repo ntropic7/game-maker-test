@@ -18,9 +18,11 @@ export const UI_MEET_CARDS = Object.freeze({
   bank: Object.freeze({ group: 'rule', name: '등대', icon: 'tower', what: '주민을 데려가면 불빛이 터져서 주변 적을 태웁니다.', how: '한 번 터지면 다시 터질 때까지 10초가 걸립니다.' }), // lighthouse.startBank · LIGHTHOUSE.recharge
   goal: Object.freeze({ group: 'rule', name: '구출 목표', icon: 'people', what: '이만큼 구하고 누리까지 데려오면 이깁니다.', how: '' }), // mission.js 새벽 = 누리 + goal명
   infuse: Object.freeze({ group: 'rule', name: '폭주', icon: 'mote', what: '주민을 3명 이상 데려가면 무기가 잠깐 강해집니다.', how: '많이 데려갈수록 오래갑니다.' }), // INFUSION.minBank 3 · 1명당 perVillager초
-  gold: Object.freeze({ group: 'rule', name: '대폭발', icon: 'star', what: '주민 6명에 적 12마리까지 끌고 가면 터집니다.', how: '황금 카드를 받습니다. 한 번에 두 단계가 오릅니다.' }), // GOLD.n 6 · k 12 · KIT_OFFER.goldGain 2
+  gold: Object.freeze({ group: 'rule', name: '대폭발', icon: 'star', what: '주민 6명 이상을 데리고 적까지 많이 끌고 가면 터집니다.', how: '황금 카드를 받습니다. 한 번에 두 단계가 오릅니다.' }), // GOLD.n 6 · k 12 · KIT_OFFER.goldGain 2
   wave: Object.freeze({ group: 'rule', name: '몬스터 떼', icon: 'moth', what: '몬스터가 떼로 몰려옵니다.', how: '등대로 끌고 가면 한 번에 잡을 수 있습니다.' }), // director 물결(예고 → 시작)
-  tide: Object.freeze({ group: 'rule', name: '밀물', icon: 'tide', what: '갯벌에 물이 들어와서 적을 모두 쓸어 갑니다.', how: '종이 울리면 섬으로 올라가세요.' }), // tide.js TIDE · 물마루가 지나가며 쓸어 간다(v0.33)
+  // v0.35 갯마을의 항해(voyage.js)
+  ram: Object.freeze({ group: 'rule', name: '충파', icon: 'sea-ram', what: '금이 가서 빛나는 배를 들이받으면 부서집니다.', how: '부서지면서 옆의 배에도 금이 갑니다. 이어서 부술수록 강해집니다.' }), // VOYAGE.ram shock · hurtPer
+  ship: Object.freeze({ group: 'rule', name: '배', icon: 'ship-turtle', what: '주민을 많이 태울수록 큰 배로 바뀝니다.', how: '나룻배, 돛단배, 판옥선, 거북선 차례입니다.' }), // VOYAGE_SHIPS need
   nuri: Object.freeze({ group: 'rule', name: '누리', icon: 'sun', face: 'nuri', what: '등대지기입니다. 마지막 보스에게 잡혀 있습니다.', how: '' }), // boss.defeatBoss → 줄 앞
   enrage: Object.freeze({ group: 'boss', name: '보스 분노', icon: 'crown', what: '보스를 오래 놔두면 빨라지고 부하도 많아집니다.', how: '' }), // ENRAGE speed · pace · crowd
   // ── 물건 ──
@@ -32,7 +34,6 @@ export const UI_MEET_CARDS = Object.freeze({
   // ── 판 중 사건 ──
   market: Object.freeze({ group: 'event', name: '장날', icon: 'drum', what: '장 보러 간 주민 8명이 길을 잃었습니다.', how: '40초 안에 모두 구출하면 황금 상자를 받습니다.' }), // nightEvent market
   grandkids: Object.freeze({ group: 'event', name: '손주 찾기', icon: 'child', what: '보리 할머니의 손주 4명이 구석에 숨어 있습니다.', how: '45초 안에 모두 구출하면 황금 상자를 받습니다.' }), // EVENTS.grandkids · kidsAll → 금빛
-  boat: Object.freeze({ group: 'event', name: '떠내려온 배', icon: 'boat', what: '밀물에 주민 8명이 탄 배가 떠내려옵니다.', how: '옆을 따라가면 한 명씩 내립니다. 모두 구하면 황금 상자를 받습니다.' }), // EVENTS.boat · driftBoat.js(v0.33 갯마을)
   // ── 적(이름 = 도감 몬스터 칸) ──
   moth: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.moth, icon: 'moth', what: '불빛을 보고 모여듭니다. 가장 흔한 몬스터입니다.', how: '' }),
   biter: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.biter, icon: 'biter', what: '따라오는 주민 중 맨 뒤 사람을 물어서 떼어 놓습니다.', how: '빨간 점선이 보이면 곧 달려듭니다.' }), // biter telegraph(빨간 점선, renderer)
@@ -50,33 +51,36 @@ export const UI_MEET_CARDS = Object.freeze({
   hopper: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.hopper, icon: 'hopper', what: '떼로 모여서 한꺼번에 뜁니다.', how: '바닥의 빨간 원으로 내려옵니다.' }), // stepMobs.updateHopper tx · ty
   starbug: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.starbug, icon: 'starbug', what: '떨어진 별을 먹은 벌레입니다. 멀리서 별을 떨어뜨립니다.', how: '벌레보다 먼저 별을 주우면 별이 터져서 주변 적이 다칩니다.' }), // stepRules.updatePieces · STEP_STAR.piece
   bat: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.bat, icon: 'bat', what: '떼로 날아와서 화면을 가로지릅니다.', how: '한 번 지나간 뒤에 돌아서 다시 옵니다.' }), // ENEMIES.bat.passes 2
-  // v0.33 갯마을(config SHORE_LOOKS · SHORE_MOBS)
-  crab: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.crab, icon: 'crab', what: '옆걸음으로 몰려옵니다. 갯마을에서 가장 흔한 몬스터입니다.', how: '밀물이 들면 물에 쓸려 갑니다.' }), // moth 자리
-  skipper: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.skipper, icon: 'skipper', what: '따라오는 주민 중 맨 뒤 사람을 물어서 떼어 놓습니다.', how: '빨간 점선이 보이면 곧 뛰어듭니다.' }), // biter 자리
-  hermit: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.hermit, icon: 'hermit', what: '집게로 땅을 내려찍습니다. 느리지만 단단합니다.', how: '' }), // lump 자리
-  starfish: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.starfish, icon: 'starfish', what: '등대로 기어가서 등대를 갉아먹습니다.', how: '사람은 건드리지 않습니다.' }), // gnawer 자리
-  clam: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.clam, icon: 'clam', what: '입을 다물고 있으면 거의 다치지 않습니다.', how: '진주를 쏘려고 입을 벌렸을 때 때리면 크게 다칩니다.' }), // shoreMobs.js 조개
-  gull: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.gull, icon: 'gull', what: '아직 따라오지 않는 주민을 납치합니다.', how: '날아가는 동안 잡거나, 25초 안에 둥지로 가서 구하세요.' }), // owl 자리
-  octo: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.octo, icon: 'octo', what: '땅에 먹물을 뱉습니다.', how: '밟으면 느려집니다.' }), // spider 자리
-  jelly: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.jelly, icon: 'jelly', what: '물속으로 사라졌다가 바로 옆에서 떠오릅니다.', how: '빨간 원이 보이면 곧 터집니다.' }), // wisp 자리
-  mantis: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.mantis, icon: 'mantis', what: '떼로 나와서 똑바로 달려듭니다.', how: '부딪히면 따라오던 주민들이 흩어집니다.' }), // boar 자리
+  // v0.35 갯마을의 바다(voyageTable.js VOYAGE_FOES)
+  sloop: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.sloop, icon: 'pirate', what: '옆으로 돌면서 대포를 쏩니다. 쏘기 전에 붉게 빛납니다.', how: '주민 2명이 갇혀 있습니다.' }), // fire.aim · people 2
+  galley: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.galley, icon: 'pirate', what: '느리지만 튼튼하고, 대포를 세 발씩 쏩니다.', how: '주민 7명이 갇혀 있습니다.' }), // balls 3 · people 7
+  powder: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.powder, icon: 'pirate', what: '부서지면 크게 터집니다. 해적선도 함께 다칩니다.', how: '가까이 있을 때 터지면 내 배도 다칩니다.' }), // boom r 150 · hurt 15
+  battery: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.battery, icon: 'pirate', what: '바위 위에서 포탄을 높이 쏘아 올립니다.', how: '포탄은 붉은 원 안에 떨어집니다.' }), // VOYAGE_FOES.battery.fire
+  flagship: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.flagship, icon: 'pirate', what: '해적선 가운데 가장 큽니다. 대포를 다섯 발씩 쏩니다.', how: '주민 14명이 갇혀 있습니다. 부수면 상자가 나옵니다.' }), // balls 5 · people 14 · elite
+  ghostShip: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.ghostShip, icon: 'pirate', what: '안개 속에 숨어 있다가 가까이에서 나타납니다.', how: '' }), // voyageRoute.vrGhost showAt
+  shark: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.shark, icon: 'fish', what: '잠깐 멈췄다가 배로 똑바로 달려듭니다.', how: '' }), // charge.aim 0.95초
+  fish: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.fish, icon: 'fish', what: '떼로 헤엄쳐 옵니다. 배로 밀고 지나가면 잡힙니다.', how: '' }), // moth 자리
+  jelly: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.jelly, icon: 'jelly', what: '물에 떠 있습니다. 부딪히면 하트를 잃습니다.', how: '' }), // sting
+  octo: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.octo, icon: 'octo', what: '배를 따라 헤엄쳐 옵니다. 배로 밀고 지나가면 잡힙니다.', how: '' }), // spider 자리
+  puffer: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.puffer, icon: 'fish', what: '물에 떠 있다가 가까이 가면 터집니다.', how: '해적선 옆에서 터뜨리면 해적선이 다칩니다.' }), // boom r 74 · hurt 9
   elite: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.elite, icon: 'crown', what: '덩치가 크고 단단합니다. 몸 색깔이 속성을 나타냅니다.', how: '잡으면 그 속성이 든 상자가 나옵니다.' }), // KIT_ELITES · loot.dropChest
-  kingBurr: Object.freeze({ group: 'boss', name: UI_MEET_NAME.kingBurr, icon: 'burr', what: '1막 보스입니다. 등대 불을 먹고 커졌습니다.', how: '' }), // 막 보스 · 우리 열기 · 가시 고리
-  queenSpider: Object.freeze({ group: 'boss', name: UI_MEET_NAME.queenSpider, icon: 'queenSpider', what: '2막 보스입니다. 등대 불을 먹고 커졌습니다.', how: '' }), // MIDBOSS.queenSpider summon · pull
-  beetle: Object.freeze({ group: 'boss', name: UI_MEET_NAME.beetle, icon: 'beetle', what: '3막 보스입니다. 등대를 들이받고 누리를 잡아갔습니다.', how: '' }), // boss.defeatBoss → 누리
-  kingCrab: Object.freeze({ group: 'boss', name: UI_MEET_NAME.kingCrab, icon: 'kingCrab', what: '갯마을 1막 보스입니다. 등대 불을 집은 집게만 커졌습니다.', how: '' }),
-  kingOcto: Object.freeze({ group: 'boss', name: UI_MEET_NAME.kingOcto, icon: 'kingOcto', what: '갯마을 2막 보스입니다. 등대 불을 삼켜서 머리가 환합니다.', how: '' }),
-  imugi: Object.freeze({ group: 'boss', name: UI_MEET_NAME.imugi, icon: 'imugi', what: '갯마을 3막 보스입니다. 용이 되려고 등대 불을 훔쳤습니다.', how: '누리도 잡아갔습니다.' }),
+  // 보스: 무엇을 하는지만 적는다(v0.35: "무슨 짓을 한 범인" 같은 글은 뺐다. 오너 테스트 #13)
+  kingBurr: Object.freeze({ group: 'boss', name: UI_MEET_NAME.kingBurr, icon: 'burr', what: '몸을 말고 구르거나, 가시를 사방으로 쏩니다.', how: '구를 때는 옆으로 피하세요.' }), // midboss.js charge · nova · spiral
+  queenSpider: Object.freeze({ group: 'boss', name: UI_MEET_NAME.queenSpider, icon: 'queenSpider', what: '새끼 거미를 부르고, 거미줄을 던져 끌어당깁니다.', how: '거미줄은 옆으로 피하세요.' }), // summon · pull
+  beetle: Object.freeze({ group: 'boss', name: UI_MEET_NAME.beetle, icon: 'beetle', what: '뿔을 앞세워 달려들고, 뛰어올라 내려찍습니다.', how: '석등에 부딪히면 잠시 기절합니다.' }), // charge · leap
+  kingCrab: Object.freeze({ group: 'boss', name: UI_MEET_NAME.kingCrab, icon: 'kingCrab', what: '큰 집게를 내려치고, 옆으로 화면을 가로지릅니다.', how: '노랗게 빛나는 집게를 들이받으면 큰 피해를 줍니다.' }), // voyageBoss.js slam · dash
+  kingOcto: Object.freeze({ group: 'boss', name: UI_MEET_NAME.kingOcto, icon: 'kingOcto', what: '다리로 바다를 내려치고, 먹물로 앞을 가립니다.', how: '노랗게 빛나는 다리를 들이받으면 큰 피해를 줍니다.' }), // slap · ink
+  imugi: Object.freeze({ group: 'boss', name: UI_MEET_NAME.imugi, icon: 'imugi', what: '긴 몸으로 바다를 가로지르고, 물과 벼락을 쏩니다.', how: '노랗게 빛나는 머리를 들이받으면 큰 피해를 줍니다.' }), // pass · beam · bolt
 });
 // v0.24 판을 멈추는 카드(오너 테스트 #5: "특수몹만 설명해주고 보스도 뭐 보스다 이런설명 필요 없잖아", "빨간범위 나오는건 당연히 피해야겠지").
 // 보이는 대로 피하면 되는 적(나방 · 재덩이 · 밤송이 · 사과 · 우두머리)과 보스, 규칙 · 물건 · 사건은 카드 없이 도감에만 둔다.
 // 여기 남은 여섯은 하는 짓이 눈으로 바로 안 읽히는 적이다:
 // v0.32 메뚜기 · 별벌레 · 박쥐는 단계마다 하나씩 나오는 새 몹이라 처음 만날 때 한 번 알린다(오너 테스트 #11: 단계가 바뀐 것을 못 느꼈다)
 // 이빨벌레(줄 끝 사람을 떨군다) · 등대벌레(피오가 아니라 등대를 갉는다) · 부엉이(사람을 납치한다) · 거미(밟으면 느려진다) · 도깨비불(순간이동) · 멧돼지(줄을 끊는다)
-// v0.33 갯마을의 몹은 과수원 몹과 같은 일을 하므로 새로 알리지 않는다. 가시조개만 때리는 때가 따로 있다
-export const UI_MEET_POPUP = Object.freeze(['biter', 'gnawer', 'owl', 'spider', 'wisp', 'boar', 'hopper', 'starbug', 'bat', 'clam']);
+// v0.35 바다의 적은 모두 보이는 대로 피하고 들이받으면 되므로 멈춰 알리지 않는다
+export const UI_MEET_POPUP = Object.freeze(['biter', 'gnawer', 'owl', 'spider', 'wisp', 'boar', 'hopper', 'starbug', 'bat']);
 // 도감의 "규칙과 물건" 칸 차례(몬스터 칸은 save.js FOUND_MONSTERS 차례).
-export const UI_MEET_RULE_ORDER = Object.freeze(['lost', 'bank', 'goal', 'infuse', 'gold', 'wave', 'tide', 'nuri', 'enrage', 'lantern', 'chest', 'seal', 'trial', 'nest', 'market', 'grandkids', 'boat']);
+export const UI_MEET_RULE_ORDER = Object.freeze(['lost', 'bank', 'goal', 'infuse', 'gold', 'wave', 'nuri', 'enrage', 'lantern', 'chest', 'seal', 'trial', 'nest', 'market', 'grandkids', 'ram', 'ship']);
 // 카드 머리 색 무리
 const UI_MEET_TONE = Object.freeze({ rule: 'guide', thing: 'gold', event: 'guide', enemy: 'danger', boss: 'boss' });
 
@@ -107,13 +111,13 @@ export function uiMeetLit(key, profile, seen) {
       return (Number(p.runs) || 0) > 0;
     case 'gold':
       return (Number(p.records && p.records.goldReturns) || 0) > 0;
-    case 'tide':
+    case 'ram':
+    case 'ship':
       return (Number(p.nights && p.nights.shore && p.nights.shore.runs) || 0) > 0;
     case 'nuri':
       return Boolean(p.met && p.met.nuri);
     case 'market':
     case 'grandkids':
-    case 'boat':
       return Boolean(p.events && p.events[key]);
     case 'infuse':
       return Array.isArray(p.history) && p.history.some(entry => entry && entry.infusion && Number(entry.infusion.count) > 0);

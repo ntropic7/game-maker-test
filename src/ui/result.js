@@ -7,7 +7,7 @@
 import { formatTime } from '../save.js';
 import { ITEM_BY_ID, evolutionOf } from '../core/items.js';
 import { GROWTH_COPY } from '../core/growthCopy.js';
-import { affordableCount, forgeWeapons, trainCost } from '../growth.js';
+import { affordableCount, evoState, forgeWeapons, trainCost } from '../growth.js';
 import { icon, uiCharFace } from './icons.js';
 import { cdxPicture } from '../render/codexArt.js';
 import { ptBust } from '../render/portraitArt.js';
@@ -20,31 +20,11 @@ import { KIT_ELEMENT_BY_ID, KIT_WEAPON_BY_ID } from '../core/kit.js';
 import { kiImg } from '../render/kitIcon.js';
 import { uiKitFusedOf, uiKitRunBag, uiKitShare } from './kitBag.js';
 import { uiKitIcon } from './kitCards.js';
-import { vnBossName, vnGate, vnLook } from './villageNames.js';
+import { vnBossName, vnGate } from './villageNames.js';
+import { UV_BOSSES, UV_NEXT, uvRunStats, uvWhere } from './voyageCopy.js';
 
 // 조사 도우미는 bag.js에 있다(상자 문장도 쓴다). 예전처럼 여기서도 꺼내 쓸 수 있게 내보낸다.
 export { uiToward };
-
-// v0.33 오너 테스트 #12의 다섯 질문. 앞의 둘은 그 판에 맞는 것(처음 하는 밤 · 새 마을의 첫 밤 · 2단계부터), 뒤의 셋은 늘 같다.
-// 뜻이 바뀌면 id를 새로 쓴다(판 기록 비교). x3 문구는 v0.14부터 그대로다
-const UI_SURVEY_HEAD = Object.freeze({
-  first: Object.freeze([{ id: 'z1', kind: 'yn', text: '적을 때리는 맛이 났나요?' }, { id: 'z3', kind: 'yn', text: '이야기가 이해됐나요?' }]),
-  shore: Object.freeze([{ id: 'b1', kind: 'yn', text: '과수원 마을과 많이 다르다고 느꼈나요?' }, { id: 'b2', kind: 'yn', text: '밀물이 들어오는 게 재미있었나요?' }]),
-  step: Object.freeze([{ id: 'a1', kind: 'yn', text: '전 단계와 다르다고 느꼈나요?' }, { id: 'b5', kind: 'yn', text: '보스 공격이 전 단계와 달랐나요?' }]),
-});
-const UI_SURVEY_SAME = Object.freeze([
-  { id: 'b3', kind: 'yn', text: '진화한 무기가 속성마다 다르게 싸웠나요?' },
-  { id: 'b4', kind: 'pick', text: '난이도는 어땠나요?', choices: [['easy', '쉬움'], ['right', '적당함'], ['hard', '어려움']] },
-  { id: 'x3', kind: 'yn', text: '바로 한 판 더 하고 싶나요?' },
-]);
-export const uiSurveyFor = summary => [...UI_SURVEY_HEAD[uiSummaryStep(summary) > 1 ? 'step' : summary.night === 'shore' ? 'shore' : 'first'], ...UI_SURVEY_SAME];
-// 답이 그 질문의 형식에 맞을 때만 답한 것으로 센다.
-export const uiSurveyAnswered = (answers, survey) => survey.filter(q => (q.kind === 'yn'
-  ? answers[q.id] === true || answers[q.id] === false
-  : (q.choices || []).some(([value]) => value === answers[q.id]))).length;
-// 질문 접기 줄의 글: 다 답했으면 고맙다는 말, 아니면 "질문 N개 답하기 (10초)". 결과 마크업과 ui.js(답할 때마다)가 같이 쓴다.
-// 아주 좁은 화면(≤340)에서는 "답하기"를 감춰 개수 칩과 겹치지 않게 한다(글은 남아 읽기 도우미·복사에 그대로).
-export const uiSurveyLabel = (answered, total) => (answered >= total ? '답변 완료' : `질문 ${total}개<span class="st-verb"> 답하기</span> <small>· 10초</small>`);
 
 // ── 캐릭터 셋: id는 코어·저장(profile.characters)의 이름, exp는 출발할 때 넘기는 실험 id(피오는 없음) ──
 // desc는 싸우는 방식 한 줄(작가 문장). 방식 꼬리표(탄막·장판·설치)가 "사격 없음" 같은 안내를 대신한다.
@@ -233,8 +213,9 @@ function uiRunEmbers(summary) {
   const ids = summary.embers && Array.isArray(summary.embers.powers) ? summary.embers.powers : [];
   const powers = ids.map(id => EMBER_BY_ID[id]).filter(Boolean);
   if (!powers.length) return '';
-  return `<section class="run-embers" id="result-embers" role="img" aria-label="${uiEsc(`보스 능력: ${powers.map(item => item.name).join(', ')}`)}">
-      <p class="rb-title" aria-hidden="true">보스 능력</p>
+  const title = summary.embers.title || '보스 능력'; // v0.35 항해하는 밤에는 '배 장비'
+  return `<section class="run-embers" id="result-embers" role="img" aria-label="${uiEsc(`${title}: ${powers.map(item => item.name).join(', ')}`)}">
+      <p class="rb-title" aria-hidden="true">${uiEsc(title)}</p>
       <span class="re-list" aria-hidden="true">${powers.map(item => `<span class="su-chip" data-ember="${item.id}"><i>${icon(`em-${item.id}`)}</i>${uiEsc(item.name)}</span>`).join('')}</span>
     </section>`;
 }
@@ -288,16 +269,16 @@ function uiFoundStrip(found) {
 
 // 상자·등롱·금빛 귀환·중간 보스 한 줄(0인 것은 뺀다)
 function uiRunStats(summary, r) {
-  const parts = [];
+  const parts = summary.voyage ? uvRunStats(summary.voyage) : [];
   if (summary.chests > 0) parts.push(['chest', `상자 ${summary.chests}개`]);
   if (summary.lanternsLit > 0) parts.push(['lamp', `가로등 ${summary.lanternsLit}개`]);
   const golds = (r.records && r.records.golds) || summary.golds || 0;
   if (golds > 0) parts.push(['star', `대폭발 ${golds}번`]);
-  if (summary.midbossDefeatedAt != null) {
+  if (summary.midbossDefeatedAt != null && !summary.voyage) {
     const first = vnGate(summary.night, 1);
     parts.push([first === 'kingBurr' ? 'burr' : first, `${vnBossName(first)} ${formatTime(summary.midbossDefeatedAt)}`]);
   }
-  if (summary.stolen > 0) parts.push([vnLook(summary.night, 'owl'), `납치된 주민 ${summary.stolen}명`]);
+  if (summary.stolen > 0) parts.push(['owl', `납치된 주민 ${summary.stolen}명`]);
   if (!parts.length) return '';
   return `<p class="run-stats" id="result-stats">${parts.map(([glyph, text]) => `<span class="rs-part"><i aria-hidden="true">${icon(glyph)}</i>${uiEsc(text)}</span>`).join('')}</p>`;
 }
@@ -386,9 +367,10 @@ function uiShardPartN(part) {
 }
 
 // 막 셋 줄(초저녁 → 달밤 → 동틀 녘 → 해): 도달한 막까지 불이 켜지고, 새벽을 봤으면 해까지
-function uiActTrack(reached, win) {
+// v0.35 바다에는 막 번호가 없다: 막마다 그 막의 보스 얼굴을 둔다(위쪽 뱃길 막대와 같은 그림)
+function uiActTrack(reached, win, sea = false) {
   const acts = GROWTH_COPY.acts.filter(Boolean);
-  const segs = acts.map(act => `<span class="at-seg${act.n <= reached ? ' on' : ''}${act.n === reached && !win ? ' now' : ''}" data-act="${act.n}">${uiEsc(act.name)}</span>`).join('<i class="at-link" aria-hidden="true"></i>');
+  const segs = acts.map((act, i) => `<span class="at-seg${sea ? ' sea' : ''}${act.n <= reached ? ' on' : ''}${act.n === reached && !win ? ' now' : ''}" data-act="${act.n}">${sea ? icon(UV_BOSSES[i]) : uiEsc(act.name)}</span>`).join('<i class="at-link" aria-hidden="true"></i>');
   return `<div class="act-track${win ? ' dawn' : ''}" id="result-acts" aria-hidden="true">${segs}<i class="at-link" aria-hidden="true"></i><i class="at-sun" aria-hidden="true">${icon('sun')}</i></div>`;
 }
 
@@ -398,6 +380,7 @@ export function uiReachLine(summary) {
   const act = uiNum(summary.act);
   const copy = GROWTH_COPY.acts[act];
   if (!act || !copy) return '';
+  if (summary.voyage && uvWhere(summary.voyage.at)) return `${uvWhere(summary.voyage.at)} · ${formatTime(summary.time)}`;
   const vars = { n: act, act: copy.name, time: formatTime(summary.time) };
   const by = Array.isArray(GROWTH_COPY.result.reachedBy) ? GROWTH_COPY.result.reachedBy[act] : null;
   return uiFill(by || GROWTH_COPY.result.reached, vars);
@@ -431,8 +414,8 @@ function uiReachHead(summary, r, rankLabel) {
   // 쓰러진 판의 옛 부제("…까지 버텼어. 맡긴 주민은 모두 무사해.")는 도달 줄이 대신한다. 막을 모르는 옛 요약만 시간 줄을 남긴다
   const sub = r.scene || (win ? `주민 ${banked}명 구출 · ${time}` : reach ? '' : time);
   return `<header class="result-head reach${reach ? ' has-reach' : ''}">
-      <canvas class="rh-art" id="result-art" data-kind="${win ? 'win' : lighthouse ? 'tower' : 'down'}" data-char="${uiSummaryChar(summary)}" data-night="${summary.night || 'orchard'}" aria-hidden="true"></canvas>
-      ${win || known ? uiActTrack(win ? 3 : act, win) : ''}
+      <canvas class="rh-art" id="result-art" data-kind="${win ? 'win' : lighthouse ? 'tower' : 'down'}" data-char="${uiSummaryChar(summary)}" data-night="${summary.night || 'orchard'}"${summary.voyage ? ` data-ship="${summary.voyage.stage}:${uiEsc(summary.voyage.parts.join(','))}"` : ''} aria-hidden="true"></canvas>
+      ${win || known ? uiActTrack(win ? 3 : act, win, Boolean(summary.voyage)) : ''}
       <h2 id="result-title" tabindex="-1">${uiGx(uiResultTitle(summary), win ? '' : 'cool')}</h2>
       ${reach ? `<p class="result-reach" id="result-reach">${uiEsc(reach)}${best ? `<em class="reach-best" id="reach-best">${uiEsc(GROWTH_COPY.result.best)}</em>` : ''}</p>` : ''}
       ${sub ? `<p class="result-sub" id="result-scene">${uiEsc(sub)}</p>` : ''}
@@ -523,8 +506,9 @@ export function uiNextGoal(summary, result, growth) {
       const hurt = id => ((summary.byWeapon && summary.byWeapon[id] && summary.byWeapon[id].dmg) || 0);
       const up = list.filter(entry => entry.canForge && used[entry.id]).sort((a, b) => hurt(b.id) - hurt(a.id))[0];
       if (up) return uiFill(N.forgeUp, { weapon: uiSealName(up.id) });
-      const legend = list.find(entry => entry.legend && entry.canUnseal);
-      if (legend) return uiFill(N.forge, { weapon: uiSealName(legend.id) });
+      if (evoState(profile).canBuy) return N.evo;
+      const sale = list.find(entry => entry.legend && entry.canBuy) || list.filter(entry => entry.canBuy).sort((a, b) => b.cost - a.cost)[0];
+      if (sale) return uiFill(N.forge, { weapon: uiSealName(sale.id) });
     }
     const canTrain = view.buildings.training && Object.keys(GROWTH_COPY.train).some(id => {
       const cost = trainCost(profile, id);
@@ -534,43 +518,12 @@ export function uiNextGoal(summary, result, growth) {
   }
   if (summary.result === 'dawn') return '';
   const act = summary.bossAt != null ? 3 : uiNum(summary.act);
-  const line = summary.bossAt != null ? N.boss : act === 3 ? N.act3 : act === 2 ? N.act2 : act === 1 ? N.act1 : '';
+  const line = summary.bossAt != null ? N.boss : summary.voyage && act ? (act === 3 ? N.boss : UV_NEXT) : act === 3 ? N.act3 : act === 2 ? N.act2 : act === 1 ? N.act1 : '';
   return line && uiFill(line, { boss: vnBossName(vnGate(summary.night, act)) });
 }
 
-function uiSurveyBody(answers, answered, survey) {
-  const rows = survey.map((q, n) => {
-    const buttons = q.kind === 'yn'
-      ? `<button type="button" data-answer="yes" aria-pressed="${answers[q.id] === true}">예</button>
-         <button type="button" data-answer="no" aria-pressed="${answers[q.id] === false}">아니오</button>`
-      : (q.choices || []).map(([value, name]) => `<button type="button" data-answer="${value}" aria-pressed="${answers[q.id] === value}">${uiEsc(name)}</button>`).join('');
-    return `<div class="question" data-q="${q.id}" data-kind="${q.kind}" role="group" aria-label="질문 ${n + 1}">
-        <p><span class="qn">${n + 1}</span>${uiEsc(q.text)}</p>
-        <div class="yn">${buttons}</div>
-      </div>`;
-  }).join('');
-  return `<div class="survey-body" id="survey-body" role="group" aria-label="짧은 질문" hidden>
-      ${rows}
-      <p class="survey-thanks" id="survey-thanks" ${answered === survey.length ? '' : 'hidden'}>감사합니다! 아래 버튼으로 기록을 복사해 주세요.</p>
-    </div>`;
-}
-
-// 맨 아래 묶음: 질문 접기 줄 + 접힌 질문(마을로는 v0.21부터, 기록 복사는 v0.23부터 아래 단추 줄에 있다).
-// 복사가 막혔을 때 글을 펼칠 칸(copy-text)은 접힌 질문 밖, 묶음 끝에 둔다(펼치지 않아도 보이게)
-function uiSurveyEnd(answers, survey) {
-  const answered = uiSurveyAnswered(answers, survey);
-  return `<div class="result-end" id="survey">
-          <div class="result-foot">
-            <button class="survey-toggle" id="survey-toggle" type="button" aria-expanded="false" aria-controls="survey-body">
-              <span class="st-label" id="survey-label">${uiSurveyLabel(answered, survey.length)}</span>
-              <span class="st-count" id="survey-count">${answered}/${survey.length}</span>
-              <span class="st-chev" aria-hidden="true"></span>
-            </button>
-          </div>
-          ${uiSurveyBody(answers, answered, survey)}
-          ${uiCopyArea('copy-text')}
-        </div>`;
-}
+// 맨 아래: 복사가 막혔을 때 글을 펼칠 칸(복사 단추는 아래 단추 줄에 있다). v0.37 테스트 때 쓰던 다섯 질문은 뺐다(오너 테스트 #13 "이제 테스트하는것도 지겨움")
+const uiResultEnd = () => `<div class="result-end">${uiCopyArea('copy-text')}</div>`;
 
 // 결과 화면 전체. result = applyRun()의 반환(scene·defeatHint·records·profile·found · v0.21 growth …).
 // v0.22 판 기록 다시 보기(설계 §9): 아래 단추는 "돌아가기" 하나(마을로 · 다시 출동 · 질문 · 다음 목표 · 도감 줄은 그 판 뒤의 일이라 숨긴다)
@@ -580,7 +533,7 @@ export const uiRecordBack = () => `<div class="result-actions record-actions" id
       <button class="primary record-back" id="record-back" type="button"><i aria-hidden="true">${icon('arrow')}</i><span>${uiEsc(uiV22Text('records.back'))}</span></button>
     </div>`;
 
-export function uiResultMarkup({ summary, answers, result }) {
+export function uiResultMarkup({ summary, result }) {
   const win = summary.result === 'dawn';
   const r = result || {};
   const record = Boolean(r.record);
@@ -621,7 +574,7 @@ export function uiResultMarkup({ summary, answers, result }) {
         ${summary.byWeapon ? uiKitShare(summary.byWeapon, { id: 'result-share', fused: uiKitFusedOf(summary) }) : uiShareMarkup(summary.byCause, { id: 'result-share', limit: 4, title: '이번 판 처치' })}
         ${uiRunStats(summary, r)}
         ${record ? '' : codex}
-        ${record ? uiCopyArea('record-copy-text') : uiSurveyEnd(answers, uiSurveyFor(summary))}
+        ${record ? uiCopyArea('record-copy-text') : uiResultEnd()}
       </div>
       ${record ? uiRecordBack() : uiResultActions(played, r.profile || null, { ...(r.stepUp && r.stepUp.opened ? { ...r.stepUp.opened, stepUp: true } : { night: summary.night, step: uiSummaryStep(summary) }), canBuy })}
     </section>`;

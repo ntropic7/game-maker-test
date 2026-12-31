@@ -1,4 +1,4 @@
-// 설명서 6쪽: 시작 화면과 일시 정지의 "설명서" 단추. ① 주민 구하기 ② 한꺼번에 데려가기 ③ 보스 ④ 무기 진화 ⑤ 등대 지키기 ⑥ 마을. 쪽마다 그림 셋 + 두세 줄.
+// 설명서 7쪽: 시작 화면과 일시 정지의 "설명서" 단추. ① 주민 구하기 ② 한꺼번에 데려가기 ③ 보스 ④ 무기 진화 ⑤ 등대 지키기 ⑥ 해전(v0.35 갯마을) ⑦ 마을. 쪽마다 그림 셋 + 두세 줄.
 // v0.30(오너 테스트 #9 "설명서애 있는 문구도 그렇고"): 보통 게임 도움말처럼 "~합니다 · ~하세요"로 쓴다. 쪽마다 줄 수와 길이를 억지로 맞추지 않고,
 // "A + B"나 쌍점으로 잇지 않는다. 사실은 코드로 확인했다(쪽마다 근거 주석).
 // 도감(몬스터 · 진화 · 아이템)은 설명서 머리의 "도감" 단추로 연다(ui.js). 순수 마크업, 넘기기는 ui.js가 붙인다.
@@ -7,31 +7,33 @@ import { uiEsc, uiIconOr } from './bag.js';
 import { cdxPicture } from '../render/codexArt.js';
 import { kiImg } from '../render/kitIcon.js';
 import { uiStarHtml, uiV22Text } from './v22copy.js';
-import { STAGE_STEPS } from '../core/config.js';
 import { GROWTH_COPY } from '../core/growthCopy.js';
 
 export const UI_MANUAL_PAGES = Object.freeze([
   // 줄 · 맡기기(line.tryJoin · lighthouse.startBank) · 새벽 = 누리 + 구출 목표(mission.js)
   Object.freeze({ title: '주민 구하기', lines: Object.freeze(['길 잃은 주민 옆을 지나가면 따라옵니다.', '등대에 데려다주면 등대 불빛이 크게 터집니다. 적을 몰고 가면 한꺼번에 잡을 수 있습니다.', '구출 목표를 채우고 누리까지 데려오면 클리어!']) }),
   // 회복 · 빛 머금기(healMinVillagers · INFUSION.minBank 3) · 금빛 귀환(GOLD.n 6 · k 12, 금빛 창)
-  Object.freeze({ title: '한꺼번에 데려가기', lines: Object.freeze(['3명 이상을 한 번에 데려가면 하트가 차고, 무기가 잠깐 폭주합니다.', `단계가 오르면 하트를 채우는 데 사람이 더 필요합니다. ${STAGE_STEPS.filter(step => step.n > 1 && step.healMin).map(step => `${step.n}단계 ${step.healMin}명`).join(', ')}입니다.`, '주민 6명에 적 12마리까지 끌고 가면 대폭발! 황금 카드를 받습니다.']) }),
+  Object.freeze({ title: '한꺼번에 데려가기', lines: Object.freeze(['3명 이상을 한 번에 데려가면 하트가 차고, 무기가 잠깐 폭주합니다.', '단계가 오르면 하트를 채우는 데 사람이 더 필요합니다. 몇 명이 더 필요한지는 등대 앞에 나옵니다.', '주민 6명 이상을 데리고 적까지 많이 끌고 가면 대폭발! 황금 카드를 받습니다.']) }),
   // 막 셋(ACTS) · 막 보스가 쓰러져야 다음 막(director.updateActs) · 보스 능력(embers) · 성남(ENRAGE)
   Object.freeze({ title: '보스', lines: Object.freeze(['막마다 보스가 하나씩 있습니다. 잡아야 다음 막으로 넘어갑니다.', '1막과 2막 보스를 잡으면 그 보스의 능력을 하나 골라 가집니다.', '시간을 끌면 보스가 화가 나서 빨라집니다.']) }),
-  // 칸 수 · 진화 조건(kit.js KIT_WEAPON_MAX 5 · KIT_ELEMENT_MAX 3) · 진화하면 속성 칸이 빈다(fuse.applyFuse)
-  Object.freeze({ title: '무기 진화', lines: Object.freeze(['무기를 5단계, 속성을 3단계까지 올리고 등대로 가면 진화합니다.', '어떤 속성과도 진화할 수 있습니다. 속성에 따라 이름과 능력이 달라집니다.', '진화하면 속성 칸이 비워집니다. 속성을 다시 키워서 다른 무기도 진화시키세요.']) }),
+  // 칸 수 · 진화 조건(kit.js KIT_WEAPON_MAX 5 · KIT_ELEMENT_MAX 3) · 각성(KIT_AWAKE.at 3) · 한 판에 진화하는 수(META.evo.base 2, v0.36)
+  Object.freeze({ title: '무기 진화', lines: Object.freeze(['무기를 5단계, 속성을 3단계까지 올리고 등대로 가면 진화합니다. 속성에 따라 이름과 능력이 달라집니다.', '진화한 무기를 세 번 더 키우면 각성해서 모습이 한 번 더 바뀝니다.', '진화는 한 판에 두 번까지 할 수 있습니다. 대장간에서 횟수를 늘릴 수 있습니다.']) }),
   // 습격(raid.js: 2단계부터, 종 · 등대벌레 떼 · 다 잡으면 등대 앞 상자)
-  Object.freeze({ title: '등대 지키기', lines: Object.freeze(['2단계부터는 등대벌레나 불가사리가 떼로 등대에 몰려옵니다.', '종소리가 들리면 등대로 돌아와서 막으세요.', '다 잡으면 등대 앞에 상자가 나옵니다.']) }),
-  // 엽전(쓰러져도) · 훈련장 · 대장간 · 단계 보상 무기(kit.js step)
-  Object.freeze({ title: '마을', lines: Object.freeze(['판이 끝나면 엽전을 받습니다. 져도 받습니다.', '엽전으로 훈련장에서 능력치를 올리고, 대장간에서 무기를 강화하세요.', '단계를 클리어하면 새 무기가 열립니다.']) }),
+  Object.freeze({ title: '등대 지키기', lines: Object.freeze(['2단계부터는 등대벌레가 떼로 등대에 몰려옵니다.', '종소리가 들리면 등대로 돌아와서 막으세요.', '다 잡으면 등대 앞에 상자가 나옵니다.']) }),
+  // 갯마을의 바다(voyage.js): 배가 곧 집이라 진화도 그 자리에서 된다 · 금 간 배(cracked)만 들이받는다 · 태운 사람만큼 배가 커지고 그때마다 장비 하나(embers SHIP_PARTS)
+  Object.freeze({ title: '해전', lines: Object.freeze(['갯마을에서는 배를 몹니다. 등대로 돌아가지 않아도 그 자리에서 무기가 진화합니다.', '해적선을 계속 공격하면 금이 가서 빛납니다. 그때 들이받아 부수세요. 들이받는 동안에는 포탄에 맞지 않습니다.', '사람을 구할수록 배가 커지고, 커질 때마다 장비를 하나 답니다.']) }),
+  // 엽전(쓰러져도) · 훈련장 · 대장간(무기 사기 · 강화) · 상자로 만난 무기는 반값(META.weaponFound)
+  Object.freeze({ title: '마을', lines: Object.freeze(['판이 끝나면 엽전을 받습니다. 져도 받습니다.', '훈련장에서는 능력치를 올리고, 대장간에서는 무기를 사고 강화합니다.', '무기 상자를 등대로 가져오면 그 무기 값이 반값이 됩니다.']) }),
 ]);
 
-// 쪽마다 그림 셋(render/codexArt.js, 도감과 같은 그림): 주민 → 등대 → 누리와 주민 / 등대 → 폭주 → 대폭발 / 막 보스 셋 / 무기 + 속성 = 진화 / 등대벌레 → 등대 → 상자 / 엽전 → 훈련장 → 대장간
+// 쪽마다 그림 셋(render/codexArt.js, 도감과 같은 그림): 주민 → 등대 → 누리와 주민 / 등대 → 폭주 → 대폭발 / 막 보스 셋 / 무기 + 속성 = 진화 / 등대벌레 → 등대 → 상자 / 해적선 → 금 간 배 → 다 자란 내 배 / 엽전 → 훈련장 → 대장간
 export const UI_MANUAL_ICONS = Object.freeze([
   Object.freeze(['lost', 'bank', 'goal']),
   Object.freeze(['bank', 'infuse', 'gold']),
   Object.freeze(['kingBurr', 'queenSpider', 'beetle']),
   Object.freeze(['kit:flail', 'kit:el-flame', 'kit:flail:flame']), // 그린 아이콘(render/kitIcon.js): 무기 + 속성 = 진화한 무기
   Object.freeze(['gnawer', 'bank', 'chest']),
+  Object.freeze(['sloop', 'ram', 'ship']),
   Object.freeze(['coin', 'training', 'forge']),
 ]);
 

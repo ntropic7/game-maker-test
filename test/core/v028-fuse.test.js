@@ -87,12 +87,12 @@ test('준비되면 한 번 알리고(fuseReady · 목표 줄), 등대 원에 들
   const events = step(state, 1);
   assert.equal(state.phase, 'cards');
   assert.equal(state.cards.offerKit, 'fuse');
-  assert.deepEqual(state.cards.offer.map(card => [card.id, card.name]), [['fuse:swatter:flame', '화염 거인의 손']]);
+  assert.deepEqual(state.cards.offer.map(card => [card.id, card.name]), [['fuse:swatter:flame', '화염 일섬']]);
   assert.ok(!has(events, 'bankStart'), '주민이 없어도 된다');
   chooseCard(state, 'fuse:swatter:flame');
   assert.ok(has(drainEvents(state), 'fused'));
-  assert.equal(hudSnapshot(state).items.weapons.find(item => item.id === 'swatter').name, '화염 거인의 손');
-  assert.deepEqual(runSummary(state).fusions.map(item => [item.weapon, item.el, item.name]), [['swatter', 'flame', '화염 거인의 손']]);
+  assert.equal(hudSnapshot(state).items.weapons.find(item => item.id === 'swatter').name, '화염 일섬');
+  assert.deepEqual(runSummary(state).fusions.map(item => [item.weapon, item.el, item.name]), [['swatter', 'flame', '화염 일섬']]);
 });
 
 test('"나중에": 원 밖으로 나갔다 다시 들어올 때까지 묻지 않는다', () => {
@@ -155,13 +155,13 @@ test('진화 카드: 새 모습이 하는 일 · 속성이 하는 일 · 공격�
 
 test('무기 카드에는 진화하면 무엇이 되는지 붙는다. 속성 카드에는 바로 진화할 무기가 있을 때만', () => {
   const state = quiet();
-  assert.deepEqual(kitCard(state, 'coil').into, { weapon: 'coil', name: '비룡', el: 'flame' }, '속성이 없으면 어울리는 색으로');
+  assert.deepEqual(kitCard(state, 'coil').into, { weapon: 'coil', name: '용', el: 'flame' }, '속성이 없으면 어울리는 색으로');
   state.cards.owned.frost = 1;
   assert.equal(kitCard(state, 'coil').into.el, 'frost', '든 속성이 있으면 그 색으로');
   state.cards.owned.frost = 2;
   assert.equal(kitCard(state, 'frost').into, undefined);
   state.cards.owned.gong = 5;
-  assert.deepEqual(kitCard(state, 'frost').into, { weapon: 'gong', name: '얼음 범종', el: 'frost' });
+  assert.deepEqual(kitCard(state, 'frost').into, { weapon: 'gong', name: '얼음 백호', el: 'frost' });
   assert.equal(kitCard(state, 'boots').into, undefined);
 });
 
@@ -252,7 +252,7 @@ test('속성은 진화 전에도 혼자 싸운다: 여섯 모두 1단계부터 �
   }
 });
 
-test('진화한 무기가 맞힌 적에게 속성이 일한다: 번개는 옆에 벼락이 치고 · 화염은 타고 옮고 · 얼음은 얼고 · 독은 남아서 깎고 · 바람은 끌고 · 폭발은 둘레를 친다', () => {
+test('진화한 무기가 맞힌 적에게 속성이 일한다: 번개는 옆으로 튀고 · 화염은 타고 옮고 · 얼음은 얼고 · 독은 남아서 깎고 · 바람은 날려 부딪히고 · 폭발은 둘레를 친다(자세한 것은 v033-element)', () => {
   const scene = el => {
     const state = quiet();
     Object.assign(state.cards.owned, { swatter: 5, [el]: 3 });
@@ -265,19 +265,19 @@ test('진화한 무기가 맞힌 적에게 속성이 일한다: 번개는 옆에
     step(state, STEP);
     return { state, hit, side };
   };
-  const strike = (state, enemy, n = 1) => { const events = []; for (let i = 0; i < n; i++) { damageEnemy(state, enemy, 100, 'swatter', 0, 0, 0); events.push(...step(state, 0.35)); } return events; };
+  const strike = (state, enemy, n = 1, amount = 100) => { const events = []; for (let i = 0; i < n; i++) { damageEnemy(state, enemy, amount, 'swatter', 0, 0, 0); events.push(...step(state, 0.35)); } return events; };
   {
     const { state, hit, side } = scene('thunder');
-    assert.ok(has(strike(state, hit), 'traitBolt') && lost(side) > 0, '번개');
+    assert.ok(has(strike(state, hit), 'elChain') && lost(side) > 0, '번개');
   }
   {
     const { state } = scene('flame');
     const hit = dummy(state, OPEN.x + 300, OPEN.y + 200, { hp: 4000, maxHp: 4000 });
     step(state, STEP);
-    strike(state, hit);
+    strike(state, hit, 1, 800);
     const once = 4000 - hit.hp;
     step(state, 1);
-    assert.ok(once > 100 && 4000 - hit.hp > once, `화염: 맞은 뒤에도 탄다(${once} → ${4000 - hit.hp})`);
+    assert.ok(once > 800 && 4000 - hit.hp > once, `화염: 맞은 뒤에도 탄다(${once} → ${4000 - hit.hp})`);
     const { state: other, side } = scene('flame');
     const weak = dummy(other, OPEN.x + 330, OPEN.y + 20, { hp: 60, maxHp: 60 });
     strike(other, weak);
@@ -292,22 +292,22 @@ test('진화한 무기가 맞힌 적에게 속성이 일한다: 번개는 옆에
     const { state } = scene('venom');
     const hit = dummy(state, OPEN.x + 300, OPEN.y + 200, { hp: 4000, maxHp: 4000 });
     step(state, STEP);
-    strike(state, hit, 2);
+    strike(state, hit, 2, 500);
     const twice = 4000 - hit.hp;
     step(state, 1.5);
     assert.ok(4000 - hit.hp > twice, `독: 남아서 깎는다(${twice} → ${4000 - hit.hp})`);
   }
   {
     const { state, hit } = scene('gust');
-    const loose = spawnEnemy(state, 'moth', hit.x + 48, hit.y, { speed: 0, scripted: true, hp: HP, maxHp: HP });
+    const wall = dummy(state, hit.x + 60, hit.y);
     step(state, STEP);
-    const before = loose.x;
+    const before = hit.x;
     strike(state, hit);
-    assert.ok(loose.x < before, '바람: 맞은 쪽으로 끌려온다');
+    assert.ok(hit.x > before + 20 && lost(wall) > 0, '바람: 날아가 뒤의 적을 들이받는다');
   }
   {
     const { state, hit, side } = scene('blast');
-    assert.ok(has(strike(state, hit, 2), 'traitBoom') && lost(side) > 0, '폭발');
+    assert.ok(has(strike(state, hit, 2), 'elBoom') && lost(side) > 0, '폭발');
   }
 });
 
@@ -323,7 +323,7 @@ test('속성이 준 피해는 그 무기 몫으로 세고, 다시 속성을 부�
   state.stats.byWeapon = {};
   damageEnemy(state, pack[5], 100, 'swatter', 0, 0, 0);
   const events = step(state, 0.5);
-  assert.equal(events.filter(e => e.type === 'traitBolt').length, 3, '벼락 셋이 한 번만');
+  assert.equal(events.filter(e => e.type === 'elChain').length, 1, '벼락 한 줄이 한 번만');
   assert.deepEqual(Object.keys(state.stats.byWeapon), ['swatter']);
   assert.ok(state.stats.byWeapon.swatter.dmg > 100);
 });

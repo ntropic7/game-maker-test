@@ -1,63 +1,68 @@
 // v0.28 가진 것 보이기: HUD 무기 줄 · 멈춤 가방 · 아이템 설명 · 도감 진화 표 · 무기별 피해(결과 화면). 주워 쓰는 판(hud.items.kit)만 쓴다.
 // 칠한 아이콘을 크게 보이고 글은 이름과 수치만. 하는 일은 설명 창의 움직이는 그림(render/kitArt.js)이 보여 준다.
 import { GROWTH_COPY } from '../core/growthCopy.js';
-import { KIT_ELEMENTS, KIT_ELEMENT_BY_ID, KIT_WEAPONS, KIT_WEAPON_BY_ID, KIT_EVOLVED, KIT_LEGENDS, fuseGain, fusedName } from '../core/kit.js';
-import { ITEMS, ITEM_BY_ID } from '../core/items.js';
+import { EVO_AWAKE, KIT_AWAKE, KIT_ELEMENTS, KIT_ELEMENT_BY_ID, KIT_WEAPONS, KIT_WEAPON_BY_ID, KIT_EVOLVED, KIT_LEGENDS, fuseGain, fusedName } from '../core/kit.js';
+import { ITEMS, ITEM_BY_ID, forgeLook } from '../core/items.js';
 import { EMBER_BY_ID } from '../core/embers.js';
 import { kaHas } from '../render/kitArt.js';
 import { kiImg } from '../render/kitIcon.js';
 import { cdxPicture } from '../render/codexArt.js';
-import { uiEsc, uiIsLegend, uiStarClass } from './bag.js';
+import { uiCount, uiEsc, uiFill, uiIsLegend, uiShardIcon, uiStarClass } from './bag.js';
 import { faceSvg, icon } from './icons.js';
-import { uiKitIcon, uiKitPips, uiKitText } from './kitCards.js';
+import { UI_KIT_AWAKE, uiKitIcon, uiKitPips, uiKitText } from './kitCards.js';
+import { UV_SOURCES, uvShare } from './voyageCopy.js';
 
 export const uiKitOn = items => Boolean(items && items.kit);
 const uiKbRgb = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16)).join(', ');
 const uiKbTint = el => (el ? ` style="--kc:${uiKbRgb(KIT_ELEMENT_BY_ID[el].color)}"` : '');
-const uiKbLevel = item => (item.fused ? (item.plus ? `<span class="kc-plus">+${item.plus}</span>` : '') : uiKitPips(item.level, item.level, item.max));
-const uiKbWord = item => (item.fused ? `진화${item.plus ? ` +${item.plus}` : ''}` : `${item.level}단계`);
+const uiKbMore = item => item.plus - KIT_AWAKE.at; // 각성한 뒤로 더 키운 수
+const uiKbLevel = item => (item.awake ? `${UI_KIT_AWAKE}${uiKbMore(item) ? `<span class="kc-plus">+${uiKbMore(item)}</span>` : ''}` : item.fused ? uiKitPips(item.plus, item.plus, KIT_AWAKE.at) : uiKitPips(item.level, item.level, item.max));
+const uiKbWord = item => (item.awake ? `각성${uiKbMore(item) ? ` +${uiKbMore(item)}` : ''}` : item.fused ? `진화${item.plus ? ` +${item.plus}` : ''}` : `${item.level}단계`);
+// 가진 무기의 그림: 대장간에서 벼린 모습 그대로(은빛 · 흑금)
+const uiKbIcon = item => uiKitIcon(item, item.fused ? item.el : null, forgeLook(item.star || 0));
 const uiKbStars = star => (star ? `<span class="kb-stars" role="img" aria-label="강화 별 ${star}">${Array.from({ length: 5 }, (_, i) => `<i class="st${i < star ? ' on' : ''}">${icon('star')}</i>`).join('')}</span>` : '');
 // 칸 안의 이름: 진화한 무기는 '벼락' 다음에서만 줄이 바뀐다(이름 가운데가 끊기면 다른 이름으로 읽힌다). 여섯 글자 이상은 조금 작게
 const uiKbTileName = item => {
   if (!item.fused || !item.el) return uiEsc(item.name);
   const { pre } = KIT_ELEMENT_BY_ID[item.el];
-  const { name } = KIT_EVOLVED[item.id];
+  const { name, names } = KIT_EVOLVED[item.id];
+  if (names && names[item.el]) return `<span class="kb-main${names[item.el].length > 5 ? ' long' : ''}">${uiEsc(names[item.el])}</span>`; // 뇌룡처럼 제 이름이 따로 있는 짝
   return `<span class="kb-pre">${uiEsc(pre)}</span> <span class="kb-main${name.length > 5 ? ' long' : ''}">${uiEsc(name)}</span>`;
 };
 const uiKbVillage = items => [...(items.lighthouse || []), ...(items.caravan || [])];
 
 // ── HUD 줄: 기본 무기 + 네 칸 | 속성 두 칸 | 불씨 능력. 빈 칸은 점선(앞으로 채울 자리) ──
-export function uiKitStrip(items, { powers = [] } = {}) {
+export function uiKitStrip(items, { powers = [], title = '보스 능력' } = {}) {
   const trialId = items.trial ? items.trial.id : null;
   const mini = item => {
     const pips = item.fused ? '' : `<span class="bs-pips${item.max >= 5 ? ' p5' : ''}">${Array.from({ length: Math.min(5, item.max) }, (_, i) => `<i${i < item.level ? ' class="on"' : ''}></i>`).join('')}</span>`;
-    const cls = ['bs-slot', 'kb', item.cat === 'element' ? 'e' : 'w', item.fused ? 'fused' : '', item.evoReady ? 'ready' : '', item.legend ? 'legend' : '', item.id === trialId ? 'trial' : ''].filter(Boolean).join(' ');
-    return `<i class="${cls}" data-item="${uiEsc(item.id)}"${uiKbTint(item.el)}>${uiKitIcon(item, item.fused ? item.el : null)}${pips}</i>`;
+    const cls = ['bs-slot', 'kb', item.cat === 'element' ? 'e' : 'w', item.fused ? 'fused' : '', item.awake ? 'awake' : '', item.evoReady ? 'ready' : '', item.legend ? 'legend' : '', item.id === trialId ? 'trial' : ''].filter(Boolean).join(' ');
+    return `<i class="${cls}" data-item="${uiEsc(item.id)}"${uiKbTint(item.el)}>${uiKbIcon(item)}${pips}</i>`;
   };
   const own = items.weapons.filter(item => item.signature);
   const rest = items.weapons.filter(item => !item.signature);
   const free = Math.max(0, items.slots.weapon - rest.filter(item => item.id !== trialId).length);
   const freeEl = Math.max(0, items.slots.element - items.elements.length);
   const hole = (n, cls) => Array.from({ length: n }, () => `<i class="kb empty ${cls}"></i>`).join('');
-  const embers = powers.length ? `<i class="bs-sep"></i>${powers.map(p => `<i class="bs-slot em" data-ember="${uiEsc(p.id)}">${icon(`em-${p.id}`)}</i>`).join('')}` : '';
+  const embers = powers.length ? `<i class="bs-sep"></i><span class="bs-group bs-embers">${powers.map(p => `<i class="bs-slot em" data-ember="${uiEsc(p.id)}">${icon(`em-${p.id}`)}</i>`).join('')}</span>` : '';
   const html = `<span class="bs-group kb-weapons">${[...own, ...rest].map(mini).join('')}${hole(free, 'w')}</span><i class="bs-sep"></i><span class="bs-group kb-elements">${items.elements.map(mini).join('')}${hole(freeEl, 'e')}</span>${embers}`;
   const words = [...items.weapons, ...items.elements].map(item => `${item.name} ${uiKbWord(item)}`);
   const ready = items.fuse.length > 0;
-  return { html, ready, wide: items.weapons.length > 5, label: `가방 열기. ${words.join(', ')}${powers.length ? `. 보스 능력 ${powers.map(p => p.name).join(', ')}` : ''}${ready ? '. 등대에서 진화 가능' : ''}` };
+  return { html, ready, wide: items.weapons.length > 5, label: `가방 열기. ${words.join(', ')}${powers.length ? `. ${title} ${powers.map(p => p.name).join(', ')}` : ''}${ready ? '. 진화 가능' : ''}` };
 }
 export function uiKitBagKey(items) {
   let key = 'k';
-  for (const item of [...items.weapons, ...items.elements]) key += `${item.id}${item.level}${item.fused ? item.el : ''}${item.evoReady ? 'r' : ''}|`;
+  for (const item of [...items.weapons, ...items.elements]) key += `${item.id}${item.level}${item.fused ? item.el : ''}${item.awake ? 'a' : ''}${item.evoReady ? 'r' : ''}|`;
   return key + (items.trial ? items.trial.id : '');
 }
 
 // ── 멈춤 가방: 종류마다 아이콘 칸. 누르면 설명 ──
 function uiKbTile(item) {
-  const cls = ['kb-tile', item.fused || item.evolved ? 'fused' : '', item.evoReady ? 'ready' : '', item.legend ? 'legend' : '', item.star ? uiStarClass(item.star) : ''].filter(Boolean).join(' ');
+  const cls = ['kb-tile', item.fused || item.evolved ? 'fused' : '', item.awake ? 'awake' : '', item.evoReady ? 'ready' : '', item.legend ? 'legend' : '', item.star ? uiStarClass(item.star) : ''].filter(Boolean).join(' ');
   return `<div class="${cls}" role="button" tabindex="0" data-info="${uiEsc(item.id)}" data-item="${uiEsc(item.id)}"${uiKbTint(item.el)} aria-label="${uiEsc(`${item.name} ${uiKbWord(item)}, 설명 보기`)}">
-      <span class="kb-ic" aria-hidden="true">${uiKitIcon(item, item.fused ? item.el : null)}</span><b aria-hidden="true">${uiKbTileName(item)}</b><span class="kb-lv" aria-hidden="true">${uiKbLevel(item)}</span></div>`;
+      <span class="kb-ic" aria-hidden="true">${uiKbIcon(item)}</span><b aria-hidden="true">${uiKbTileName(item)}</b><span class="kb-lv" aria-hidden="true">${uiKbLevel(item)}</span></div>`;
 }
-const uiKbGroup = (id, title, list, slots) => `<section class="kb-group" data-group="${id}"><h3 class="bag-head">${title}<small class="bag-count">${list.length}/${slots}</small></h3>
+const uiKbGroup = (id, title, list, slots, note = '') => `<section class="kb-group" data-group="${id}"><h3 class="bag-head">${title}${note}<small class="bag-count">${list.length}/${slots}</small></h3>
     <div class="kb-grid">${list.map(uiKbTile).join('')}${Array.from({ length: Math.max(0, slots - list.length) }, () => '<span class="kb-tile none" aria-hidden="true"></span>').join('')}</div></section>`;
 export function uiKitBagView(hud) {
   const items = hud.items;
@@ -66,11 +71,13 @@ export function uiKitBagView(hud) {
   const trial = items.trial && items.weapons.some(item => item.id === items.trial.id) ? 1 : 0;
   const gifts = items.gifts || [];
   const line = (glyph, name, text) => `<li class="kb-line"><span class="kb-face" aria-hidden="true">${glyph}</span><b>${uiEsc(name)}</b><span>${uiEsc(text)}</span></li>`;
-  return `${uiKbGroup('weapon', '무기', items.weapons, items.slots.weapon + own + trial)}
+  const { evo } = items;
+  const evos = evo && evo.max ? `<small class="kb-evo">${uiEsc(uiFill(GROWTH_COPY.evo.left, evo))}</small>` : ''; // 한 판에 진화할 수 있는 수
+  return `${uiKbGroup('weapon', '무기', items.weapons, items.slots.weapon + own + trial, evos)}
     <div class="kb-pair">${uiKbGroup('element', '속성', items.elements, items.slots.element)}
     ${uiKbGroup('gear', '장비', items.gear, items.slots.gear)}</div>
-    ${uiKbGroup('village', '마을', uiKbVillage(items), items.slots.village)}
-    ${powers.length ? `<section class="kb-group" data-group="ember"><h3 class="bag-head">보스 능력</h3><ul class="kb-lines">${powers.map(p => line(icon(`em-${p.id}`), p.name, p.line)).join('')}</ul></section>` : ''}
+    ${hud.voyage ? '' : uiKbGroup('village', '마을', uiKbVillage(items), items.slots.village)}
+    ${powers.length ? `<section class="kb-group" data-group="ember"><h3 class="bag-head">${uiEsc(hud.embers.title || '보스 능력')}</h3><ul class="kb-lines">${powers.map(p => line(icon(`em-${p.id}`), p.name, p.line)).join('')}</ul></section>` : ''}
     ${gifts.length ? `<section class="kb-group" data-group="gift"><h3 class="bag-head">받은 선물</h3><ul class="kb-lines">${gifts.map(gift => line(gift.from ? faceSvg(gift.from) : '', gift.name, gift.line || '')).join('')}</ul></section>` : ''}
     ${uiKitShare(hud.byWeapon, { id: 'bag-share', fused: Object.fromEntries(items.weapons.filter(item => item.fused).map(item => [item.id, item.el])) })}`;
 }
@@ -84,20 +91,24 @@ export function uiKitFind(items, id) {
   return null;
 }
 const uiKbStats = text => String(text || '').split(' · ').filter(Boolean).map(part => `<li>${uiKitText(part)}</li>`).join('');
-export function uiKitItemInfo(item) {
+// sea = 항해하는 판(내 배가 곧 등대라 갖추는 자리에서 진화한다)
+export function uiKitItemInfo(item, { sea = false } = {}) {
   const art = item.cat === 'element' ? `el-${item.id}` : item.id;
   const el = item.cat === 'weapon' ? item.el : null;
   const pic = kaHas(art) ? `<canvas class="kc-art" data-art="${uiEsc(art)}"${el ? ` data-el="${uiEsc(el)}"` : ''}></canvas>` : `<span class="kc-icon">${uiKitIcon(item, el)}</span>`;
   const rows = [];
   // 진화한 무기는 새 모습이 하는 일을 적는다(바탕 무기의 설명은 더 맞지 않는다)
   const what = el ? KIT_EVOLVED[item.id].what : item.desc;
+  const rise = el ? EVO_AWAKE[item.id].what : ''; // 각성하면 바뀌는 것
   if (what) rows.push(`<p class="kb-what">${uiEsc(what)}</p>`);
+  if (item.awake) rows.push(`<p class="kb-what gold">${uiEsc(rise)}</p>`);
   if (el) rows.push(`<p class="kb-what el">${uiEsc(KIT_ELEMENT_BY_ID[el].fused)}</p>`);
   if (item.cat === 'element') rows.push(`<p class="kb-what el">진화하면 ${uiEsc(KIT_ELEMENT_BY_ID[item.id].fused)}</p>`);
   if (item.line) rows.push(`<ul class="kb-stats">${uiKbStats(item.line)}</ul>`);
   if (el) rows.push(`<p class="kb-next"><b>진화</b><span>${uiKitText(fuseGain(item.id, item.plus))}</span></p>`);
-  if (item.next) rows.push(`<p class="kb-next"><b>다음 단계</b><span>${uiKitText(item.next)}</span></p>`);
-  if (item.into) rows.push(`<p class="kb-next into"><b>진화</b><span class="kb-into">${kiImg(KIT_WEAPON_BY_ID[item.id].icon, item.into.el)}<strong>${uiEsc(item.into.name)}</strong></span><span>${uiEsc(KIT_EVOLVED[item.id].what)}</span><small>무기 5단계와 속성 3단계를 갖추고 등대로 가면 진화합니다</small></p>`);
+  if (el && !item.awake) rows.push(`<p class="kb-next"><b>각성</b><span>${uiEsc(rise)}</span><small>${KIT_AWAKE.at - item.plus}번 더 키우면 각성합니다</small></p>`);
+  if (item.next && item.next !== rise) rows.push(`<p class="kb-next"><b>다음 단계</b><span>${uiKitText(item.next)}</span></p>`);
+  if (item.into) rows.push(`<p class="kb-next into"><b>진화</b><span class="kb-into">${kiImg(KIT_WEAPON_BY_ID[item.id].icon, item.into.el)}<strong>${uiEsc(item.into.name)}</strong></span><span>${uiEsc(KIT_EVOLVED[item.id].what)}</span><small>무기 5단계와 속성 3단계를 갖추${sea ? '면' : '고 등대로 가면'} 진화합니다</small></p>`);
   return `<div class="kb-info" id="item-info" data-item="${uiEsc(item.id)}"${uiKbTint(item.el)}>
       <span class="kc-pic" aria-hidden="true">${pic}</span>
       <div class="kb-side"><p class="kb-name">${uiKbLevel(item)}${uiKbStars(item.star)}</p>${rows.join('')}</div>
@@ -113,7 +124,7 @@ export function uiKitShareRows(byWeapon, limit = 6) {
   const rows = [];
   let all = 0;
   let rest = 0;
-  for (const [id, row] of Object.entries(byWeapon || {})) {
+  for (const [id, row] of Object.entries(uvShare(byWeapon))) {
     const dmg = Number(row && row.dmg) || 0;
     if (dmg <= 0) continue;
     all += dmg;
@@ -123,6 +134,7 @@ export function uiKitShareRows(byWeapon, limit = 6) {
     if (weapon) rows.push({ id, name: weapon.name, glyph: uiKitIcon({ ...weapon, cat: 'weapon' }), dmg });
     else if (element) rows.push({ id, name: element.name, glyph: kiImg(element.icon), dmg, el: id });
     else if (power) rows.push({ id, name: power.name, glyph: uiKbGlyph(power.id, `em-${power.id}`), dmg });
+    else if (UV_SOURCES[id]) rows.push({ id, name: UV_SOURCES[id][0], glyph: icon(UV_SOURCES[id][1]), dmg }); // v0.35 항해: 충파 · 함포 · 배 장비
     else if (UI_KB_SOURCE[id]) rows.push({ id, name: UI_KB_SOURCE[id][0], glyph: uiKbGlyph(id, UI_KB_SOURCE[id][1]), dmg });
     else rest += dmg;
   }
@@ -195,22 +207,23 @@ export function uiKitCodexItems(found) {
   const group = (title, list) => `<li class="kx-group"><span class="cx-char">${title}</span><ul class="kb-grid">${list.map(cell).join('')}</ul></li>`;
   return `<ul class="cx-groups">${group('무기', [...KIT_WEAPONS, ...legends])}${group('속성', KIT_ELEMENTS)}${group('장비', ITEMS.filter(item => item.cat === 'gear'))}${group('마을', ITEMS.filter(item => item.cat === 'lighthouse' || item.cat === 'caravan'))}</ul>`;
 }
-// ── 캐릭터 정보: 전용 무기(첫째가 들고 시작하는 무기)는 움직이는 그림으로, 함께 쓰는 무기는 칸으로(닫힌 것은 그림자 + 여는 단계).
+// ── 캐릭터 정보: 전용 무기(첫째가 들고 시작하는 무기)는 움직이는 그림으로, 함께 쓰는 무기는 칸으로(아직 안 산 것은 그림자 + 값).
 // entries = growth.forgeWeapons(profile, char) ──
 export function uiKitCharWeapons(entries) {
   const known = id => KIT_WEAPON_BY_ID[id] || ITEM_BY_ID[id];
+  const price = entry => `<small class="kb-cost"><i aria-hidden="true">${uiShardIcon()}</i>${uiCount(entry.cost)}</small>`; // 아직 안 산 무기의 대장간 값
   const big = (entry, i) => {
     const def = known(entry.id);
     const secret = entry.state === 'unknown';
     const pic = kaHas(entry.id) ? `<canvas class="kc-art" data-art="${uiEsc(entry.id)}"></canvas>` : `<span class="kc-icon">${uiKitIcon({ ...def, cat: 'weapon' })}</span>`;
     const what = secret ? GROWTH_COPY.forge.where.legend : def.what || def.desc || '';
     return `<li class="kb-info small${secret ? ' unseen' : ''}" data-item="${uiEsc(entry.id)}" data-seal="${entry.state}"><span class="kc-pic" aria-hidden="true">${pic}</span>
-        <div class="kb-side"><p class="kb-name"><b>${secret ? '???' : uiEsc(def.name)}</b>${entry.legend ? '<em class="iw-legend">전설</em>' : i === 0 ? '<em class="iw-legend base">기본</em>' : ''}${uiKbStars(entry.star)}</p><p class="kb-what">${uiEsc(what)}</p></div></li>`;
+        <div class="kb-side"><p class="kb-name"><b>${secret ? '???' : uiEsc(def.name)}</b>${entry.legend ? '<em class="iw-legend">전설</em>' : i === 0 ? '<em class="iw-legend base">기본</em>' : ''}${entry.state === 'sale' ? price(entry) : ''}${uiKbStars(entry.star)}</p><p class="kb-what">${uiEsc(what)}</p></div></li>`;
   };
   const tile = entry => {
     const def = known(entry.id);
-    const shut = entry.state === 'locked';
-    return `<li class="kb-tile${shut ? ' unseen' : ''}" data-item="${uiEsc(entry.id)}" data-seal="${entry.state}"><span class="kb-ic" aria-hidden="true">${uiKitIcon({ ...def, cat: 'weapon' })}</span><b>${uiEsc(def.name)}</b>${shut ? `<small>${entry.step}단계 클리어</small>` : uiKbStars(entry.star)}</li>`;
+    const shut = entry.state !== 'open';
+    return `<li class="kb-tile${shut ? ' unseen' : ''}" data-item="${uiEsc(entry.id)}" data-seal="${entry.state}"><span class="kb-ic" aria-hidden="true">${uiKitIcon({ ...def, cat: 'weapon' }, null, shut ? 0 : forgeLook(entry.star))}</span><b>${uiEsc(def.name)}</b>${shut ? price(entry) : uiKbStars(entry.star)}</li>`;
   };
   const own = entries.filter(entry => entry.group !== 'shared');
   const shared = entries.filter(entry => entry.group === 'shared');
@@ -219,4 +232,4 @@ export function uiKitCharWeapons(entries) {
 }
 
 // 상자에서 바로 얻은 것(화면 위 한 줄): "팽이 3단계 · 피해 48 → 60"
-export const uiKitGainText = reward => (reward.plus ? `${reward.name} +${reward.plus}` : reward.isNew ? `${reward.name} 획득!` : `${reward.name} ${reward.level}단계`);
+export const uiKitGainText = reward => (reward.awake ? `${reward.name} 각성!` : reward.plus ? `${reward.name} +${reward.plus}` : reward.isNew ? `${reward.name} 획득!` : `${reward.name} ${reward.level}단계`);

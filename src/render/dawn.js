@@ -4,10 +4,11 @@
 // v0.13: 모이는 자리는 이 밤의 등대(state.lighthouse).
 import { TAU, clamp, easeInOutSine, easeOutBack, easeOutCubic, lerp } from '../core/math.js';
 import { PEN_INK } from './pen.js';
-import { prDrawBush, prDrawTower, prDrawTree } from './propArt.js';
-import { saReeds, saSeaPine } from './shoreArt.js';
+import { prDrawBush, prDrawStiltHouse, prDrawTower, prDrawTree } from './propArt.js';
+import { saSeaPine } from './shoreArt.js';
 import { vsDawnBank, vsDawnCloud, vsDawnLevel, vsDawnRidge, vsDawnSea, vsDawnSky } from './vistaArt.js';
 import { GAIT_STRIDE, gaitTurn } from './gait.js';
+import { createVoyageDawn } from './voyageDawn.js';
 
 const DAWN_RISE = 3.0; // 어둠이 다 걷히는 데 걸리는 초
 // 만세 뛰기 한 번(0~1): 0.95초마다 뛰고 잠깐 선다
@@ -71,6 +72,19 @@ function dwNext(g, w, art) {
   });
   g.drawImage(cold, x - size / 2, level - 7 * s - size + 6 * s, size, size);
 }
+// 돌아갈 마을(v0.35 항해): 수평선의 작은 섬에 물 위의 집과 불이 켜진 등대가 보인다
+function dwHome(g, w, art) {
+  const { s, level } = art;
+  const x = w * 0.17;
+  g.fillStyle = '#7e5478';
+  g.beginPath(); g.ellipse(x, level + 2, 62 * s, 12 * s, 0, Math.PI, TAU); g.fill();
+  g.fillStyle = '#b06f80';
+  g.beginPath(); g.ellipse(x - 4 * s, level + 2, 53 * s, 8.4 * s, 0, Math.PI, TAU); g.fill();
+  dwAt(g, x + 34 * s, level - 3 * s, 0.24 * s, c => saSeaPine(c, 1));
+  dwAt(g, x - 34 * s, level + 1 * s, 0.24 * s, c => prDrawStiltHouse(c, 1, 1));
+  dwAt(g, x - 10 * s, level + 2 * s, 0.27 * s, c => prDrawStiltHouse(c, 1, 1));
+  dwAt(g, x + 16 * s, level - 4 * s, 0.4 * s, prDrawTower);
+}
 function dwWord(px) {
   return dwLayer(190, 76, px, g => {
     g.font = '800 54px Afterlight, "Noto Sans KR", sans-serif';
@@ -95,7 +109,8 @@ export function createDawnScene(roadAt) {
   let startAt = -1;
   let teaserAt = -1;
   let further = true; // 다음 마을이 있는 밤인가(강 건너 부두와 등대를 그린다)
-  let shore = false; // 갯마을의 아침: 강 대신 바다, 사과나무 대신 소나무와 갈대
+  let shore = false; // v0.35 갯마을의 아침은 바다 위에서 맞는다: 둑도 나무도 없이 물이 화면 아래까지 이어진다
+  const sea = createVoyageDawn();
   let art = null; // 구운 해돋이(크기가 바뀌면 다시 굽는다)
   const lead = {}; // 새벽에 그리는 주인공
   const lh = { x: 0, y: 0 };
@@ -107,8 +122,10 @@ export function createDawnScene(roadAt) {
     startAt = clock;
     figures.length = 0;
     dwPlace(state.night);
+    if (shore) sea.start(clock, state);
     lh.x = state.lighthouse.x;
     lh.y = state.lighthouse.y;
+    if (shore) return; // 사람들은 작은 배에 타고 있다
     const stats = state.stats || {};
     // 이름 있는 주민: 누리가 맨 앞, 나머지는 이번 밤에 맡긴 순서
     const named = ['nuri', ...new Set((stats.namedBanked || []).filter(id => id !== 'nuri'))];
@@ -151,16 +168,16 @@ export function createDawnScene(roadAt) {
     const band = dwBand(h);
     const s = clamp(Math.min(w / 411, band / 286), 0.7, 1.3);
     const bank = Math.round(band * 0.75); // 이쪽 둑
-    const level = Math.round(shore ? vsDawnLevel(bank) : band * 0.6); // 강 건너 기슭(갯마을은 수평선)
+    const level = Math.round(shore ? vsDawnLevel(bank) : band * 0.6); // 강 건너 기슭(바다에서는 수평선)
     const made = { key: dwKey(w, h), w, band, s, level, bank, todo: [] };
-    const pad = 26; // 둑의 나무 밑동이 띠 아래로 나오는 만큼
+    const pad = shore ? Math.round(band * 0.36) : 26; // 둑의 나무 밑동이 띠 아래로 나오는 만큼(바다에서는 노을빛 물이 판의 물빛으로 넘어가는 폭)
     made.deep = band + pad;
     made.todo.push(
       () => { made.sky = dwLayer(w, band, px, g => vsDawnSky(g, w, band, level)); },
       () => { made.cloud = dwLayer(76, 34, px * 1.3, g => vsDawnCloud(g, 33, 24, 1.1)); },
       () => {
         made.mid = dwLayer(w, band, px, g => {
-          if (shore) { vsDawnSea(g, w, made.deep, bank, s, false); return; }
+          if (shore) { vsDawnSea(g, w, made.deep, bank, s, false); dwHome(g, w, made); return; }
           g.save();
           g.beginPath(); g.rect(0, 0, w, level); g.clip();
           vsDawnRidge(g, w, level, level * 0.42);
@@ -178,13 +195,29 @@ export function createDawnScene(roadAt) {
       () => { if (next && !shore) dwNext(made.mid.getContext('2d'), w, made); },
       () => {
         made.front = dwLayer(w, made.deep, px, g => {
-          if (shore) vsDawnSea(g, w, made.deep, bank, s, true);
-          else vsDawnBank(g, w, made.deep, bank, s);
+          if (shore) {
+            // 노을을 비춘 물이 옅어지며 판의 바다가 된다
+            const from = bank - 5 * s; // 먼바다 그림의 물거품 선까지 덮는다
+            const glow = g.createLinearGradient(0, from, 0, made.deep);
+            for (const [at, color] of [[0, 'rgb(222,140,134)'], [0.2, 'rgb(230,164,142)'], [0.42, 'rgb(214,186,162)'], [0.7, 'rgba(176,200,184,0.62)'], [1, 'rgba(140,196,200,0)']]) glow.addColorStop(at, color);
+            g.fillStyle = glow;
+            g.fillRect(0, from, w, made.deep - from);
+            for (let i = 0; i < 30; i++) {
+              const q = ((i * 7) % 30) / 30;
+              const y = bank + 3 + q * (made.deep - bank - 14);
+              g.globalAlpha = 0.8 * (1 - q * 0.9);
+              g.fillStyle = i % 3 ? '#ffd9a4' : '#b0708c';
+              g.beginPath(); g.roundRect(((i * 0.618) % 1) * w - 20, y, (16 + ((i * 13) % 30) + q * 30) * s, 1.8 + q * 1.6, 1.4); g.fill();
+            }
+            g.globalAlpha = 1;
+            return;
+          }
+          vsDawnBank(g, w, made.deep, bank, s);
           // 마을의 북쪽 길이 둑을 넘어 강가까지 이어진다
           const road = roadAt(made.deep);
           if (road) {
             const endX = lerp(road.x, w * 0.5, 0.35);
-            for (const [k, color] of [[1.18, shore ? '#8b7078' : '#5d7a50'], [1, '#c2a088'], [0.55, '#dcbfa0']]) {
+            for (const [k, color] of [[1.18, '#5d7a50'], [1, '#c2a088'], [0.55, '#dcbfa0']]) {
               g.fillStyle = color;
               g.beginPath();
               g.moveTo(road.x - road.half * k, made.deep + 2);
@@ -209,7 +242,7 @@ export function createDawnScene(roadAt) {
     // 앞줄 나무: 가운데(등대 지붕 자리)는 비우고 양옆으로 갈수록 크다. 뒤에서 앞으로 그린다
     const trees = [];
     const n = Math.max(10, Math.round(w / 32));
-    for (let i = 0; i <= n; i++) {
+    if (!shore) for (let i = 0; i <= n; i++) {
       const u = i / n;
       const side = Math.abs(u - 0.5) * 2;
       if (side < 0.16) continue;
@@ -222,7 +255,7 @@ export function createDawnScene(roadAt) {
         // 판 안 나무(밤 빛깔)를 따로 그려 아침 볕으로 물들인 뒤 둑에 얹는다: 위쪽은 노랗게, 아래쪽은 옅게
         const some = trees.slice(i, i + 3);
         const grove = dwLayer(w, made.deep, px, c => {
-          for (const tree of some) dwAt(c, tree.x, tree.y, tree.k, b => (shore ? (tree.bush ? saReeds : saSeaPine) : tree.bush ? prDrawBush : prDrawTree)(b, tree.v));
+          for (const tree of some) dwAt(c, tree.x, tree.y, tree.k, b => (tree.bush ? prDrawBush : prDrawTree)(b, tree.v));
           c.globalCompositeOperation = 'source-atop';
           const warm = c.createLinearGradient(0, band - 62 * s, 0, made.deep);
           warm.addColorStop(0, 'rgba(255,214,110,0.46)');
@@ -392,11 +425,12 @@ export function createDawnScene(roadAt) {
 
   return {
     start,
-    reset() { startAt = -1; teaserAt = -1; figures.length = 0; },
+    reset() { startAt = -1; teaserAt = -1; figures.length = 0; sea.reset(); },
     active: () => startAt >= 0,
     // 마지막 보스가 쓰러지면 미리 굽는다(bake = 굽기 대기열에 넣는 함수). night = 밤 정의(teaser = 다음 마을이 있는가)
     prepare(w, h, ratio, night, bake) {
       dwPlace(night);
+      if (shore) sea.warm();
       if (art && art.key === dwKey(w, h)) return;
       const made = art = dwPlan(w, h, ratio);
       for (let i = made.todo.length; i > 0; i--) bake(() => { if (made === art && made.todo.length) made.todo.shift()(); });
@@ -407,17 +441,19 @@ export function createDawnScene(roadAt) {
     },
     // 주인공은 모임 맨 앞으로 걸어 나와 함께 뛴다(판의 자리는 그대로 두고 그리는 자리만 옮긴다)
     hero(player, clock) {
+      if (shore) return sea.hero(player, clock);
       const t = clock - startAt;
       const k = easeInOutSine(clamp((t - 0.1) / 1.2, 0, 1));
       const x = lh.x + DW_SPOT.hero[0];
       Object.assign(lead, player, { x: lerp(player.x, x, k), moving: k > 0 && k < 1, facing: player.x > x + 4 && k < 1 ? -1 : 1, inv: 0, guard: 0 });
       lead.y = lerp(player.y, lh.y + DW_SPOT.hero[1], k);
-      lead.hop = k < 1 ? undefined : dwHop(clock, 0); // 몸만 뜬다(그림자는 땅에)
+      lead.hop = k >= 1 ? dwHop(clock, 0) : undefined; // 몸만 뜬다(그림자는 땅에)
       lead.cheer = k >= 1; // 무기를 번쩍 든다
       return lead;
     },
     // 카메라: 볼 자리와 배율. h = 화면 높이(CSS px), base = 평소 배율. calm(움직임 줄이기)이면 당기지 않고 자리만 옮긴다
     shot(player, clock, h, base, calm) {
+      if (shore) return sea.shot(player, clock, h, base, calm, dwBand(h));
       const t = clock - startAt;
       const near = easeInOutSine(clamp((t - DW_SHOT.in[0]) / (DW_SHOT.in[1] - DW_SHOT.in[0]), 0, 1));
       const far = easeInOutSine(clamp((t - DW_SHOT.out[0]) / (DW_SHOT.out[1] - DW_SHOT.out[0]), 0, 1));
@@ -443,6 +479,7 @@ export function createDawnScene(roadAt) {
     },
     collect(pushDraw, clock) {
       if (startAt < 0) return;
+      if (shore) { sea.collect(pushDraw, clock); return; }
       const t = clock - startAt;
       for (const fig of figures) {
         const k = clamp((t - fig.appear) / 0.8, 0, 1);
@@ -456,6 +493,7 @@ export function createDawnScene(roadAt) {
       }
     },
     drawItem(ctx, sprites, fig, clock) {
+      if (shore) { sea.drawBoat(ctx, sprites, fig, clock); return; }
       const look = { time: clock + fig.id * 0.29, named: fig.named, variant: fig.variant, lit: true, flip: fig.tx < lh.x, alpha: fig.alpha };
       if (fig.walking) sprites.draw(ctx, 'villager', fig.x, fig.y, { ...look, turn: gaitTurn(fig, GAIT_STRIDE.folk, clock, 3.2), moving: true, pose: 'walk' });
       else sprites.hop(ctx, 'villager', fig.x, fig.y, dwHop(clock, fig.id * 0.3), 11, { ...look, moving: false, pose: 'cheer' });
@@ -469,7 +507,7 @@ export function createDawnScene(roadAt) {
       ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
       // 밤에 칠한 땅 빛깔을 아침으로: 부드러운 빛 합성으로 채도와 밝기를 함께 올린다(이 장면 몇 초 동안만)
       ctx.globalCompositeOperation = 'soft-light';
-      ctx.globalAlpha = 0.9 * k;
+      ctx.globalAlpha = (shore ? 0.34 : 0.9) * k; // 바다까지 노랗게 물들이면 물이 잿빛 풀색이 된다
       ctx.fillStyle = '#ffd95e';
       ctx.fillRect(0, low * 0.8, w, h - low * 0.8);
       ctx.globalCompositeOperation = 'source-over';
@@ -480,7 +518,7 @@ export function createDawnScene(roadAt) {
       ctx.globalAlpha = 1;
       ctx.fillStyle = g;
       ctx.fillRect(0, 0, w, h);
-      dwBurst(ctx, w, h, camera, clock, t);
+      if (!shore) dwBurst(ctx, w, h, camera, clock, t); // 바다에서는 내 배에서 빛살이 퍼지지 않는다: 붉은 돛 둘레의 고른 빛살은 욱일기로 보인다. 축포가 그 자리를 맡는다
       // 빛살: 해에서 땅으로 뻗는다
       ctx.globalCompositeOperation = 'screen';
       ctx.globalAlpha = 0.09 * k;
@@ -499,13 +537,15 @@ export function createDawnScene(roadAt) {
       ctx.globalCompositeOperation = 'source-over';
       crowd(dwScene(ctx, w, h, pixelRatio, clock, t));
       ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+      if (shore && !calm) sea.fireworks(ctx, w, low, clock);
       dwTitle(ctx, w, h, t);
       if (!calm) dwPaper(ctx, w, h, t);
       // 등대 둘레에서 빛 꽃가루가 천천히 떠오른다(월드 좌표 입자)
       if (t < 12 && Math.random() < 0.6) {
         const a = Math.random() * TAU;
         const r = 40 + Math.random() * 160;
-        particles.spawn({ kind: 'glow', x: lh.x + Math.cos(a) * r, y: lh.y + Math.sin(a) * r * 0.6, vx: (Math.random() - 0.5) * 8, vy: -20 - Math.random() * 20, drag: 0.2, size: 3 + Math.random() * 3, life: 2.8, color: Math.random() < 0.3 ? '#ffc0d8' : '#ffe6a0', alpha: 0.8 });
+        const from = shore ? sea.at() : lh;
+        particles.spawn({ kind: 'glow', x: from.x + Math.cos(a) * r, y: from.y + Math.sin(a) * r * 0.6, vx: (Math.random() - 0.5) * 8, vy: -20 - Math.random() * 20, drag: 0.2, size: 3 + Math.random() * 3, life: 2.8, color: Math.random() < 0.3 ? '#ffc0d8' : '#ffe6a0', alpha: 0.8 });
       }
       if (camera) camera.trauma = Math.min(camera.trauma, 0.2);
     },

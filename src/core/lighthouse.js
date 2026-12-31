@@ -5,7 +5,7 @@ import { applyThreadXform } from './thread.js';
 import { spendHeatOnBank, applyHeatXform } from './heat.js';
 import { dist2 } from './math.js';
 import { addLight, emit, lighthouseRadius, lighthouseRecharge, villagerWeight, lineWeight, goldThresholds, showRuleTip, levelThresholds } from './run.js';
-import { stepInfo } from './difficulty.js';
+import { healFor } from './difficulty.js';
 import { damageEnemy, damageBoss } from './damage.js';
 import { healPlayer } from './player.js';
 import { say } from './line.js';
@@ -14,6 +14,7 @@ import { repairLighthouse } from './beacon.js';
 import { ITEMS, ITEM_BY_ID, EVOLUTION_BY_WEAPON, GEAR_SLOTS, itemChar, itemFor, itemLine, itemsOn, readyEvolutions, gearCount, gearPairWeapon, charWeapons, itemDesc, itemDetail } from './items.js';
 import { WEAPON_SLOTS, VILLAGE_SLOTS, isVillageItem, itemCardWeight, legendOpen, villageCount, weaponCount } from './items.js';
 import { suckMotes } from './loot.js';
+import { swarmPerLight } from './swarmRule.js';
 import { noteRescue, blockDawn } from './mission.js';
 import { META } from './config.js';
 import { isWeaponOpen } from './items.js';
@@ -33,6 +34,8 @@ import { kitChest, kitFuseCard, kitGoldWindow, kitHud, kitLevelUp, kitStartWindo
 import { applyFuse, fuseChoices, fusePending, noteFuseReady, skipFuse, updateFuse } from './fuse.js';
 
 const caught = [];
+// 등대 원의 가장자리까지 남은 거리(0보다 작으면 들어왔다)
+const homeEdge = ({ player, lighthouse }) => Math.hypot(player.x - lighthouse.x, player.y - lighthouse.y) - lighthouse.radius;
 
 export function updateLighthouse(state, dt) {
   const lighthouse = state.lighthouse;
@@ -45,16 +48,13 @@ export function updateLighthouse(state, dt) {
   updatePreview(state, dt);
   updateBossIn(state);
   // 맡기기 시작: 등대 원 안에 들어오면 지금 줄 전체를 넘긴다(들어온 순간 확정).
-  const { player } = state;
   // 누리를 맡기면 새벽이 와서 남은 카드 창이 사라진다: 창이 남아 있으면 누리가 든 줄은 창을 고른 뒤에 맡긴다.
   const holdNuri = windowsPending(state) && state.line.some(villager => villager.named === 'nuri');
   // v0.21 봉인 상자는 주민보다 먼저 맡긴다(등불 상자 창이 열려 시간이 멈추고, 받은 뒤 주민 맡기기가 이어진다)
-  if (state.phase === 'playing' && !lighthouse.absorbing.length && !lighthouse.pending && state.line.some(member => member.seal)
-    && dist2(player.x, player.y, lighthouse.x, lighthouse.y) < lighthouse.radius * lighthouse.radius) {
+  if (state.phase === 'playing' && !lighthouse.absorbing.length && !lighthouse.pending && state.line.some(member => member.seal) && homeEdge(state) < 0) {
     bankSeals(state);
   }
-  if (state.phase === 'playing' && !lighthouse.absorbing.length && !lighthouse.pending && state.line.length && !holdNuri
-    && dist2(player.x, player.y, lighthouse.x, lighthouse.y) < lighthouse.radius * lighthouse.radius) {
+  if (state.phase === 'playing' && !lighthouse.absorbing.length && !lighthouse.pending && state.line.length && !holdNuri && homeEdge(state) < 0) {
     startBank(state);
   }
   if (lighthouse.absorbing.length) {
@@ -82,12 +82,12 @@ export function updateLighthouse(state, dt) {
       // 소용돌이 등대(메아리 진화): 마지막 메아리는 1.5배로 터진다.
       const last = state.cards.evolved.echo && !lighthouse.echoes.length;
       const kills = burst(state, echo.n, 0.6 * (last ? EVOLVE.vortex.lastEchoScale : 1), true);
-      const perLight = echo.market ? EVENTS.market.killsPerLight : LIGHTHOUSE.killsPerBonusLight;
+      const perLight = swarmPerLight(state, echo.market ? EVENTS.market.killsPerLight : LIGHTHOUSE.killsPerBonusLight);
       addLight(state, Math.floor(kills / perLight), 'echo');
     }
   }
   // v0.28 진화: 준비된 채 원에 들어오면 진화 창이 열린다(fuse.js). 맡기기가 먼저 끝나야 열리므로 들어온 것을 기억해 둔다
-  if (state.draft) updateFuse(state, dist2(player.x, player.y, lighthouse.x, lighthouse.y) < lighthouse.radius * lighthouse.radius);
+  if (state.draft) updateFuse(state, homeEdge(state) < 0);
   // 메아리 폭발까지 다 터진 뒤에 카드를 연다(카드 뒤 슬로모션에서 터지지 않게). 금빛 창이 먼저다.
   const cards = state.cards;
   const ember = emberPending(state); // v0.27 불씨 능력 창이 맨 먼저다
@@ -105,10 +105,9 @@ function updatePreview(state, dt) {
   const lighthouse = state.lighthouse;
   const preview = lighthouse.preview;
   const memo = lighthouse.previewState;
-  const { player } = state;
   const n = lineWeight(state);
   const quiet = state.firstNight && state.t < GOLD.previewQuietBefore;
-  const edge = Math.sqrt(dist2(player.x, player.y, lighthouse.x, lighthouse.y)) - lighthouse.radius;
+  const edge = homeEdge(state);
   const show = !quiet && state.phase === 'playing' && lighthouse.charge >= 1 && n > 0
     && !lighthouse.pending && !lighthouse.absorbing.length && edge <= GOLD.previewDistance;
   if (!show) {
@@ -173,9 +172,8 @@ function updateBossIn(state) {
     preview.bossIn = false;
     return;
   }
-  const { player } = state;
   const n = lineWeight(state);
-  const edge = Math.sqrt(dist2(player.x, player.y, lighthouse.x, lighthouse.y)) - lighthouse.radius;
+  const edge = homeEdge(state);
   const near = state.phase === 'playing' && n > 0 && !lighthouse.pending && !lighthouse.absorbing.length && edge <= GOLD.previewDistance;
   const reach = near ? shellsInReach(state, burstRadius(n)) : [];
   let any = false;
@@ -199,11 +197,12 @@ function updateBossIn(state) {
 // 사람 3명 이상(첫 판 2명)으로 다가오면 띄운다. 문턱이 바뀌면(첫 판 5·8 → 이후 6·12) 새 숫자로 다시 센다.
 function goldRuleTip(state, n, th) {
   if (state.options.goldSeen || state.stats.golds > 0 || n < Math.max(2, th.n - 3)) return;
-  const base = `goldRule-${th.n}-${th.k}`;
+  // v0.37 떼가 있는 판에서는 적의 문턱이 시각을 따라 오른다: 숫자마다 새 안내로 세면 다가갈 때마다 뜬다
+  const base = state.swarm ? 'goldRule-swarm' : `goldRule-${th.n}-${th.k}`;
   if (state.stats.tipsNew.some(key => key.startsWith(base))) return;
   const shown = Object.keys(state.options.tipsSeen).filter(key => key.startsWith(base)).length;
   if (shown >= 3) return;
-  showRuleTip(state, shown ? `${base}#${shown + 1}` : base, `주민 ${th.n}명, 적 ${th.k}마리가 모이면 대폭발!`, 2.6, null, 'gold');
+  showRuleTip(state, shown ? `${base}#${shown + 1}` : base, state.swarm ? `주민 ${th.n}명과 적을 많이 끌고 오면 대폭발!` : `주민 ${th.n}명, 적 ${th.k}마리가 모이면 대폭발!`, 2.6, null, 'gold');
 }
 
 // v0.21 봉인 상자 맡기기(설계 §2.4): 줄의 봉인 상자를 모두 꺼내 "찾음"으로 기록하고(sealBanked, 요약 seals) 등불 상자 하나를 바로 연다.
@@ -302,10 +301,10 @@ function resolveBank(state) {
     // 회복은 충전된 등대가 터질 때만(최대 10초에 1회). 자주 조금씩 맡기는 퇴화 전략이 회복으로 이득 보지 않게 한다.
     // v0.32 단계가 오를수록 더 많이 데려와야 회복한다(3 → 5 → 8 → 10명, 5단계는 회복 없음). 봇이 한 판에 하트를 열댓 개씩 채우니
     // 몹의 체력을 아무리 올려도 어려워지지 않았다
-    const healMin = stepInfo(state).healMin ?? LIGHTHOUSE.healMinVillagers;
-    if (healMin && n >= healMin) {
+    const heal = healFor(state, n);
+    if (heal) {
       const before = state.player.hearts;
-      healPlayer(state, LIGHTHOUSE.healPerBank + Math.floor((n - healMin) / LIGHTHOUSE.healPerExtraVillagers));
+      healPlayer(state, heal);
       healed = state.player.hearts - before;
     }
     // 금빛 판정: 폭발 피해를 주기 전에 반경 안 적 K를 센다. 사람 n과 K가 둘 다 문턱 이상이면 금빛.
@@ -339,7 +338,7 @@ function resolveBank(state) {
   }
   const base = (n * (n + 1)) / 2;
   // 장날에는 처치 2마리당 빛 1(평소 4마리당 1). 손주 넷을 한 번에 데려오면 빛 +8.
-  const perLight = inMarket ? EVENTS.market.killsPerLight : LIGHTHOUSE.killsPerBonusLight;
+  const perLight = swarmPerLight(state, inMarket ? EVENTS.market.killsPerLight : LIGHTHOUSE.killsPerBonusLight);
   const bonus = Math.floor(kills / perLight) + (kidsAll ? GOLD.kidsAllLight : 0);
   const firstNamed = named.find(id => id !== 'nuri') || null;
   state.stats.bankLog.push({ t: Math.round(state.t * 10) / 10, n, burst: charged, kills, k, tier, named: [...named], event: eventId, light: base + bonus, promised: byPromise });
@@ -351,7 +350,7 @@ function resolveBank(state) {
   if ((nuri && !blockDawn(state)) || waitingDone) startDawn(state);
 }
 
-function startDawn(state) {
+export function startDawn(state) {
   const lighthouse = state.lighthouse;
   state.phase = 'dawn';
   state.endTimer = 0;

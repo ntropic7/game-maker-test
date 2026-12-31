@@ -2,18 +2,16 @@
 // 전략 매개변수: bankAt(몇 명 모이면 맡기나), lure(적을 끌고 갈 때까지 기다리나), useStones(보스를 돌등에 박게 하나),
 // weapons(false면 v0.18 무기 카드를 고르지 않는 대조군), noWeapons(['iceField', …] 그 무기만 고르지 않는 탐침).
 // 봇 결과는 완주 가능성과 균형의 근거일 뿐 재미의 증거가 아니다.
-import { BOSS, PLAYER, HEAT, ENEMIES, THREAD, BUILDER, WEAVER, MIDBOSS, INFUSION, TIDE } from './config.js';
+import { BOSS, PLAYER, HEAT, ENEMIES, THREAD, BUILDER, WEAVER, MIDBOSS, INFUSION } from './config.js';
 import { dist2 } from './math.js';
 import { lineMax, goldThresholds, lighthouseRecharge } from './run.js';
 import { burstRadius, countK } from './lighthouse.js';
 import { itemsOn, gearMult } from './items.js';
 import { fireTowerHud } from './legend.js';
-import { KIT_ELEMENT_BY_ID, KIT_WEAPONS } from './kit.js';
-import { stepInfo } from './difficulty.js';
-import { arcAt, inCone, inGap } from './bossMoves.js';
-import { isleEdge, nearestLand, tideHeight } from './tideField.js';
-import { SHORE_ISLES, SHORE_ROADS } from './shoreMap.js';
-import { boatSide } from './driftBoat.js';
+import { KIT_AWAKE, KIT_ELEMENT_BY_ID, KIT_WEAPONS } from './kit.js';
+import { healMinOf } from './difficulty.js';
+import { arcAt, inGap } from './bossMoves.js';
+import { createVoyageBot } from './botVoyage.js';
 
 export const STRATEGIES = Object.freeze({
   timid: { bankAt: 2, lure: 0, useStones: false },
@@ -37,81 +35,15 @@ export const STRATEGIES = Object.freeze({
   builderNaive: { bankAt: 6, lure: 0, useStones: true, mode: 'builderNaive' },
 });
 
-// 몇 명부터 맡기러 가나. v0.32 단계가 오르면 더 많이 데려와야 하트가 찬다(STAGE_STEPS healMin, 5단계 0 = 안 찬다):
+// 몇 명부터 맡기러 가나. v0.32 단계가 오르면 더 많이 데려와야 하트가 찬다(difficulty.healMinOf, 5단계 0 = 안 찬다):
 // 다쳤으면 그 수를 채워서 가고, 모자라면 위급해도 서두르지 않는다(가 봐야 차지 않는다). 새벽이 구조 목표에 막혀 있으면 1명부터
 function bankPlan(state, base, n) {
   const { player } = state;
-  const healMin = stepInfo(state).healMin || 0;
+  const healMin = healMinOf(state);
   return {
     at: state.dawnBlocked ? 1 : Math.min(Math.max(base, player.hearts < player.maxHearts ? healMin : 0), lineMax(state)),
     urgent: n > 0 && player.hearts <= 2 && healMin > 0 && (healMin <= 3 || n >= healMin),
   };
-}
-
-// ── v0.33 갯마을 물때 ── 물이 들 때까지 남은 시간(밀물 중이면 0, 빠지는 중이면 넉넉하다)
-function botTideLeft(tide) {
-  if (tide.phase === 'low') return tide.dur - tide.t + TIDE.warn;
-  if (tide.phase === 'warn') return tide.dur - tide.t;
-  return tide.phase === 'ebb' ? 99 : 0;
-}
-const botLand = { x: 0, y: 0 };
-const BOT_STROLL = 170; // 떼를 피하며 걷는 빠르기 어림(px/초)
-// 물이 들기 전에 다녀올 수 있는 자리인가. 밀물 동안은 지금 선 섬과 둑길에서 닿는 뭍만
-function botTideReach(state, x, y) {
-  const { player, tide } = state;
-  const d = Math.hypot(x - player.x, y - player.y);
-  if (tideHeight(x, y) >= 1) return tide.phase !== 'high' && tide.phase !== 'wave' ? true : d < 260;
-  nearestLand(x, y, 20, botLand);
-  return botTideLeft(tide) > (d + Math.hypot(botLand.x - x, botLand.y - y)) / BOT_STROLL + 2.5;
-}
-// 뭍으로 뛸 때가 됐으면 그 방향, 밀물 동안 외딴 섬이면 섬 가운데를 맴도는 방향, 아니면 null(하던 일)
-function botTide(state) {
-  const { tide, player } = state;
-  if (!tide || state.phase !== 'playing') return null;
-  const flood = tide.phase === 'wave' || tide.phase === 'high';
-  nearestLand(player.x, player.y, 40, botLand);
-  const d = Math.hypot(botLand.x - player.x, botLand.y - player.y);
-  if (d > 4 && botTideLeft(tide) < d / BOT_STROLL + 1.6 + state.line.length * 0.13) return unit(botLand.x - player.x, botLand.y - player.y);
-  if (!flood) return null;
-  if (isleEdge(SHORE_ISLES[0], player.x, player.y) < 20) return null; // 등대 섬: 맡기고 지킨다
-  // 둑길로 이어진 섬이면 둑길을 따라 등대로 간다
-  for (const road of SHORE_ROADS) {
-    const end = road.points[road.points.length - 1];
-    let near = Infinity;
-    let at = 0;
-    road.points.forEach((p, i) => { const q = Math.hypot(p.x - player.x, p.y - player.y); if (q < near) { near = q; at = i; } });
-    if (near > 210 || (at === road.points.length - 1 && Math.hypot(end.x - player.x, end.y - player.y) > 210)) continue;
-    const to = near < 46 && at > 0 ? road.points[at - 1] : at > 0 && near < 120 ? road.points[at] : near < 46 ? state.lighthouse : road.points[at];
-    return unit(to.x - player.x, to.y - player.y);
-  }
-  const isle = SHORE_ISLES.reduce((best, item) => (Math.hypot(item.x - player.x, item.y - player.y) < Math.hypot(best.x - player.x, best.y - player.y) ? item : best));
-  const a = state.t * 1.1;
-  return unit(isle.x + Math.cos(a) * 52 - player.x, isle.y + Math.sin(a) * 44 - player.y);
-}
-// 썰물에 가까운 진주조개는 들렀다 간다
-function botShell(state, goal) {
-  const { tide, player } = state;
-  if (tide.phase !== 'low' && tide.phase !== 'ebb') return goal;
-  let best = goal;
-  let bestD = 170 * 170;
-  for (const shell of tide.shells) {
-    if (shell.open || !botTideReach(state, shell.x, shell.y)) continue;
-    const d = dist2(shell.x, shell.y, player.x, player.y);
-    if (d < bestD) { bestD = d; best = shell; }
-  }
-  return best;
-}
-
-// 밀물에 떠내려온 항아리: 내가 선 섬의 물가에 닿은 것부터
-function botJar(state, goal) {
-  const { tide, player } = state;
-  let best = goal;
-  let bestD = 230 * 230;
-  for (const jar of tide.jars) {
-    const d = dist2(jar.x, jar.y, player.x, player.y);
-    if (d < bestD && tideHeight(jar.x, jar.y) > 0.9) { bestD = d; best = jar; }
-  }
-  return best;
 }
 
 // (x, y)로 가는 단위 방향
@@ -124,17 +56,16 @@ function norm(x, y) {
 
 export function createBot(strategy = STRATEGIES.balanced) {
   const memory = { wanderAngle: 0 };
+  const sailor = createVoyageBot(); // v0.35 항해하는 밤에는 배를 모는 봇이 손을 대신하고, 카드는 이 봇이 고른다
   return {
     strategy,
     memory, // QA 계측용(실험 봇의 판 안 기록)
     input(state) {
+      if (state.voyage) return sailor.input(state);
       const dir = baseInput(state);
       // v0.19 등대 지키기: 빛갉이가 붙어 등대가 위험하면 모든 봇이 등대로 가서 떼어 낸다(botGuardBeacon, QA가 나중에 다듬는다)
       const guard = botGuardBeacon(state, memory);
       memory.errand = Boolean(guard); // 목표가 baseInput과 다른 심부름(scripts/sharp-bot.mjs가 읽는다)
-      const tide = botTide(state); // v0.33 물이 들기 전에 뭍으로(갯마을)
-      if (tide) memory.errand = true;
-      if (tide) return tide;
       if (guard) return guard;
       // (v0.22 껍데기 보스를 등대로 끌고 가기 botShellGoal·botShellSteer는 v0.23에서 껍데기와 함께 뺐다: 보스는 그냥 싸워서 잡는다)
       // v0.19 주민을 매단 부엉이 쫓기(좋은 봇만). 등대 지키기가 먼저다.
@@ -220,15 +151,11 @@ export function createBot(strategy = STRATEGIES.balanced) {
         let bestD = Infinity;
         for (const villager of state.lost) {
           if (villager.status === 'hiding' && !villager.canRejoin) continue;
-          if (state.tide && !botTideReach(state, villager.x, villager.y)) continue;
           const weight = botVillagerWeight(villager);
           const d = dist2(villager.x, villager.y, player.x, player.y) * weight;
           if (d < bestD) { bestD = d; best = villager; }
         }
-        const roam = state.tide ? 150 : 260;
-        best = boatSide(state) || best; // v0.33 떠내려온 배 옆을 따라간다(시간이 정해진 일이 먼저)
-        goal = best || { x: LH.x + Math.cos(state.t * 0.4) * roam, y: LH.y + Math.sin(state.t * 0.4) * roam };
-        if (state.tide) goal = botJar(state, botShell(state, goal));
+        goal = best || { x: LH.x + Math.cos(state.t * 0.4) * 260, y: LH.y + Math.sin(state.t * 0.4) * 260 };
       }
 
       let dir = norm(goal.x - player.x, goal.y - player.y);
@@ -325,7 +252,7 @@ function kitTier(state, card) {
     return level ? 1 : any ? 2.4 : 1.1;
   }
   if (card.cat === 'weapon') {
-    if (card.plus) return 2.1;
+    if (card.plus) return card.awake ? 0.3 : card.plus <= KIT_AWAKE.at ? 1.45 : 2.1; // 각성까지는 새 무기보다 먼저
     const others = KIT_WEAPONS.filter(item => !item.signature && owned[item.id] > 0).length;
     return level ? 1.4 - level * 0.05 : others < 3 ? 1.5 : 2.6;
   }
@@ -455,7 +382,7 @@ function botDanger(state, orbit = null, { mothRange = 46 } = {}) {
 
 // ───────── v0.19 1탄 새 위협(QA가 나중에 다듬는 최소 회피) ─────────
 // v0.21: 도깨비불 몸은 닿아도 아프지 않고(터짐 고리만 피한다), 왕거미는 아래 중간 보스 규칙으로 피한다.
-const BOT_HARMLESS = new Set(['gnawer', 'owl', 'kingBurr', 'wisp', 'queenSpider', 'kingCrab', 'kingOcto']);
+const BOT_HARMLESS = new Set(['gnawer', 'owl', 'kingBurr', 'wisp', 'queenSpider']);
 
 // v0.21 새 위협(Core-R, 좋은 봇이 다루는 최소 회피): 거미줄 판 피하기 · 도깨비불 예고 자리와 심지 고리 벗어나기
 // · 멧돼지 예고선·돌진 띠 비키기 · 왕거미 실 예고선 비키기와 부채 덩이가 떨어질 자리 피하기
@@ -521,22 +448,7 @@ function botBeastDanger(state, side) {
   if (moves) {
     for (const lane of moves.lanes) {
       if (!lane.run && lane.on) continue; // 이미 친 줄
-      if (lane.spin) {
-        // 도는 다리: 다리보다 앞서 같은 쪽으로 돈다
-        const dx = player.x - lane.x;
-        const dy = player.y - lane.y;
-        const d = Math.hypot(dx, dy) || 1;
-        if (d > lane.len + 20) continue;
-        const off = Math.atan2(dy * lane.dx - dx * lane.dy, dx * lane.dx + dy * lane.dy);
-        const near = Math.abs(off) * d;
-        if (near > lane.half + 60) continue;
-        const turn = Math.sign(off || lane.spin) * (off * lane.spin < 0 && near > lane.half + 24 ? 0 : 1);
-        ax += (-dy / d) * turn * 3.6;
-        ay += (dx / d) * turn * 3.6;
-        continue;
-      }
-      // 긴 몸 · 되돌아오는 몸은 끝날 때까지 길 전체가 위험하다
-      const gone = lane.tail ? Math.max(0, lane.pos - lane.tail) - 30 : lane.back || !lane.run ? 0 : lane.pos - 30;
+      const gone = lane.run ? lane.pos - 30 : 0;
       const band = botBandPush(player, lane.x + lane.dx * gone, lane.y + lane.dy * gone, lane.dx, lane.dy, lane.len - gone, lane.half + PLAYER.hurtRadius + 14, lane.kind === 'webSnap' ? 1.6 : 4, botBandSide(player, { dirX: lane.dx, dirY: lane.dy }, side));
       if (band) { ax += band.x; ay += band.y; }
     }
@@ -550,26 +462,11 @@ function botBeastDanger(state, side) {
       }
       push(botNear.x, botNear.y, arc.half + PLAYER.hurtRadius + 40, 5);
     }
-    for (const cone of moves.cones) {
-      // 곧 칠 부채꼴: 가까운 옆 금으로 나간다
-      if (cone.on || cone.go - state.t > 1 || !inCone(cone, player.x, player.y, 20)) continue;
-      const dx = player.x - cone.x;
-      const dy = player.y - cone.y;
-      const d = Math.hypot(dx, dy) || 1;
-      const off = Math.atan2(Math.sin(Math.atan2(dy, dx) - cone.a), Math.cos(Math.atan2(dy, dx) - cone.a));
-      const s = (off < 0 ? -1 : 1) * 4;
-      ax += (-dy / d) * s + (dx / d) * (d > cone.r1 * 0.7 ? 2.4 : 0);
-      ay += (dx / d) * s + (dy / d) * (d > cone.r1 * 0.7 ? 2.4 : 0);
-    }
-    for (const mover of moves.movers) {
-      const lead = mover.on ? 0.3 : 0;
-      push(mover.x + Math.cos(mover.a) * mover.speed * lead, mover.y + Math.sin(mover.a) * mover.speed * lead, mover.r + PLAYER.hurtRadius + 46, 3.4);
-    }
     for (const ring of moves.rings) {
       const dx = player.x - ring.x;
       const dy = player.y - ring.y;
       const d = Math.hypot(dx, dy) || 1;
-      if (ring.speed > 0 ? d < ring.r - 20 || d > ring.r + ring.speed * 1.1 + 40 : d > ring.r + 40) continue;
+      if (d < ring.r - 20 || d > ring.r + ring.speed * 1.1 + 40) continue;
       const a = Math.atan2(dy, dx);
       if (inGap(ring, a, 0.14)) continue;
       let turn = Math.PI;

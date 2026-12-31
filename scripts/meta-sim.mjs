@@ -1,7 +1,7 @@
 // v0.21 성장 시뮬(QA). 봇이 (a) 성장 단계마다 판을 돌아 새벽 비율을 재고, (b) 판 이어 하기(판 → 엽전 → 구매 → 다음 판)로
 // 첫 새벽까지 걸린 판 수의 분포를 낸다. 설계: docs/design/afterlight-v021-growth.md §2(비용·엽전), §3.6(난이도 목표), §10(계약).
 // 테스트 계획: docs/qa/afterlight-v021-plan.md
-// - 병합 뒤(core-m): startNight(options.meta) → applyMeta, src/growth.js(metaFor·trainCost·buyTraining·unsealCost·unsealWeapon·
+// - 병합 뒤(core-m): startNight(options.meta) → applyMeta, src/growth.js(metaFor·trainCost·buyTraining·weaponCost·buyWeapon·buyEvo·
 //   shardsFor), save.applyRun(…).growth를 그대로 탄다.
 // - 병합 전(v0.20): 없는 함수·필드는 건너뛴다(stub). options.meta는 createRun이 모르는 옵션이라 판은 v0.20 그대로 돌고,
 //   비용·엽전·봉인 발견은 이 파일의 설계표 대리값으로 센다. 어느 쪽을 탔는지는 보고서 "계약 점검"에 적는다.
@@ -90,20 +90,21 @@ const TRAIN_NAME = {
   pioRate: '연사', pioReach: '멀리 쏘기', pioExtra: '부채살', daolThread: '긴 실', daolField: '넓은 장판', daolExtra: '장판 하나 더',
   dodamReady: '손빠름', dodamLife: '튼튼한 설치', dodamExtra: '하나 더',
 };
-// 봉인 순서: 봉인 1 → 봉인 2 → 전설. 처음 무기 2개는 늘 열려 있다.
+// 사는 순서: 싼 무기 둘 → 전설. 처음 무기는 늘 열려 있다(v0.36부터 무기는 봉인이 아니라 대장간에서 엽전으로 산다).
+// STAGES의 seals = 이 순서 앞에서부터 가진 수, arms = 그 밖에 싼 것부터 더 산 무기 수, evo = 산 진화 횟수.
 export const SEALS = Object.freeze({
-  pio: Object.freeze({ start: Object.freeze(['split', 'firefly']), seals: Object.freeze(['orbit', 'meteor']), legend: 'milkyway' }),
-  daol: Object.freeze({ start: Object.freeze(['silk', 'blaze']), seals: Object.freeze(['iceField', 'zapField']), legend: 'moonHalo' }),
-  dodam: Object.freeze({ start: Object.freeze(['turret', 'mine']), seals: Object.freeze(['totem', 'scarecrow']), legend: 'fireTower' }),
+  pio: Object.freeze({ start: Object.freeze(['split', 'firefly']), seals: Object.freeze(['spray', 'top']), legend: 'milkyway' }),
+  daol: Object.freeze({ start: Object.freeze(['silk', 'blaze']), seals: Object.freeze(['spray', 'top']), legend: 'moonHalo' }),
+  dodam: Object.freeze({ start: Object.freeze(['turret', 'totem']), seals: Object.freeze(['spray', 'top']), legend: 'fireTower' }),
 });
-export const UNSEAL_COSTS = Object.freeze([100, 140, 400]);
+export const UNSEAL_COSTS = Object.freeze([300, 400, 3000]);
 // v0.22 §6 대장간 강화 ★1~5: 단계 비용(엽전), 전설 ×1.5. 병합 전에는 대리(stub)가 이 표로 사고 profile.meta.forge에 적는다(판에는 영향 없음).
-export const FORGE_COSTS = Object.freeze([60, 100, 160, 240, 340]);
+export const FORGE_COSTS = Object.freeze([200, 400, 800, 1500, 2500]);
 export const FORGE_LEGEND_SCALE = 1.5;
 // 성장 단계의 "주 무기"(중반 ★2): 피오 빛탄(정체성·§7 등불 지팡이), 다올 불 장판(고리·불씨, v0.21 처치 몫 1위), 도담 포탑(포탑·불새 1위)
 export const MAIN_WEAPON = Object.freeze({ pio: 'split', daol: 'blaze', dodam: 'turret' });
 const forgeStepCost = (star, legend) => Math.round(FORGE_COSTS[star] * (legend ? FORGE_LEGEND_SCALE : 1));
-const WEAPON_NAME = { orbit: '회전 등불', meteor: '별똥별', milkyway: '은하수', iceField: '얼음 장판', zapField: '번개 장판', moonHalo: '달무리', totem: '화염 토템', scarecrow: '허수아비', fireTower: '불꽃 요새', split: '빛탄', firefly: '반딧불', silk: '빛실', blaze: '불 장판', turret: '포탑', mine: '지뢰' };
+const WEAPON_NAME = { orbit: '회전 등불', meteor: '별똥별', milkyway: '은하수', iceField: '얼음 장판', zapField: '번개 장판', moonHalo: '달무리', totem: '화염 토템', scarecrow: '허수아비', fireTower: '불꽃 요새', split: '빛탄', firefly: '반딧불', silk: '빛실', blaze: '불 장판', turret: '포탑', landmine: '지뢰', spray: '파동', top: '톱날' };
 // 훈련 단계당 효과(§2.2). 병합 전 대리 meta의 mult에만 쓴다(실제 곱은 core-m metaFor·applyMeta가 정한다).
 const TRAIN_STEP = Object.freeze({ power: 0.08, swift: 0.04, haste: 0.04, reach: 0.2, study: 0.08 });
 
@@ -120,18 +121,18 @@ export const STAGES = Object.freeze({
   // 과수원1 0 · 갯마을1 early0(1,100) · 과수원2 early(2,200) · 갯마을2 early1(2,750) · 과수원3 early2(4,450) · 갯마을3 early3(6,350)
   // · 과수원4 mid(8,850) · 갯마을4 mid2(11,250) · 과수원5 late(13,650) · 갯마을5 late2(19,400)
   early1: Object.freeze({ label: '초반 + 끌림1·배움1', train: Object.freeze({ heart: 1, power: 2, swift: 1, haste: 1, reach: 1, study: 1 }), seals: 1 }),
-  early3: Object.freeze({ label: '초반 뒤 + 하트2·발걸음2', train: Object.freeze({ heart: 2, power: 3, swift: 2, haste: 2, reach: 1, study: 1 }), seals: 1 }),
-  early2: Object.freeze({ label: '초반 뒤: 하트1·힘3·발걸음1·손놀림2·끌림1·배움1 + 봉인 1', train: Object.freeze({ heart: 1, power: 3, swift: 1, haste: 2, reach: 1, study: 1 }), seals: 1 }),
-  mid0: Object.freeze({ label: '중반 앞: 하트2·힘3·발걸음2·손놀림2·끌림1·배움1 + 특기 A2 + 봉인 2 + 주 무기 ★1', train: Object.freeze({ heart: 2, power: 3, swift: 2, haste: 2, reach: 1, study: 1, specA: 2 }), seals: 2, forge: Object.freeze({ main: 1 }) }),
-  mid: Object.freeze({ label: '중반: 하트2·힘3·발걸음1·손놀림2·끌림1·배움2·등대1·다시 뽑기1 + 특기 A1·B1 + 봉인 2 + 주 무기 ★2', train: Object.freeze({ heart: 2, power: 3, swift: 1, haste: 2, reach: 1, study: 2, beacon: 1, reroll: 1, specA: 1, specB: 1 }), seals: 2, forge: Object.freeze({ main: 2 }) }),
-  mid2: Object.freeze({ label: '중반 가운데: 하트2·힘4·발걸음2·손놀림2·끌림1·배움2·등대1·다시 뽑기1 + 특기 A1·B1 + 봉인 2 + 주 무기 ★2', train: Object.freeze({ heart: 2, power: 4, swift: 2, haste: 2, reach: 1, study: 2, beacon: 1, reroll: 1, specA: 1, specB: 1 }), seals: 2, forge: Object.freeze({ main: 2 }) }),
-  late: Object.freeze({ label: '중반 뒤: 하트2·힘4·발걸음2·손놀림3·끌림1·배움2·등대1·다시 뽑기1 + 특기 A2·B1 + 봉인 2 + 주 무기 ★2', train: Object.freeze({ heart: 2, power: 4, swift: 2, haste: 3, reach: 1, study: 2, beacon: 1, reroll: 1, specA: 2, specB: 1 }), seals: 2, forge: Object.freeze({ main: 2 }) }),
+  early3: Object.freeze({ label: '초반 뒤 + 하트2·발걸음2', train: Object.freeze({ heart: 2, power: 3, swift: 2, haste: 2, reach: 1, study: 1 }), seals: 1, arms: 2 }),
+  early2: Object.freeze({ label: '초반 뒤: 하트1·힘3·발걸음1·손놀림2·끌림1·배움1 + 봉인 1', train: Object.freeze({ heart: 1, power: 3, swift: 1, haste: 2, reach: 1, study: 1 }), seals: 1, arms: 1 }),
+  mid0: Object.freeze({ label: '중반 앞: 하트2·힘3·발걸음2·손놀림2·끌림1·배움1 + 특기 A2 + 봉인 2 + 주 무기 ★1', train: Object.freeze({ heart: 2, power: 3, swift: 2, haste: 2, reach: 1, study: 1, specA: 2 }), seals: 2, arms: 1, forge: Object.freeze({ main: 1 }) }),
+  mid: Object.freeze({ label: '중반: 하트2·힘3·발걸음1·손놀림2·끌림1·배움2·등대1·다시 뽑기1 + 특기 A1·B1 + 봉인 2 + 주 무기 ★2', train: Object.freeze({ heart: 2, power: 3, swift: 1, haste: 2, reach: 1, study: 2, beacon: 1, reroll: 1, specA: 1, specB: 1 }), seals: 2, arms: 2, forge: Object.freeze({ main: 2 }) }),
+  mid2: Object.freeze({ label: '중반 가운데: 하트2·힘4·발걸음2·손놀림2·끌림1·배움2·등대1·다시 뽑기1 + 특기 A1·B1 + 봉인 2 + 주 무기 ★2', train: Object.freeze({ heart: 2, power: 4, swift: 2, haste: 2, reach: 1, study: 2, beacon: 1, reroll: 1, specA: 1, specB: 1 }), seals: 2, arms: 3, forge: Object.freeze({ main: 2 }) }),
+  late: Object.freeze({ label: '중반 뒤: 하트2·힘4·발걸음2·손놀림3·끌림1·배움2·등대1·다시 뽑기1 + 특기 A2·B1 + 봉인 2 + 주 무기 ★2', train: Object.freeze({ heart: 2, power: 4, swift: 2, haste: 3, reach: 1, study: 2, beacon: 1, reroll: 1, specA: 2, specB: 1 }), seals: 2, arms: 4, evo: 1, forge: Object.freeze({ main: 2 }) }),
   // v0.33 두 마을을 번갈아 가는 길(설계 docs/design/afterlight-v033-road-and-bosses.md §1): 갯마을 1단계 early0 · 갯마을 5단계 late2 · 그 뒤 late3
   early0: Object.freeze({ label: '한 마을 깬 뒤: 하트1·힘1·끌림1(1,100)', train: Object.freeze({ heart: 1, power: 1, reach: 1 }), seals: 0 }),
-  late2: Object.freeze({ label: '후반: 하트3·힘4·발걸음3·손놀림3·끌림2·배움3·등대1·다시 뽑기1 + 특기 A2·B1 + 봉인 2 + 주 무기 ★2(19,400)', train: Object.freeze({ heart: 3, power: 4, swift: 3, haste: 3, reach: 2, study: 3, beacon: 1, reroll: 1, specA: 2, specB: 1 }), seals: 2, forge: Object.freeze({ main: 2 }) }),
-  late3: Object.freeze({ label: '후반 뒤: late2 + 힘5·등대2·특기 B2 + 주 무기 ★3(24,800)', train: Object.freeze({ heart: 3, power: 5, swift: 3, haste: 3, reach: 2, study: 3, beacon: 2, reroll: 1, specA: 2, specB: 2 }), seals: 2, forge: Object.freeze({ main: 3 }) }),
-  end: Object.freeze({ label: '끝: 공통 훈련 전부 + 그 캐릭터 특기 전부 + 봉인 2 + 전설 + 열린 무기 모두 ★5', train: TRAIN_MAX, seals: 3, forge: Object.freeze({ all: 5 }) }),
-  'end-deep': Object.freeze({ label: '끝 + 깊은 밤', train: TRAIN_MAX, seals: 3, forge: Object.freeze({ all: 5 }), difficulty: 'deep' }),
+  late2: Object.freeze({ label: '후반: 하트3·힘4·발걸음3·손놀림3·끌림2·배움3·등대1·다시 뽑기1 + 특기 A2·B1 + 봉인 2 + 주 무기 ★2(19,400)', train: Object.freeze({ heart: 3, power: 4, swift: 3, haste: 3, reach: 2, study: 3, beacon: 1, reroll: 1, specA: 2, specB: 1 }), seals: 2, arms: 5, evo: 1, forge: Object.freeze({ main: 2 }) }),
+  late3: Object.freeze({ label: '후반 뒤: late2 + 힘5·등대2·특기 B2 + 주 무기 ★3(24,800)', train: Object.freeze({ heart: 3, power: 5, swift: 3, haste: 3, reach: 2, study: 3, beacon: 2, reroll: 1, specA: 2, specB: 2 }), seals: 2, arms: 6, evo: 1, forge: Object.freeze({ main: 3 }) }),
+  end: Object.freeze({ label: '끝: 공통 훈련 전부 + 그 캐릭터 특기 전부 + 봉인 2 + 전설 + 열린 무기 모두 ★5', train: TRAIN_MAX, seals: 3, arms: 99, evo: 3, forge: Object.freeze({ all: 5 }) }),
+  'end-deep': Object.freeze({ label: '끝 + 깊은 밤', train: TRAIN_MAX, seals: 3, arms: 99, evo: 3, forge: Object.freeze({ all: 5 }), difficulty: 'deep' }),
   // 첫 판(튜토리얼): 0단계 meta + firstNight. 튜토리얼은 언제나 피오라 --chars=pio로만 잰다(§3.5 "보통 2막에서 쓰러진다", 엽전 120~180)
   first: Object.freeze({ label: '첫 판(튜토리얼, 피오, 성장 0)', train: Object.freeze({}), seals: 0, firstNight: true }),
 });
@@ -235,8 +236,8 @@ export function growthApi(core) {
   const wallet = profile => Number(metaOf(profile).shards) || 0;
   const trainLevel = (profile, id) => Number(metaOf(profile).train?.[id]) || 0;
   const weaponsOf = (profile, char) => metaOf(profile).weapons?.[char] || { found: [], open: [] };
-  const isFound = (profile, char, id) => (weaponsOf(profile, char).found || []).includes(id);
-  const isOpen = (profile, char, id) => (weaponsOf(profile, char).open || []).includes(id);
+  const isFound = (profile, char, id) => (weaponsOf(profile, char).found || []).includes(id) || (has('buyWeapon') && id !== SEALS[char].legend); // 파는 무기는 찾지 않아도 산다
+  const isOpen = (profile, char, id) => (weaponsOf(profile, char).open || []).includes(id) || (metaOf(profile).arms || []).includes(id);
   const forgeOpen = profile => Boolean(metaOf(profile).buildings?.forge);
   const sealList = char => [...SEALS[char].seals, SEALS[char].legend];
   // 실제 함수 반환을 { ok, profile, cost }로 맞춘다(새 profile만 돌려주는 구현도 받는다).
@@ -271,19 +272,22 @@ export function growthApi(core) {
     return { ok: true, profile: next, cost };
   };
   const unsealCost = (char, id) => {
-    note('unsealCost', has('unsealCost'));
+    note('weaponCost', has('weaponCost'));
+    if (has('weaponCost')) return g.weaponCost(core.save.defaultProfile(), char, id) ?? null; // v0.36 무기를 판다
     if (has('unsealCost')) return g.unsealCost(char, id) ?? null;
     const index = sealList(char).indexOf(id);
     return index < 0 ? null : UNSEAL_COSTS[index];
   };
   const canUnseal = (profile, char, id) => {
-    note('canUnseal', has('canUnseal'));
+    note('canBuyWeapon', has('canBuyWeapon'));
+    if (has('canBuyWeapon')) return Boolean(g.canBuyWeapon(profile, char, id));
     if (has('canUnseal')) return Boolean(g.canUnseal(profile, char, id));
     const cost = unsealCost(char, id);
     return cost != null && forgeOpen(profile) && isFound(profile, char, id) && !isOpen(profile, char, id) && wallet(profile) >= cost;
   };
   const unsealWeapon = (profile, char, id) => {
-    note('unsealWeapon', has('unsealWeapon'));
+    note('buyWeapon', has('buyWeapon'));
+    if (has('buyWeapon')) return asBuy(g.buyWeapon(profile, char, id), profile);
     if (has('unsealWeapon')) return asBuy(g.unsealWeapon(profile, char, id), profile);
     const cost = unsealCost(char, id);
     // 대장간이 닫혀 있으면 찾은 봉인도 풀 수 없다(발견 기록은 남는다)
@@ -294,6 +298,10 @@ export function growthApi(core) {
     next.meta.weapons[char].open.push(id);
     return { ok: true, profile: next, cost };
   };
+  // v0.36 한 판에 진화할 수 있는 수를 늘린다. 옛 src에는 없다
+  const buyEvo = profile => (has('buyEvo') ? asBuy(g.buyEvo(profile), profile) : { ok: false, profile, cost: null });
+  // 그 캐릭터에게 파는 무기, 싼 것부터(전설 빼고). 옛 src면 비어 있다
+  const saleList = (profile, char) => (has('buyWeapon') ? g.forgeWeapons(profile, char).filter(item => !item.legend && item.state === 'sale').sort((a, b) => (a.full || a.cost) - (b.full || b.cost)).map(item => item.id) : []);
   // §10.2 state.meta 모양의 판 옵션. 병합 전에는 v0.20이 무시하므로 판에 영향이 없다.
   const metaFor = (profile, char) => {
     note('metaFor', has('metaFor'));
@@ -360,7 +368,7 @@ export function growthApi(core) {
   // v0.22 §6 대장간 ★(§12.6 forgeCost · forgeWeapon). 대리: 열린 무기(처음 무기 · 푼 봉인 · 푼 전설)만, 대장간이 열려 있어야 한다.
   // v0.28부터 ★은 캐릭터가 아니라 무기에 붙는다(meta.forge[무기]). 옛 자리만 보면 늘 0이라 '★2까지'가 ★5까지 벼려졌다(v0.32에 고침)
   const forgeStar = (profile, char, id) => Number(metaOf(profile).forge?.[id] ?? metaOf(profile).forge?.[char]?.[id]) || 0;
-  const forgeable = (profile, char, id) => SEALS[char].start.includes(id) || isOpen(profile, char, id);
+  const forgeable = (profile, char, id) => (has('forgeCost') ? g.forgeCost(profile, char, id) != null : SEALS[char].start.includes(id) || isOpen(profile, char, id));
   const forgeCost = (profile, char, id) => {
     note('forgeCost', has('forgeCost'));
     if (has('forgeCost')) return g.forgeCost(profile, char, id) ?? null;
@@ -385,7 +393,7 @@ export function growthApi(core) {
     next.meta.forge[char][id] = forgeStar(profile, char, id) + 1;
     return { ok: true, profile: next, cost, star: next.meta.forge[char][id], reason: null };
   };
-  return { used, has, newProfile, wallet, trainLevel, trainCost, buyTraining, sealList, unsealCost, canUnseal, unsealWeapon, isFound, isOpen, forgeOpen, metaFor, shardsFn, settle, forgeStar, forgeCost, forgeWeapon, forgeable };
+  return { used, has, newProfile, wallet, trainLevel, trainCost, buyTraining, sealList, unsealCost, canUnseal, unsealWeapon, buyEvo, saleList, isFound, isOpen, forgeOpen, metaFor, shardsFn, settle, forgeStar, forgeCost, forgeWeapon, forgeable };
 }
 
 // 단계 정의대로 산 프로필(실제 비용 함수를 탄다). 돈은 넉넉히 주고, 쓴 양은 지갑 차이로 잰다.
@@ -416,6 +424,16 @@ export function stageProfile(api, stageId, char, override = null) {
     const r = api.unsealWeapon(profile, char, id);
     if (!r.ok) fails.push(id);
     else profile = r.profile;
+  }
+  // v0.36 싼 것부터 더 산 무기 · 산 진화 횟수
+  for (const id of api.saleList(profile, char).slice(0, stage.arms || 0)) {
+    const r = api.unsealWeapon(profile, char, id);
+    if (!r.ok) fails.push(id);
+    else profile = r.profile;
+  }
+  for (let i = 0; i < (stage.evo || 0); i++) {
+    const r = api.buyEvo(profile);
+    if (r.ok) profile = r.profile;
   }
   // v0.22 §6 대장간 ★: 해방 뒤에(열린 무기만 벼린다). 실제 forgeWeapon이 있으면 그것을 탄다.
   for (const [id, star] of forgeTargets(stage, char)) {
@@ -1199,7 +1217,7 @@ function renderContract(data, md) {
     md.push(`- 비용표(§2.2·§2.2b) 대 trainCost: ${bad.length ? bad.map(row => `${row.id} 설계 ${row.design.join('·')} / 실제 ${row.got.join('·')}`).join(' · ') : '모두 같음'}. 해방(§2.3 ${UNSEAL_COSTS.join('·')}): ${data.costs.seals.map(s => `${s.char} ${s.got.join('·')}`).join(' · ')}.`);
   } else md.push('- 비용표 대조: 실제 trainCost 없음(병합 전).');
   if (data.forge) md.push(`- 대장간 문(PM 결정: 모루를 구해야 열림): ${data.forge.error ? `오류 ${data.forge.error}` : `닫힘에서 해방 거절 ${data.forge.closedRefused ? 'PASS' : 'FAIL'} · 열림에서 해방 ${data.forge.openAllowed ? 'PASS' : 'FAIL'}`}.`);
-  else md.push('- 대장간 문: 실제 unsealWeapon 없음(병합 전, 대리가 규칙을 흉내 낸다).');
+  else md.push('- 대장간 문: 실제 buyWeapon 없음(대리가 규칙을 흉내 낸다).');
   // v0.22 계약(§12): 상태·HUD·요약 키, 새 사건, 판 밖 API, ★ 비용표
   md.push(...signatureContract(stageRuns, data.sigApi || null));
   if (data.forgeCosts) {
@@ -1291,7 +1309,7 @@ const list = (value, all) => (value ? value.split(',').map(s => s.trim()).filter
 
 // 대장간 문(PM 결정): 찾은 봉인 + 넉넉한 엽전이어도 대장간이 닫혀 있으면 해방 거절, 열리면 해방. 실제 unsealWeapon이 있을 때만 잰다.
 function forgeCheck(api) {
-  if (!api.has('unsealWeapon')) return null;
+  if (!api.has('buyWeapon') && !api.has('unsealWeapon')) return null;
   const make = open => {
     const p = api.newProfile();
     p.tutorialDone = true;

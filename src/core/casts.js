@@ -4,8 +4,10 @@
 // 사건: castStart { kind, x, y }(나타남) · castHit { kind, weapon, x, y, r, hits, a, power }(때림: 섬광 · 소리 · 화면 밀림이 여기서 나온다)
 import { emit } from './run.js';
 import { damageEnemy, damageBoss } from './damage.js';
+import { forgeMore } from './items.js';
+import { fusedEl } from './kit.js';
 import { dist2, wrapAngle } from './math.js';
-import { tlBig, tlBoss, tlLift, tlLive, tlPace, tlPush, tlStun, tlToss } from './toolBase.js';
+import { TL_TAU, tlBig, tlBoss, tlCrowd, tlLift, tlLive, tlPace, tlPush, tlStun, tlToss } from './toolBase.js';
 
 const castNear = [];
 
@@ -33,12 +35,32 @@ export function castReady(state, fx, dt) {
   fx.cd = Math.max(0, fx.cd - dt);
   return fx.cd <= 0 && state.phase === 'playing';
 }
-export function castFire(state, fx, every) {
-  fx.cd = every * tlPace(state);
+// 대장간 ★3을 단 진화 무기는 세 번에 한 번 연달아 나간다(바탕 무기는 개수가 하나 는다)
+const CAST_AGAIN = 0.42;
+export function castFire(state, fx, every, id = null) {
+  fx.cd = every * tlPace(state, id);
+  if (!id || !fusedEl(state, id) || !forgeMore(state, id)) return;
+  fx.beat = ((fx.beat || 0) + 1) % 4;
+  if (fx.beat === 3) fx.cd = Math.min(fx.cd, CAST_AGAIN);
+}
+
+// 떼 한 곳(first)에서 시작해 n곳까지 고른다: 각성한 무기는 한 번에 여러 곳을 때린다. 떼가 하나뿐이면 그 둘레에 흩는다
+export function castSpots(state, first, n, look, r) {
+  const spots = [first];
+  const { player } = state;
+  while (spots.length < n) {
+    const next = tlCrowd(state, player.x, player.y, look * 1.1, r, spots);
+    if (next) spots.push(next);
+    else {
+      const a = state.rng.range(0, TL_TAU);
+      spots.push({ x: first.x + Math.cos(a) * r * 0.9, y: first.y + Math.sin(a) * r * 0.75 });
+    }
+  }
+  return spots;
 }
 
 // 납작한 원(rx × ry) 안 모두에게. push = 바깥으로, squeeze = 가운데로, stun · toss = 멈춤 · 띄움, light = 떨어뜨리는 빛의 배수, boss = 보스에게 주는 배수
-export function castArea(state, x, y, rx, ry, damage, id, { push = 0, squeeze = 0, stun = 0, toss = 0, tossFor = 0.42, light = 1, boss: bossMul = 1 } = {}) {
+export function castArea(state, x, y, rx, ry, damage, id, { push = 0, squeeze = 0, stun = 0, toss = 0, tossFor = 0.42, light = 1, boss: bossMul = 1, share = 0 } = {}) {
   let hits = 0;
   for (const enemy of state.grid.query(x, y, Math.max(rx, ry) + 60, castNear)) {
     if (!tlLive(enemy)) continue;
@@ -49,7 +71,7 @@ export function castArea(state, x, y, rx, ry, damage, id, { push = 0, squeeze = 
     hits++;
     const d = Math.hypot(dx, dy) || 1;
     if (light > 1) enemy.lightMul = light;
-    if (damageEnemy(state, enemy, tlBig(enemy) ? damage * bossMul : damage, id, dx / d, dy / d, 0)) continue;
+    if (damageEnemy(state, enemy, share && enemy.midboss ? enemy.maxHp * share : tlBig(enemy) ? damage * bossMul : damage, id, dx / d, dy / d, 0)) continue;
     if (light > 1) enemy.lightMul = 1;
     if (squeeze) tlPush(enemy, -dx / d, -dy / d, squeeze * Math.min(1, d / 60));
     else if (push) tlPush(enemy, dx / d, dy / d, push);
@@ -58,7 +80,7 @@ export function castArea(state, x, y, rx, ry, damage, id, { push = 0, squeeze = 
   }
   const boss = tlBoss(state);
   if (boss && ((boss.x - x) / (rx + boss.radius)) ** 2 + ((boss.y - 30 - y) / (ry + boss.radius)) ** 2 <= 1) {
-    damageBoss(state, damage * bossMul, 'shot', id);
+    damageBoss(state, share ? boss.maxHp * share : damage * bossMul, 'shot', id);
     hits++;
   }
   return hits;
@@ -66,7 +88,7 @@ export function castArea(state, x, y, rx, ry, damage, id, { push = 0, squeeze = 
 
 // 한 줄(x, y에서 a쪽으로 len, 반폭 half)에 걸린 모두에게. 맞은 적은 줄 옆으로 밀려난다. 반환: 맞힌 수
 // aim = 겨눈 적(이 적만 온 피해를 받고, 줄에 걸린 나머지는 rest배)
-export function castLine(state, x, y, a, len, half, damage, id, { push = 0, stun = 0, boss: bossMul = 1, aim = null, rest = 1 } = {}) {
+export function castLine(state, x, y, a, len, half, damage, id, { push = 0, stun = 0, toss = 0, boss: bossMul = 1, aim = null, rest = 1 } = {}) {
   const cos = Math.cos(a);
   const sin = Math.sin(a);
   let hits = 0;
@@ -83,6 +105,7 @@ export function castLine(state, x, y, a, len, half, damage, id, { push = 0, stun
     const hy = sin * 0.7 + cos * 0.7 * s;
     if (damageEnemy(state, enemy, (tlBig(enemy) ? damage * bossMul : damage) * (aim && enemy !== aim ? rest : 1), id, hx, hy, 0)) continue;
     if (push) tlPush(enemy, hx, hy, push);
+    if (toss) tlToss(state, enemy, toss, 0.42);
     if (stun) tlStun(enemy, stun);
   }
   const boss = tlBoss(state);
@@ -128,7 +151,7 @@ export function castSector(state, x, y, r, a, half, damage, id, { push = 0, stun
 export function castPatch(state, item, dt, cause, tick, slow = false) {
   item.cd -= dt;
   if (item.cd <= 0) {
-    item.cd += tick * tlPace(state);
+    item.cd += tick * tlPace(state, item.weapon);
     for (const enemy of state.grid.query(item.x, item.y, item.r + 40, castNear)) {
       if (!tlLive(enemy) || dist2(enemy.x, enemy.y, item.x, item.y) > (item.r + enemy.radius * 0.5) ** 2) continue;
       if (slow) enemy.coilUntil = state.t + tick + 0.25;
