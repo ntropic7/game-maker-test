@@ -5,7 +5,7 @@ import { TAU, clamp } from '../core/math.js';
 import { isOnScreen, punchCamera } from './camera.js';
 import { taColor } from './toolArt.js';
 import { avNova } from './armoryVfx.js';
-import { afArcPut, afChain, afCloudPut, afFlamePut, afFusePut, afIcePut, afShatter, afSickPut, afWarm, afWindPut } from './afflictArt.js';
+import { afArcPut, afChain, afCloudPut, afFlamePut, afFusePut, afIcePut, afShatter, afSickPut, afTorchPut, afWarm, afWindPut } from './afflictArt.js';
 import { KIT_ELEMENTS } from '../core/kit.js';
 
 const TX_MAX = 40;
@@ -130,7 +130,7 @@ export function createTraitFx({ ctx, camera, particles, strikes }) {
   const TX_BOSS_FIRE = [[-0.98, -0.1, 0.34], [0.96, -0.16, 0.36], [-0.62, 0.22, 0.3], [0.58, 0.26, 0.32], [0.02, 0.34, 0.26]];
   function bossFire(enemy, alpha) {
     const r = Math.min(92, enemy.radius);
-    TX_BOSS_FIRE.forEach(([dx, dy, s], i) => afFlamePut(ctx, enemy.x + dx * r, enemy.y + dy * r - r * s * 0.9, r * s, clock, enemy.id + i * 7, alpha * 0.9));
+    TX_BOSS_FIRE.forEach(([dx, dy, s], i) => afTorchPut(ctx, enemy.x + dx * r, enemy.y + dy * r + r * 0.1, r * s, clock, enemy.id + i * 7, alpha));
   }
   const tossUp = (enemy, t) => {
     const k = clamp((t - enemy.tossAt) / enemy.tossFor, 0, 1);

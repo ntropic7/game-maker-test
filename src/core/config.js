@@ -177,7 +177,7 @@ export const ENEMIES = Object.freeze({
   // 멧돼지: 맵 가장자리에서 떼(herd 수)로 나와 피오에게 걸어온다. aimRange 안이면 telegraph초 예고선(angle 고정) 뒤 곧게 돌진
   // (chargeSpeed로 chargeTime초), rest초 쉬고 다시 조준한다. 닿으면 하트 1, 돌진이 줄을 가로지르면 그 자리부터 주민이 떨어진다(돌진마다 한 번).
   // 조준은 피오가 달리는 쪽을 (예고 + 닿는 시간) × lead만큼 앞지른다: 곧게 달리면 맞고, 예고선을 보고 꺾으면 피한다.
-  boar: { hp: 90, speed: 62, radius: 15, aimRange: 360, telegraph: 0.9, chargeSpeed: 320, chargeTime: 1.2, rest: 2, firstCooldown: [0.4, 1.4], hitSlack: 6, lead: 0.8, hpGrowthPer90s: 12, hpGrowthFrom: 440 },
+  boar: { atOnce: Object.freeze([3, 3, 4, 4, 5]), hp: 90, speed: 62, radius: 15, aimRange: 360, telegraph: 0.9, chargeSpeed: 320, chargeTime: 1.2, rest: 2, firstCooldown: [0.4, 1.4], hitSlack: 6, lead: 0.8, hpGrowthPer90s: 12, hpGrowthFrom: 440 },
   // ── v0.32 단계마다 새로 나오는 몹(움직임 stepMobs.js, 나오는 때 STEP_PACKS · stepRules.js) ──
   // 메뚜기: sit초 앉았다 crouch초 웅크리고(내려앉을 자리 그림자) air초 동안 hop만큼 뛴다. 돌풍이 불면 바람 쪽으로 wind만큼 더. 떼는 gap 간격으로 내려앉는다
   hopper: { hp: 30, speed: 118, radius: 12, sit: 0.5, crouch: 0.5, air: 0.4, hop: 165, wind: 95, lead: 0.45, gap: 46, hpGrowthPer90s: 12, hpGrowthFrom: 40 },

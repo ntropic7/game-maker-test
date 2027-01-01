@@ -156,6 +156,13 @@ function wispBoom(state, wisp) {
 }
 
 // ── 멧돼지: 걷기 → 예고선(aim) → 곧은 돌진(charge) → 쉬기(rest) ──
+// v0.40 노리거나 달려오는 멧돼지의 수. 열여섯 마리가 저마다 노리던 때는 셋째 막 내내 화면에 붉은 길이 넷에서 스무 개까지 겹쳐 어디로 비켜야 할지 보이지 않았다
+// (docs/qa/afterlight-v040-balance.md). 이제 spec.atOnce마리까지만 함께 노리고, 나머지는 걸어오며 차례를 기다린다
+function boarsAiming(state) {
+  let n = 0;
+  for (const enemy of state.enemies) if (enemy.kind === 'boar' && !enemy.dead && (enemy.phase === 'aim' || enemy.phase === 'charge')) n++;
+  return n;
+}
 export function updateBoar(state, boar, dt, taunt, slow = 1) {
   const spec = ENEMIES.boar;
   boar.t = (boar.t || 0) + dt;
@@ -209,7 +216,7 @@ export function updateBoar(state, boar, dt, taunt, slow = 1) {
   const dy = target.y - boar.y;
   const d = Math.hypot(dx, dy) || 1;
   boar.facing = dx > 0 ? 1 : -1;
-  if (boar.cooldown <= 0 && d <= spec.aimRange && state.phase === 'playing') {
+  if (boar.cooldown <= 0 && d <= spec.aimRange && state.phase === 'playing' && boarsAiming(state) < spec.atOnce[(state.step || 1) - 1]) {
     // 방향은 예고를 시작할 때 고정한다(예고선을 보고 옆으로 비키면 피한다). 피오가 달리는 쪽을 lead만큼 앞질러 노린다
     // (곧게 달리기만 하면 맞고, 예고선을 보고 옆으로 꺾으면 피한다)
     const ahead = taunt ? 0 : (spec.telegraph + d / spec.chargeSpeed) * (spec.lead || 0);
