@@ -1916,9 +1916,10 @@ export function createUI(root, handlers) {
   // 시작 화면 "이야기": 단계마다 한 줄. 고르면 그 위에 이야기 창이 열리고, 닫으면 목록으로 돌아온다
   function openStoryBook(origin) {
     const seen = handlers.storySeen?.() || {};
-    openPanel({ kind: 'story', title: UI_STORY_LABEL.title, glyph: 'story', body: uiStoryBook(seen, id => NIGHTS[id].name), origin });
+    const best = id => handlers.stepBest?.(id) || 0;
+    openPanel({ kind: 'story', title: UI_STORY_LABEL.title, glyph: 'story', body: uiStoryBook(seen, id => NIGHTS[id].name, best), origin });
     uiStoryBookPaint(codex);
-    codex.querySelectorAll('[data-story]').forEach(row => row.addEventListener('click', () => showStory(uiStoryPick(row.dataset.night, Number(row.dataset.story), seen), 'replay', () => uiFocus(row))));
+    codex.querySelectorAll('[data-story]').forEach(row => row.addEventListener('click', () => showStory(uiStoryPick(row.dataset.night, Number(row.dataset.story), seen, best(row.dataset.night)), 'replay', () => uiFocus(row))));
   }
 
   function uiTitleTools(firstNight) {

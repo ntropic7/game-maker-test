@@ -1,6 +1,7 @@
 // v0.27 보스 이름 카드 · 불씨 띠(설계 docs/design/afterlight-v027-embers.md §2 · §3).
 // v0.35 오너 테스트 #13 "보스설명이 짜침. 무슨 ~~범인 이거 나만너무 유치한가?": 까닭 한 줄과 "등대 불 1/3"을 뺐다.
 // 보스가 포효하는 순간 붓으로 그은 먹 자국 위에 이름만 크게 찍힌다. 어떤 보스인지는 몸집과 소리가 말한다.
+// v0.40 오너 테스트 #16 "왜 내가 보스들과 싸우고있는지": 보스를 꾸미는 말이 아니라 할 일 한 줄만 이름 밑에 둔다(쓰러뜨리면 나오는 띠 "등대 불을 되찾았습니다!"와 짝이다).
 import { icon } from './icons.js';
 import { uiGx } from './bag.js';
 import { bossTitle } from '../core/bossSpecial.js';
@@ -8,6 +9,7 @@ import { MONSTER_NAMES } from '../save.js';
 
 export const UI_BOSS_KINDS = Object.freeze(['kingBurr', 'queenSpider', 'beetle', 'kingCrab', 'kingOcto', 'imugi']);
 export const UI_EMBER_TOTAL = 3;
+export const UI_BOSS_WHY = '쓰러뜨려 등대 불을 되찾으세요';
 
 // 먹 자국: 왼쪽에서 굵게 눌러 오른쪽으로 갈라지며 빠지는 붓질. 켤 때 한 번만 만든다(고정 난수라 늘 같은 모양)
 const BK_INK = (() => {
@@ -35,7 +37,7 @@ const BK_INK = (() => {
 export function uiBossCardMarkup(kind, again = false, step = 1) {
   if (!UI_BOSS_KINDS.includes(kind)) return '';
   const name = again ? MONSTER_NAMES[kind] : bossTitle(step, MONSTER_NAMES[kind]);
-  return `<span class="bk-ink" aria-hidden="true"><svg viewBox="0 0 420 100" preserveAspectRatio="none"><path d="${BK_INK}"/></svg></span><b class="bk-name${name.length > 6 ? ' long' : ''}">${uiGx(name, 'hot')}</b>`;
+  return `<span class="bk-ink" aria-hidden="true"><svg viewBox="0 0 420 100" preserveAspectRatio="none"><path d="${BK_INK}"/></svg></span><b class="bk-name${name.length > 6 ? ' long' : ''}">${uiGx(name, 'hot')}</b>${again ? '' : `<span class="bk-why"><i aria-hidden="true">${icon('ember')}</i>${UI_BOSS_WHY}</span>`}`;
 }
 
 // 되찾은 불씨 띠(ui.showAlert 꼴)

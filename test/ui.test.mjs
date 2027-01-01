@@ -4151,6 +4151,7 @@ const storyPage = (page, turn = false) => page.evaluate(go => {
     const card = document.querySelector('.story-card').getBoundingClientRect();
     const lines = [...document.querySelectorAll('.story-line')];
     return {
+      note: document.querySelector('.story-note').textContent.trim(),
       lines: lines.map(l => [l.querySelector('.story-who').textContent, l.querySelector('.story-words').textContent]),
       on: lines.filter(l => l.classList.contains('on')).length,
       faces: lines.every(l => l.querySelector('.story-face image')),
@@ -4166,7 +4167,7 @@ const storyPage = (page, turn = false) => page.evaluate(go => {
   if (before.on < before.lines.length) press();
   return { before, after: read() };
 }, turn);
-const storySeen = page => page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('afterlight-story-v5') || '{"seen":{}}').seen).sort());
+const storySeen = page => page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('afterlight-story-v6') || '{"seen":{}}').seen).sort());
 
 test('v0.31 이야기: 처음 켜면 다섯 장이 열린다. 말풍선이 차례로 뜨고, 한 번 누르면 남은 말이 다 뜨고 다시 누르면 다음 장, 끝 단추 "출동"이 첫 판을 연다', async () => {
   const env = await open({ width: 411, height: 829 }, { story: true });
@@ -4187,9 +4188,10 @@ test('v0.31 이야기: 처음 켜면 다섯 장이 열린다. 말풍선이 차�
     assert.ok(pages.every(p => new Set(p.lines.map(l => l[0])).size >= 2), '장마다 두 사람 넘게 말한다');
     // 불이 왜 깨졌나 → 벌레가 왜 커졌나 → 누리는 어디 갔나 → 무엇을 하나
     assert.match(JSON.stringify(pages[1].lines), /장수풍뎅이다.*등대가 깨졌어/);
-    assert.match(JSON.stringify(pages[2].lines), /불을 주워 먹고 있어.*커진다/);
-    assert.match(JSON.stringify(pages[3].lines), /누리야!.*등대로 데려오면 돼/);
-    assert.match(JSON.stringify(pages[4].lines), /누리도 찾아야지/);
+    assert.match(pages[2].note, /하나씩 삼켰습니다/);
+    assert.match(JSON.stringify(pages[3].lines), /누리야!.*못 나오고 있어/);
+    assert.match(pages[4].note, /불을 되찾아야 등대가 켜집니다/);
+    assert.match(JSON.stringify(pages[4].lines), /등대로 데려오자.*누리도 데려올게/);
     assert.deepEqual(pages.map(p => p.next), ['다음', '다음', '다음', '다음', '출동']);
     await page.click('#story-next');
     await page.waitForFunction(() => window.__afterlight.scene === 'night');
@@ -4490,7 +4492,7 @@ for (const [width, height] of [[411, 829], [749, 702]]) {
     const env = await open({ width, height }, { story: true });
     const { page, errors } = env;
     try {
-      await page.evaluate(() => { localStorage.setItem('afterlight-lantern-v1', JSON.stringify({ version: 1, runs: 5, tutorialDone: true, steps: { orchard: { best: 1, sel: 2 }, shore: { best: 1, sel: 1 } } })); localStorage.setItem('afterlight-story-v5', JSON.stringify({ v: 3, seen: { intro: true, c1: true, h0: true, h1: true, k1: true } })); });
+      await page.evaluate(() => { localStorage.setItem('afterlight-lantern-v1', JSON.stringify({ version: 1, runs: 5, tutorialDone: true, steps: { orchard: { best: 1, sel: 2 }, shore: { best: 1, sel: 1 } } })); localStorage.setItem('afterlight-story-v6', JSON.stringify({ v: 1, seen: { intro: true, c1: true, h0: true, h1: true, k1: true } })); });
       await page.reload({ waitUntil: 'load' });
       await ready(page);
       await page.evaluate(() => window.__afterlight.setMeet(false));

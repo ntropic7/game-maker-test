@@ -8,7 +8,7 @@ import { US_NEAR, US_SUN, US_VISTA, usActor, usBackdrop, usBoss, usBug, usBump, 
 import { UH_SCENES, UH_STILL } from './storyShoreArt.js';
 
 // 움직임 줄이기 · 이야기 목록의 작은 그림: 장마다 가장 많이 말하는 순간 한 장
-export const US_STILL = Object.freeze({ ember: 1.2, crash: 3.05, swallow: 4.2, lost: 1.2, hope: 5.3, taken: 1.4, swarm: 3.2, stars: 3.5, dim: 6, moon: 3, home: 1.05, away: 2.2, ...UH_STILL });
+export const US_STILL = Object.freeze({ ember: 1.2, crash: 3.45, swallow: 4.2, lost: 1.2, hope: 5.3, taken: 1.4, swarm: 3.2, stars: 3.5, dim: 6, moon: 3, home: 1.05, away: 2.2, ...UH_STILL });
 
 // 장면들(t = 그 장이 열린 뒤 흐른 초)
 const US_SCENES = {
@@ -47,9 +47,9 @@ const US_SCENES = {
     usActor(g, 'pio', w * 0.36, h * 0.98, s * 0.92, { t });
     usActor(g, 'nuri', w * 0.63, h * 0.98, s * 0.92, { t: t + 0.7, flip: true });
   },
-  // 멀리서 점 하나가 다가온다(~2.6초) → 쾅 → 불이 세 조각으로 흩어지고 어두워진다. 장수풍뎅이는 땅에 떨어져 있다
+  // 멀리서 점 하나가 다가온다(~3초) → 쾅 → 불이 세 조각으로 흩어지고 어두워진다. 장수풍뎅이는 땅에 떨어져 있다
   crash(g, w, h, t) {
-    const hit = 2.6;
+    const hit = 3;
     const past = t - hit;
     const shake = past > 0 ? Math.exp(-past * 5) * 7 : 0;
     g.save();
@@ -187,7 +187,7 @@ const US_SCENES = {
     usBoss(g, 'beetle', w * 0.88, h * 0.82, 0.46 * s, { time: t, mode: 'still', heat: 0.8 + 0.2 * Math.sin(t * 4) }, 1);
     const tx = w * 0.27;
     const lamp = usTower(g, tx, h * 0.92, s * 0.96, t, 0.8);
-    const ring = t - 2;
+    const ring = t - 3.3;
     if (ring > 0) {
       g.save();
       g.strokeStyle = '#ffe08a';
@@ -247,8 +247,8 @@ const US_SCENES = {
       }
     }
     usActor(g, 'dodam', w * 0.1, h * 0.97, s * 0.9, { t: t + 0.4 });
-    usActor(g, 'daol', w * 0.23, h * 0.985, s * 0.9, { t: t + 0.9, hop: usHopAt(t, 0.4) });
-    usActor(g, 'pio', w * 0.37, h * 0.99, s * 0.94, { t, hop: usHopAt(t, 1.7) });
+    usActor(g, 'daol', w * 0.23, h * 0.985, s * 0.9, { t: t + 0.9, hop: usHopAt(t, 1.5) });
+    usActor(g, 'pio', w * 0.37, h * 0.99, s * 0.94, { t, hop: usHopAt(t, 2.8) });
   },
   // 등대 불이 가늘어진다. 셋째 말에서 등불을 든 주민들이 들어오고 불이 도로 커진다
   dim(g, w, h, t) {
