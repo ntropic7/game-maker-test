@@ -7,7 +7,7 @@ import { uiKitCharWeapons } from './kitBag.js';
 import { uiKitIcon } from './kitCards.js';
 import { isUnlocked, achievementList, unlockedStartGifts, nightName, nightShort, roadNext, stepCleared, stepFirstBonus, stepHeroBonus, stepHeroes, stepOpen, stepTop, stepUnlocked, MONSTER_NAMES } from '../save.js';
 import { NIGHTS, ROAD, STAGE_STEPS, STEP_MAX } from '../core/config.js';
-import { stepHp } from '../core/difficulty.js';
+import { healMinAt, stepHp } from '../core/difficulty.js';
 import { cdxPicture } from '../render/codexArt.js';
 import { EMBER_LIST, EMBER_BY_ID } from '../core/embers.js';
 import { ITEM_BY_ID } from '../core/items.js';
@@ -32,14 +32,14 @@ export const uiStepRule = (n, night) => (uiAtSea(night) ? uvStep(n) : uiStepOf(n
 export const uiStepGain = n => (uiStepOf(n).shards > 1 ? `엽전 ${uiStepOf(n).shards}배` : '');
 // v0.32 단계마다 다른 것(오너 테스트 #11 "1단계 2단계 차이를 못느끼겠어" · "뭔가의 패널티 그리고 컨셉등 단계마다 적용되어야"): 페널티 한 줄과 새 몹
 export const uiStepPenalty = (n, night) => (uiAtSea(night) ? uvStep(n) : uiStepOf(n)).penalty || '';
-// 얼마나 센가: "적 체력 +60%". 하트가 차는 인원: "주민 5명부터 하트 회복"(5단계는 차지 않는다: 페널티 줄이 말한다)
+// 얼마나 센가: "적 체력 +60%". 하트가 차는 인원: "주민 5명부터 하트 회복"(5단계는 차지 않는다: 페널티 줄이 말한다. 처음 배우는 3명이면 말하지 않는다). 마을마다 다르다
 export function uiStepHard(n) {
   const hp = stepHp(n);
   return hp > 1 ? `적 체력 +${Math.round((hp - 1) * 100)}%` : '';
 }
-export function uiStepHeal(n) {
-  const need = STAGE_STEPS[n - 1].healMin;
-  return n > 1 && need ? `주민 ${need}명부터 하트 회복` : '';
+export function uiStepHeal(n, night) {
+  const need = healMinAt(night, n);
+  return need > 3 ? `주민 ${need}명부터 하트 회복` : '';
 }
 // 그 단계에 새로 나오는 몹(바다는 바다의 것: voyageCopy.js)
 export const uiStepMobId = (n, night) => (uiAtSea(night) ? uvStep(n) : uiStepOf(n)).mob || '';

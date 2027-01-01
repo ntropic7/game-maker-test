@@ -23,8 +23,10 @@ import { clamp, damp, wrapAngle } from './math.js';
 
 const VR_CELLS = VOYAGE_ROUTE.reduce((sum, act) => sum + act.legs.length + 1, 0);
 // 주인공마다 떼의 수와 센 적의 세기에 곱하는 몫. 다올은 거북 둘레를 돌아 실로 등대를 감싸고, 도담의 포탑은 혼자서도 등대를 지킨다
-const VR_WHO = Object.freeze({ weaver: Object.freeze([1, 1.1]), builder: Object.freeze([1.2, 1.9]) });
-const vrWho = (state, i = 0) => (VR_WHO[state.experiment] ? VR_WHO[state.experiment][i] : 1);
+// fry = 떼의 수 · hold = 한꺼번에 떠 있는 센 적 · pace = 센 적이 오는 빠르기(단계마다)
+const vrHero = (fry, hold, pace) => Object.freeze({ fry, hold, pace: Object.freeze(pace) });
+const VR_WHO = Object.freeze({ pio: vrHero(1, 0.95, [1, 0.85, 0.8, 0.8, 0.78]), weaver: vrHero(1, 1, [1.1, 0.8, 0.8, 0.8, 0.8]), builder: vrHero(1.2, 1.9, [1.4, 1.15, 1.15, 1.15, 1.15]) });
+const vrWho = state => VR_WHO[state.experiment] || VR_WHO.pio;
 const VR_PASS = 104; // 갈림길에서 바다가 옆으로 흐르는 빠르기
 
 export function setupRoute(state) {
@@ -112,7 +114,7 @@ function vrHome(state) {
   if (d < lure.near[0] || d > lure.near[1] || (player.vx * dx + player.vy * dy) / d < VOYAGE.boat.speed * lure.toward) return;
   route.lureAt = t + lure.every;
   const grow = lure.grow[0] + (lure.grow[1] - lure.grow[0]) * Math.min(1, t / 440);
-  voyLure(state, Math.round(Math.min(lure.max, (lure.base + lure.per * n) * grow) * vrWho(state)), Math.atan2(-dy, -dx));
+  voyLure(state, Math.round(Math.min(lure.max, (lure.base + lure.per * n) * grow) * vrWho(state).fry), Math.atan2(-dy, -dx));
 }
 
 // ── 센 적을 부르는 법 ── cost만큼 자리가 비면 저절로 부른다
@@ -169,7 +171,7 @@ const VR_BEATS = {
   ...Object.fromEntries(Object.entries(VR_CALLS).map(([id, call]) => [id, (state, arg) => call(state, arg)])),
   elite: (state, kind) => vrElite(state, kind, { tough: 5 }),
   angler: state => vrElite(state, 'angler', { rise: { r: 252, t: 1.4 } }),
-  ring: (state, n) => voyRing(state, Math.round(n * VOYAGE_FRY.step[state.step - 1] * vrWho(state))),
+  ring: (state, n) => voyRing(state, Math.round(n * VOYAGE_FRY.step[state.step - 1] * vrWho(state).fry)),
   // 떠내려온 사람. near = 판을 열 때 내 배 바로 옆
   swim: (state, n, near) => {
     if (near) { voyPeople(state, SEA_HOME.x + 172, SEA_HOME.y + 62, n, 30); return; }
@@ -283,9 +285,11 @@ function vrStartLeg(state, id) {
 function vrCallGroup(state, spec, room) {
   const { route } = state.voyage;
   const fits = spec.groups.filter(([, , cost, from]) => route.t >= from && cost <= room + 0.5);
-  if (!fits.length) return;
+  if (!fits.length) return 0;
   let roll = state.rng.next() * fits.reduce((sum, item) => sum + item[1], 0);
-  VR_CALLS[(fits.find(item => (roll -= item[1]) < 0) || fits[0])[0]](state);
+  const pick = fits.find(item => (roll -= item[1]) < 0) || fits[0];
+  VR_CALLS[pick[0]](state);
+  return pick[2];
 }
 
 function vrStepLeg(state, dt) {
@@ -301,12 +305,12 @@ function vrStepLeg(state, dt) {
   }
   if (!ending) {
     vrFronts(state, spec, dt);
-    vrFry(state, swarmAt(spec.fry, route.t) * VOYAGE_FRY.step[state.step - 1] * vrWho(state));
+    vrFry(state, swarmAt(spec.fry, route.t) * VOYAGE_FRY.step[state.step - 1] * vrWho(state).fry);
     if (route.t < route.groupAt) return;
-    const room = swarmAt(spec.threat, route.t) * VOYAGE_PRESS.acts[route.act - 1] * VOYAGE_PRESS.threat[state.step - 1] * vrWho(state, 1) - voyThreat(state);
+    const room = swarmAt(spec.threat, route.t) * VOYAGE_PRESS.acts[route.act - 1] * VOYAGE_PRESS.threat[state.step - 1] * vrWho(state).hold - voyThreat(state);
     if (room > 0.45) {
-      vrCallGroup(state, spec, room);
-      route.groupAt = route.t + rng.range(0.6, 1.3);
+      const cost = vrCallGroup(state, spec, room);
+      route.groupAt = route.t + (cost ? (cost * VOYAGE_PRESS.rest[route.act - 1] * rng.range(0.8, 1.2)) / vrWho(state).pace[state.step - 1] : 0.4);
     } else route.groupAt = route.t + 0.4;
     return;
   }
@@ -363,7 +367,7 @@ function vrBossFry(state) {
     route.fronts = [state.rng.range(-0.1, 0.45) * Math.PI, state.rng.range(0.55, 1.1) * Math.PI];
     route.frontAt = state.t + 9;
   }
-  vrFry(state, VOYAGE_FRY.boss[route.act - 1] * VOYAGE_FRY.step[state.step - 1] * vrWho(state));
+  vrFry(state, VOYAGE_FRY.boss[route.act - 1] * VOYAGE_FRY.step[state.step - 1] * vrWho(state).fry);
 }
 function vrStartBoss(state) {
   const { route } = state.voyage;

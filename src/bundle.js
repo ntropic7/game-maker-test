@@ -29,12 +29,12 @@ const GROWTH_COPY = gcFreeze({
   // 훈련: line = 한 단계 효과(숫자), desc = 숫자만으로 모자랄 때만
   train: {
     heart: { name: '체력', line: '최대 하트 +1', desc: '' },
-    power: { name: '공격력', line: '무기 공격력 +8%', desc: '' },
+    power: { name: '공격력', line: '무기 공격력 +13%', desc: '' },
     swift: { name: '이동 속도', line: '이동 속도 +4%', desc: '' },
-    haste: { name: '쿨타임', line: '무기 쿨타임 −4%', desc: '' },
+    haste: { name: '쿨타임', line: '무기 쿨타임 −5%', desc: '' },
     reach: { name: '획득 범위', line: '구슬 획득 범위 +20%', desc: '' },
     study: { name: '경험치', line: '경험치 +8%', desc: '' },
-    beacon: { name: '등대 체력', line: '등대 체력 +5', desc: '' },
+    beacon: { name: '등대 체력', line: '등대 체력 +12', desc: '' },
     reroll: { name: '다시 뽑기', line: '카드 다시 뽑기 +1회', desc: '' },
     revive: { name: '부활', line: '한 판에 1번 하트 2개로 부활', desc: '' },
     // 캐릭터 전용: 그 캐릭터의 기본 무기만 세진다. 단계마다 다르면 levels[i] = (i+1)단계
@@ -331,7 +331,8 @@ const VOYAGE = Object.freeze({
   dock: 134, // 배가 등대에서 이만큼 안에 들면 사람을 올린다(과수원 등대 원의 자리)
   berth: Object.freeze({ x: -44, y: 148, turn: 0.9 }), // 새벽에 배가 와서 서는 자리(등대에서)와 뱃머리
   hp: 60, // 등대 체력(훈련 beacon과 거북이 자란 몫을 더한다)
-  mend: 0.6, // 사람 한 명을 올릴 때 고쳐지는 등대 체력
+  mend: 0.45, // 사람 한 명을 올릴 때 고쳐지는 등대 체력
+  healMin: Object.freeze([7, 10, 12, 14, 0]), // 단계마다 이만큼 태우고 와야 하트가 찬다(0 = 안 찬다). 바다에는 사람이 여럿씩 모여 있어 과수원보다 많다
   latchCap: 3.2, // 등딱지에 붙은 것들이 1초에 깎는 등대 체력의 한도(몇 마리가 붙든)
   tow: Object.freeze({ head: 52, gap: 23 }), // 줄에 매단 함지박: 배에서 첫 함지박까지 · 함지박 사이
   lost: Object.freeze({ x: 1250, up: 1800, down: 1040 }), // 등대에서 이만큼 벗어난 것은 거둔다
@@ -358,9 +359,9 @@ const VOYAGE_BEAM = Object.freeze({
 // 돌거북이 자라는 네 단계. need = 등대에 올린 사람 수. hp = 그 단계에서 등대 체력에 더해지는 몫(누적)
 const VOYAGE_STAGES = Object.freeze([
   Object.freeze({ id: 'stone', name: '돌거북', need: 0, hp: 0, heal: 0 }),
-  Object.freeze({ id: 'village', name: '거북 마을', need: 14, hp: 10, heal: 1 }),
-  Object.freeze({ id: 'fort', name: '거북 성', need: 55, hp: 20, heal: 1 }),
-  Object.freeze({ id: 'iron', name: '철갑 거북', need: 120, hp: 35, heal: 1 }),
+  Object.freeze({ id: 'village', name: '거북 마을', need: 24, hp: 10, heal: 1 }),
+  Object.freeze({ id: 'fort', name: '거북 성', need: 95, hp: 20, heal: 1 }),
+  Object.freeze({ id: 'iron', name: '철갑 거북', need: 200, hp: 35, heal: 1 }),
 ]);
 
 const SEA_HOME = VOYAGE.home; // 등대(돌거북)가 있는 자리
@@ -456,9 +457,9 @@ const VOYAGE_FRY = Object.freeze({
   home: Object.freeze({ line: 3, charge: 0.8, near: Object.freeze([150, 330]), toward: 0.4, every: 7, base: 6, per: 2.6, max: 46, grow: Object.freeze([0.8, 1.3]), rise: 0.42, ring: Object.freeze([64, 128]),
     hole: Object.freeze([1, 0.62]) }), // 배가 오는 쪽으로 비워 두는 폭의 반(라디안): 떠나자마자 → easeFor초 뒤. 첫 귀환에서 갑자기 부딪히지 않게
 });
-// 단계(1~5)마다 곱하는 몫. threat = 센 적의 세기 · pace = 적이 움직이고 쏘는 빠르기 · rage = 보스가 화나기까지의 시간 · hurt = 등대가 받는 피해(hurtAct = 막마다). 낮은 단계는 적이 적고 느려서 한 번 물릴 때 더 아프다: 등대를 돌보지 않으면 1단계도 진다
-const VOYAGE_PRESS = Object.freeze({ acts: Object.freeze([1.6, 2.4, 3.5]), threat: Object.freeze([1, 1.04, 1.07, 1.1, 1.1]), pace: Object.freeze([1.06, 1.12, 1.17, 1.22, 1.26]), rage: Object.freeze([1, 0.8, 0.45, 0.3, 0]), hurt: Object.freeze([1.32, 1.24, 1.17, 1.15, 1.16]), hurtAct: Object.freeze([0.8, 0.9, 1.1]), calm: 3.2,
-  ease: Object.freeze([0.25, 0.4, 0.7, 0.9, 1]), easeFor: 80 }); // ease = 떠나자마자 등대가 받는 피해의 몫. easeFor초에 걸쳐 1이 된다(낮은 단계는 무엇을 하는 곳인지 살필 틈이 있다)
+// 단계(1~5)마다 곱하는 몫. acts = 막마다 한꺼번에 떠 있을 수 있는 센 적의 세기 · rest = 세기 1을 부르고 다음을 부르기까지(초, 막마다): 정해진 빠르기로 오므로 빨리 잡을수록 바다가 한가해지고 못 잡으면 쌓인다 · tough = 센 적의 체력 · threat = 센 적의 세기 · pace = 적이 움직이고 쏘는 빠르기 · rage = 보스가 화나기까지의 시간 · hurt = 등대가 받는 피해(hurtAct = 막마다). 낮은 단계는 적이 적고 느려서 한 번 물릴 때 더 아프다: 등대를 돌보지 않으면 1단계도 진다
+const VOYAGE_PRESS = Object.freeze({ acts: Object.freeze([2, 3.1, 4.6]), rest: Object.freeze([1.1, 0.62, 0.46]), tough: Object.freeze([1.45, 1.6, 1.7, 1.8, 1.7]), threat: Object.freeze([1, 1.04, 1.07, 1.1, 1.1]), pace: Object.freeze([1.16, 1.18, 1.2, 1.22, 1.24]), rage: Object.freeze([1, 0.8, 0.45, 0.3, 0]), hurt: Object.freeze([2.4, 1.6, 1.42, 1.25, 1.05]), hurtAct: Object.freeze([0.8, 0.9, 1.1]), calm: 3.2,
+  ease: Object.freeze([0.25, 0.4, 0.7, 0.82, 1]), easeFor: 80 }); // ease = 떠나자마자 등대가 받는 피해의 몫. easeFor초에 걸쳐 1이 된다(낮은 단계는 무엇을 하는 곳인지 살필 틈이 있다)
 
 // 결과의 별점에서 구출 만점이 되는 사람 수(mission.computeRank)
 const VOYAGE_RANK = Object.freeze({ saved: 190 });
@@ -1881,12 +1882,12 @@ const META = Object.freeze({
   //   특기 pioExtra·daolExtra·dodamExtra는 무기 코드(Core-W)가 items.metaAdd로 읽는다.
   train: Object.freeze([
     Object.freeze({ id: 'heart', char: null, max: 3, cost: Object.freeze([600, 1300, 2800]), add: 'hearts', per: 1 }),
-    Object.freeze({ id: 'power', char: null, max: 5, cost: Object.freeze([300, 600, 900, 1800, 3200]), mult: 'damage', per: 0.08 }),
+    Object.freeze({ id: 'power', char: null, max: 5, cost: Object.freeze([300, 600, 900, 1800, 3200]), mult: 'damage', per: 0.13 }),
     Object.freeze({ id: 'swift', char: null, max: 4, cost: Object.freeze([300, 600, 1100, 2100]), mult: 'speed', per: 0.04 }),
-    Object.freeze({ id: 'haste', char: null, max: 4, cost: Object.freeze([400, 800, 1600, 3000]), mult: 'cooldown', per: -0.04 }),
+    Object.freeze({ id: 'haste', char: null, max: 4, cost: Object.freeze([400, 800, 1600, 3000]), mult: 'cooldown', per: -0.05 }),
     Object.freeze({ id: 'reach', char: null, max: 3, cost: Object.freeze([200, 450, 900]), mult: 'magnet', per: 0.2 }),
     Object.freeze({ id: 'study', char: null, max: 4, cost: Object.freeze([350, 700, 1400, 2600]), mult: 'light', per: 0.08 }),
-    Object.freeze({ id: 'beacon', char: null, max: 3, cost: Object.freeze([250, 600, 1400]), add: 'beacon', per: 5 }),
+    Object.freeze({ id: 'beacon', char: null, max: 3, cost: Object.freeze([250, 600, 1400]), add: 'beacon', per: 12 }),
     Object.freeze({ id: 'reroll', char: null, max: 2, cost: Object.freeze([800, 2200]), add: 'rerolls', per: 1 }),
     Object.freeze({ id: 'revive', char: null, max: 1, cost: Object.freeze([4000]), add: 'revives', per: 1 }),
     // §2.2b 피오: 연사(피오 무기 대기 −5%) · 멀리 쏘기(빛탄 사거리·반딧불 추적 범위 +8%) · 부채살(1단계 빛탄 +1발, 2단계 반딧불 +1마리)
@@ -10688,6 +10689,7 @@ function buildCounts(state) {
 
 
 
+
 // v0.27 스테이지 단계(1~5). 5단계 붉은 달 밤 = 옛 깊은 밤(difficulty 'deep')이라 아래 값이 그대로 쓰인다.
 function stepInfo(state) {
   return STAGE_STEPS[(state.step || 1) - 1] || STAGE_STEPS[0];
@@ -10747,7 +10749,8 @@ function deepGnawerExtra(state) {
 }
 
 // 등대에 데려오면 하트가 차는 인원(0 = 안 찬다)
-const healMinOf = state => stepInfo(state).healMin;
+const healMinAt = (village, step) => (village === 'shore' ? VOYAGE.healMin : STAGE_STEPS.map(row => row.healMin))[step - 1];
+const healMinOf = state => healMinAt(state.night?.id, stepInfo(state).n);
 // 주민 n명을 데려가면 차는 하트 수
 function healFor(state, n) {
   const need = healMinOf(state);
@@ -23210,6 +23213,7 @@ function elBombs(state, fx) {
 
 
 
+
 const VOY_CARD_HOLD = 1.7; // 거북이 자라는 모습을 본 다음 장비 창을 연다
 const VOY_JOIN = 46; // 떠 있는 사람이 줄에 붙는 거리
 
@@ -23274,7 +23278,7 @@ const voyUnit = state => toughUnit(state);
 // 센 적 하나 띄우기: 체력은 "깨무는 벌레 몇 마리 몫"으로 정한다(과수원의 센 적과 같은 자)
 function voySpawn(state, kind, x, y, extra = {}) {
   const spec = VOYAGE_FOES[kind];
-  const hp = spec.units * toughUnit(state) * (extra.tough || 1);
+  const hp = spec.units * toughUnit(state) * VOYAGE_PRESS.tough[state.step - 1] * (extra.tough || 1);
   return spawnEnemy(state, kind, x, y, { hp, maxHp: hp, voy: kind, scripted: true, lightMul: extra.elite ? 1 : spec.light, soft: Boolean(spec.soft), born: state.t, phase: 'swim', ph: state.rng.range(0, 6.28), at: state.t, turn: 0, ...extra });
 }
 
@@ -23362,8 +23366,9 @@ function voyBurnBeam(state) {
   beam.tickAt = state.t + VOYAGE_BEAM.tick;
   const shape = beamShape(state);
   const mirror = voyage.parts.mirror ? SHIP_GEAR.mirror : null;
-  const fry = VOYAGE_BEAM.burn[voyage.stage] * mothUnit(state) * VOYAGE_BEAM.tick * shape.burn;
-  const tough = VOYAGE_BEAM.tough[voyage.stage] * toughUnit(state) * VOYAGE_BEAM.tick * shape.burn;
+  const grown = VOYAGE_BEAM.tick * shape.burn * metaMult(state, 'damage'); // 훈련 「힘」은 등대 불빛에도 든다
+  const fry = VOYAGE_BEAM.burn[voyage.stage] * mothUnit(state) * grown;
+  const tough = VOYAGE_BEAM.tough[voyage.stage] * toughUnit(state) * grown;
   let hits = 0;
   for (const foe of state.enemies) {
     if (foe.dead || foe.airborne || foe.practice) continue;
@@ -25151,8 +25156,10 @@ function vbHold(boss) {
 
 const VR_CELLS = VOYAGE_ROUTE.reduce((sum, act) => sum + act.legs.length + 1, 0);
 // 주인공마다 떼의 수와 센 적의 세기에 곱하는 몫. 다올은 거북 둘레를 돌아 실로 등대를 감싸고, 도담의 포탑은 혼자서도 등대를 지킨다
-const VR_WHO = Object.freeze({ weaver: Object.freeze([1, 1.1]), builder: Object.freeze([1.2, 1.9]) });
-const vrWho = (state, i = 0) => (VR_WHO[state.experiment] ? VR_WHO[state.experiment][i] : 1);
+// fry = 떼의 수 · hold = 한꺼번에 떠 있는 센 적 · pace = 센 적이 오는 빠르기(단계마다)
+const vrHero = (fry, hold, pace) => Object.freeze({ fry, hold, pace: Object.freeze(pace) });
+const VR_WHO = Object.freeze({ pio: vrHero(1, 0.95, [1, 0.85, 0.8, 0.8, 0.78]), weaver: vrHero(1, 1, [1.1, 0.8, 0.8, 0.8, 0.8]), builder: vrHero(1.2, 1.9, [1.4, 1.15, 1.15, 1.15, 1.15]) });
+const vrWho = state => VR_WHO[state.experiment] || VR_WHO.pio;
 const VR_PASS = 104; // 갈림길에서 바다가 옆으로 흐르는 빠르기
 
 function setupRoute(state) {
@@ -25240,7 +25247,7 @@ function vrHome(state) {
   if (d < lure.near[0] || d > lure.near[1] || (player.vx * dx + player.vy * dy) / d < VOYAGE.boat.speed * lure.toward) return;
   route.lureAt = t + lure.every;
   const grow = lure.grow[0] + (lure.grow[1] - lure.grow[0]) * Math.min(1, t / 440);
-  voyLure(state, Math.round(Math.min(lure.max, (lure.base + lure.per * n) * grow) * vrWho(state)), Math.atan2(-dy, -dx));
+  voyLure(state, Math.round(Math.min(lure.max, (lure.base + lure.per * n) * grow) * vrWho(state).fry), Math.atan2(-dy, -dx));
 }
 
 // ── 센 적을 부르는 법 ── cost만큼 자리가 비면 저절로 부른다
@@ -25297,7 +25304,7 @@ const VR_BEATS = {
   ...Object.fromEntries(Object.entries(VR_CALLS).map(([id, call]) => [id, (state, arg) => call(state, arg)])),
   elite: (state, kind) => vrElite(state, kind, { tough: 5 }),
   angler: state => vrElite(state, 'angler', { rise: { r: 252, t: 1.4 } }),
-  ring: (state, n) => voyRing(state, Math.round(n * VOYAGE_FRY.step[state.step - 1] * vrWho(state))),
+  ring: (state, n) => voyRing(state, Math.round(n * VOYAGE_FRY.step[state.step - 1] * vrWho(state).fry)),
   // 떠내려온 사람. near = 판을 열 때 내 배 바로 옆
   swim: (state, n, near) => {
     if (near) { voyPeople(state, SEA_HOME.x + 172, SEA_HOME.y + 62, n, 30); return; }
@@ -25411,9 +25418,11 @@ function vrStartLeg(state, id) {
 function vrCallGroup(state, spec, room) {
   const { route } = state.voyage;
   const fits = spec.groups.filter(([, , cost, from]) => route.t >= from && cost <= room + 0.5);
-  if (!fits.length) return;
+  if (!fits.length) return 0;
   let roll = state.rng.next() * fits.reduce((sum, item) => sum + item[1], 0);
-  VR_CALLS[(fits.find(item => (roll -= item[1]) < 0) || fits[0])[0]](state);
+  const pick = fits.find(item => (roll -= item[1]) < 0) || fits[0];
+  VR_CALLS[pick[0]](state);
+  return pick[2];
 }
 
 function vrStepLeg(state, dt) {
@@ -25429,12 +25438,12 @@ function vrStepLeg(state, dt) {
   }
   if (!ending) {
     vrFronts(state, spec, dt);
-    vrFry(state, swarmAt(spec.fry, route.t) * VOYAGE_FRY.step[state.step - 1] * vrWho(state));
+    vrFry(state, swarmAt(spec.fry, route.t) * VOYAGE_FRY.step[state.step - 1] * vrWho(state).fry);
     if (route.t < route.groupAt) return;
-    const room = swarmAt(spec.threat, route.t) * VOYAGE_PRESS.acts[route.act - 1] * VOYAGE_PRESS.threat[state.step - 1] * vrWho(state, 1) - voyThreat(state);
+    const room = swarmAt(spec.threat, route.t) * VOYAGE_PRESS.acts[route.act - 1] * VOYAGE_PRESS.threat[state.step - 1] * vrWho(state).hold - voyThreat(state);
     if (room > 0.45) {
-      vrCallGroup(state, spec, room);
-      route.groupAt = route.t + rng.range(0.6, 1.3);
+      const cost = vrCallGroup(state, spec, room);
+      route.groupAt = route.t + (cost ? (cost * VOYAGE_PRESS.rest[route.act - 1] * rng.range(0.8, 1.2)) / vrWho(state).pace[state.step - 1] : 0.4);
     } else route.groupAt = route.t + 0.4;
     return;
   }
@@ -25491,7 +25500,7 @@ function vrBossFry(state) {
     route.fronts = [state.rng.range(-0.1, 0.45) * Math.PI, state.rng.range(0.55, 1.1) * Math.PI];
     route.frontAt = state.t + 9;
   }
-  vrFry(state, VOYAGE_FRY.boss[route.act - 1] * VOYAGE_FRY.step[state.step - 1] * vrWho(state));
+  vrFry(state, VOYAGE_FRY.boss[route.act - 1] * VOYAGE_FRY.step[state.step - 1] * vrWho(state).fry);
 }
 function vrStartBoss(state) {
   const { route } = state.voyage;
@@ -47957,10 +47966,10 @@ function createGoldenFx({ ctx, camera, particles, sprites }) {
     ctx.restore();
   }
 
-  // v0.32 다쳤을 때: 지금 맡기면 하트가 차는지. 2단계부터는 단계와 마을마다 필요한 사람 수가 다르다(difficulty.healMinOf)
+  // v0.32 다쳤을 때: 지금 맡기면 하트가 차는지. 단계와 마을마다 필요한 사람 수가 다르다(difficulty.healMinOf). 처음 배우는 3명이면 보이지 않는다
   function drawHealHint(state, x, top) {
     const healMin = healMinOf(state);
-    if (!(state.step > 1) || !healMin || state.player.hearts >= state.player.maxHearts) return;
+    if (healMin <= 3 || state.player.hearts >= state.player.maxHearts) return;
     const left = healMin - pv.n;
     const text = left > 0 ? `${left}명 더` : `+${healFor(state, pv.n)}`;
     ctx.font = '800 14px Afterlight, "Noto Sans KR", sans-serif';
@@ -92652,14 +92661,14 @@ const uiStepRule = (n, night) => (uiAtSea(night) ? uvStep(n) : uiStepOf(n)).rule
 const uiStepGain = n => (uiStepOf(n).shards > 1 ? `엽전 ${uiStepOf(n).shards}배` : '');
 // v0.32 단계마다 다른 것(오너 테스트 #11 "1단계 2단계 차이를 못느끼겠어" · "뭔가의 패널티 그리고 컨셉등 단계마다 적용되어야"): 페널티 한 줄과 새 몹
 const uiStepPenalty = (n, night) => (uiAtSea(night) ? uvStep(n) : uiStepOf(n)).penalty || '';
-// 얼마나 센가: "적 체력 +60%". 하트가 차는 인원: "주민 5명부터 하트 회복"(5단계는 차지 않는다: 페널티 줄이 말한다)
+// 얼마나 센가: "적 체력 +60%". 하트가 차는 인원: "주민 5명부터 하트 회복"(5단계는 차지 않는다: 페널티 줄이 말한다. 처음 배우는 3명이면 말하지 않는다). 마을마다 다르다
 function uiStepHard(n) {
   const hp = stepHp(n);
   return hp > 1 ? `적 체력 +${Math.round((hp - 1) * 100)}%` : '';
 }
-function uiStepHeal(n) {
-  const need = STAGE_STEPS[n - 1].healMin;
-  return n > 1 && need ? `주민 ${need}명부터 하트 회복` : '';
+function uiStepHeal(n, night) {
+  const need = healMinAt(night, n);
+  return need > 3 ? `주민 ${need}명부터 하트 회복` : '';
 }
 // 그 단계에 새로 나오는 몹(바다는 바다의 것: voyageCopy.js)
 const uiStepMobId = (n, night) => (uiAtSea(night) ? uvStep(n) : uiStepOf(n)).mob || '';
@@ -93491,7 +93500,7 @@ function uiStepIntroHtml(night, n) {
     ? `<div class="si-card mob"><img src="${mob}" alt="" draggable="false"><p><small>새 몬스터</small><b>${uiEsc(MONSTER_NAMES[mobId] || mobId)}</b><span>${uiEsc(uiStepRule(n, night))}</span></p></div>`
     : uiStepRule(n, night) ? `<div class="si-card"><p>${step.id === 'moon' ? '<small>보스</small>' : ''}<b>${uiEsc(uiStepRule(n, night))}</b></p></div>` : '';
   const penalty = uiStepPenalty(n, night) ? `<div class="si-card bad"><p><small>페널티</small><b>${uiEsc(uiStepPenalty(n, night))}</b></p></div>` : '';
-  const hard = [uiStepHard(n), uiStepHeal(n)].filter(Boolean);
+  const hard = [uiStepHard(n), uiStepHeal(n, night)].filter(Boolean);
   return `${uiStepSky(step.id)}<div class="si-body s-${step.id}">
       ${big}
       <p class="si-name">${uiEsc(step.name)}</p>
@@ -95177,7 +95186,7 @@ const UI_MANUAL_PAGES = Object.freeze([
   // 줄 · 맡기기(line.tryJoin · lighthouse.startBank) · 새벽 = 누리 + 구출 목표(mission.js)
   Object.freeze({ title: '주민 구하기', lines: Object.freeze(['길 잃은 주민 옆을 지나가면 따라옵니다.', '등대에 데려다주면 등대 불빛이 크게 터집니다. 적을 몰고 가면 한꺼번에 잡을 수 있습니다.', '구출 목표를 채우고 누리까지 데려오면 클리어!']) }),
   // 회복 · 빛 머금기(healMinVillagers · INFUSION.minBank 3) · 금빛 귀환(GOLD.n 6 · k 12, 금빛 창)
-  Object.freeze({ title: '한꺼번에 데려가기', lines: Object.freeze(['3명 이상을 한 번에 데려가면 하트가 차고, 무기가 잠깐 폭주합니다.', '단계가 오르면 하트를 채우는 데 사람이 더 필요합니다. 몇 명이 더 필요한지는 등대 앞에 나옵니다.', '주민 6명 이상을 데리고 적까지 많이 끌고 가면 대폭발! 황금 카드를 받습니다.']) }),
+  Object.freeze({ title: '한꺼번에 데려가기', lines: Object.freeze(['3명 이상을 한 번에 데려가면 무기가 잠깐 폭주합니다.', '여러 명을 한 번에 데려가면 하트도 찹니다. 단계가 오를수록 사람이 더 필요하고, 몇 명이 모자라는지는 등대 앞에 나옵니다.', '주민 6명 이상을 데리고 적까지 많이 끌고 가면 대폭발! 황금 카드를 받습니다.']) }),
   // 막 셋(ACTS) · 막 보스가 쓰러져야 다음 막(director.updateActs) · 보스 능력(embers) · 성남(ENRAGE)
   Object.freeze({ title: '보스', lines: Object.freeze(['막마다 보스가 하나씩 있습니다. 잡아야 다음 막으로 넘어갑니다.', '1막과 2막 보스를 잡으면 그 보스의 능력을 하나 골라 가집니다.', '시간을 끌면 보스가 화가 나서 빨라집니다.']) }),
   // 칸 수 · 진화 조건(kit.js KIT_WEAPON_MAX 5 · KIT_ELEMENT_MAX 3) · 각성(KIT_AWAKE.at 3) · 한 판에 진화하는 수(META.evo.base 2, v0.36)
@@ -97080,7 +97089,7 @@ function createUI(root, handlers) {
     const info = uiStepOf(step);
     const line = '<i class="nc-line" aria-hidden="true"></i>';
     card.innerHTML = step > 1
-      ? `<span class="nc-top"><b class="nc-big">${step}<small>단계</small></b><span class="nc-icon" aria-hidden="true">${icon(UI_STEP_ICON[info.id])}</span><span class="nc-name">${uiEsc(info.name)}</span></span><span class="nc-rule">${uiStepMob(step, night) || uiEsc(uiStepRule(step, night))}</span>${uiStepPenalty(step, night) ? `<span class="nc-penalty"><small>페널티</small>${uiEsc(uiStepPenalty(step, night))}</span>` : ''}<span class="nc-hard">${uiEsc([uiStepHard(step), uiStepHeal(step)].filter(Boolean).join(' · '))}</span>`
+      ? `<span class="nc-top"><b class="nc-big">${step}<small>단계</small></b><span class="nc-icon" aria-hidden="true">${icon(UI_STEP_ICON[info.id])}</span><span class="nc-name">${uiEsc(info.name)}</span></span><span class="nc-rule">${uiStepMob(step, night) || uiEsc(uiStepRule(step, night))}</span>${uiStepPenalty(step, night) ? `<span class="nc-penalty"><small>페널티</small>${uiEsc(uiStepPenalty(step, night))}</span>` : ''}<span class="nc-hard">${uiEsc([uiStepHard(step), uiStepHeal(step, night)].filter(Boolean).join(' · '))}</span>`
       : `${line}<span class="nc-icon" aria-hidden="true">${icon(UI_NIGHT_ICON[night] || 'tree')}</span><span class="nc-name">${uiEsc(name)}</span>${line}`;
     card.className = `night-card night-${night}${step > 1 ? ` has-step s-${info.id}` : ''}`;
     card.hidden = false;

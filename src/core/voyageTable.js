@@ -27,7 +27,8 @@ export const VOYAGE = Object.freeze({
   dock: 134, // 배가 등대에서 이만큼 안에 들면 사람을 올린다(과수원 등대 원의 자리)
   berth: Object.freeze({ x: -44, y: 148, turn: 0.9 }), // 새벽에 배가 와서 서는 자리(등대에서)와 뱃머리
   hp: 60, // 등대 체력(훈련 beacon과 거북이 자란 몫을 더한다)
-  mend: 0.6, // 사람 한 명을 올릴 때 고쳐지는 등대 체력
+  mend: 0.45, // 사람 한 명을 올릴 때 고쳐지는 등대 체력
+  healMin: Object.freeze([7, 10, 12, 14, 0]), // 단계마다 이만큼 태우고 와야 하트가 찬다(0 = 안 찬다). 바다에는 사람이 여럿씩 모여 있어 과수원보다 많다
   latchCap: 3.2, // 등딱지에 붙은 것들이 1초에 깎는 등대 체력의 한도(몇 마리가 붙든)
   tow: Object.freeze({ head: 52, gap: 23 }), // 줄에 매단 함지박: 배에서 첫 함지박까지 · 함지박 사이
   lost: Object.freeze({ x: 1250, up: 1800, down: 1040 }), // 등대에서 이만큼 벗어난 것은 거둔다
@@ -54,9 +55,9 @@ export const VOYAGE_BEAM = Object.freeze({
 // 돌거북이 자라는 네 단계. need = 등대에 올린 사람 수. hp = 그 단계에서 등대 체력에 더해지는 몫(누적)
 export const VOYAGE_STAGES = Object.freeze([
   Object.freeze({ id: 'stone', name: '돌거북', need: 0, hp: 0, heal: 0 }),
-  Object.freeze({ id: 'village', name: '거북 마을', need: 14, hp: 10, heal: 1 }),
-  Object.freeze({ id: 'fort', name: '거북 성', need: 55, hp: 20, heal: 1 }),
-  Object.freeze({ id: 'iron', name: '철갑 거북', need: 120, hp: 35, heal: 1 }),
+  Object.freeze({ id: 'village', name: '거북 마을', need: 24, hp: 10, heal: 1 }),
+  Object.freeze({ id: 'fort', name: '거북 성', need: 95, hp: 20, heal: 1 }),
+  Object.freeze({ id: 'iron', name: '철갑 거북', need: 200, hp: 35, heal: 1 }),
 ]);
 
 export const SEA_HOME = VOYAGE.home; // 등대(돌거북)가 있는 자리
@@ -152,9 +153,9 @@ export const VOYAGE_FRY = Object.freeze({
   home: Object.freeze({ line: 3, charge: 0.8, near: Object.freeze([150, 330]), toward: 0.4, every: 7, base: 6, per: 2.6, max: 46, grow: Object.freeze([0.8, 1.3]), rise: 0.42, ring: Object.freeze([64, 128]),
     hole: Object.freeze([1, 0.62]) }), // 배가 오는 쪽으로 비워 두는 폭의 반(라디안): 떠나자마자 → easeFor초 뒤. 첫 귀환에서 갑자기 부딪히지 않게
 });
-// 단계(1~5)마다 곱하는 몫. threat = 센 적의 세기 · pace = 적이 움직이고 쏘는 빠르기 · rage = 보스가 화나기까지의 시간 · hurt = 등대가 받는 피해(hurtAct = 막마다). 낮은 단계는 적이 적고 느려서 한 번 물릴 때 더 아프다: 등대를 돌보지 않으면 1단계도 진다
-export const VOYAGE_PRESS = Object.freeze({ acts: Object.freeze([1.6, 2.4, 3.5]), threat: Object.freeze([1, 1.04, 1.07, 1.1, 1.1]), pace: Object.freeze([1.06, 1.12, 1.17, 1.22, 1.26]), rage: Object.freeze([1, 0.8, 0.45, 0.3, 0]), hurt: Object.freeze([1.32, 1.24, 1.17, 1.15, 1.16]), hurtAct: Object.freeze([0.8, 0.9, 1.1]), calm: 3.2,
-  ease: Object.freeze([0.25, 0.4, 0.7, 0.9, 1]), easeFor: 80 }); // ease = 떠나자마자 등대가 받는 피해의 몫. easeFor초에 걸쳐 1이 된다(낮은 단계는 무엇을 하는 곳인지 살필 틈이 있다)
+// 단계(1~5)마다 곱하는 몫. acts = 막마다 한꺼번에 떠 있을 수 있는 센 적의 세기 · rest = 세기 1을 부르고 다음을 부르기까지(초, 막마다): 정해진 빠르기로 오므로 빨리 잡을수록 바다가 한가해지고 못 잡으면 쌓인다 · tough = 센 적의 체력 · threat = 센 적의 세기 · pace = 적이 움직이고 쏘는 빠르기 · rage = 보스가 화나기까지의 시간 · hurt = 등대가 받는 피해(hurtAct = 막마다). 낮은 단계는 적이 적고 느려서 한 번 물릴 때 더 아프다: 등대를 돌보지 않으면 1단계도 진다
+export const VOYAGE_PRESS = Object.freeze({ acts: Object.freeze([2, 3.1, 4.6]), rest: Object.freeze([1.1, 0.62, 0.46]), tough: Object.freeze([1.45, 1.6, 1.7, 1.8, 1.7]), threat: Object.freeze([1, 1.04, 1.07, 1.1, 1.1]), pace: Object.freeze([1.16, 1.18, 1.2, 1.22, 1.24]), rage: Object.freeze([1, 0.8, 0.45, 0.3, 0]), hurt: Object.freeze([2.4, 1.6, 1.42, 1.25, 1.05]), hurtAct: Object.freeze([0.8, 0.9, 1.1]), calm: 3.2,
+  ease: Object.freeze([0.25, 0.4, 0.7, 0.82, 1]), easeFor: 80 }); // ease = 떠나자마자 등대가 받는 피해의 몫. easeFor초에 걸쳐 1이 된다(낮은 단계는 무엇을 하는 곳인지 살필 틈이 있다)
 
 // 결과의 별점에서 구출 만점이 되는 사람 수(mission.computeRank)
 export const VOYAGE_RANK = Object.freeze({ saved: 190 });

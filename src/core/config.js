@@ -1337,12 +1337,12 @@ export const META = Object.freeze({
   //   특기 pioExtra·daolExtra·dodamExtra는 무기 코드(Core-W)가 items.metaAdd로 읽는다.
   train: Object.freeze([
     Object.freeze({ id: 'heart', char: null, max: 3, cost: Object.freeze([600, 1300, 2800]), add: 'hearts', per: 1 }),
-    Object.freeze({ id: 'power', char: null, max: 5, cost: Object.freeze([300, 600, 900, 1800, 3200]), mult: 'damage', per: 0.08 }),
+    Object.freeze({ id: 'power', char: null, max: 5, cost: Object.freeze([300, 600, 900, 1800, 3200]), mult: 'damage', per: 0.13 }),
     Object.freeze({ id: 'swift', char: null, max: 4, cost: Object.freeze([300, 600, 1100, 2100]), mult: 'speed', per: 0.04 }),
-    Object.freeze({ id: 'haste', char: null, max: 4, cost: Object.freeze([400, 800, 1600, 3000]), mult: 'cooldown', per: -0.04 }),
+    Object.freeze({ id: 'haste', char: null, max: 4, cost: Object.freeze([400, 800, 1600, 3000]), mult: 'cooldown', per: -0.05 }),
     Object.freeze({ id: 'reach', char: null, max: 3, cost: Object.freeze([200, 450, 900]), mult: 'magnet', per: 0.2 }),
     Object.freeze({ id: 'study', char: null, max: 4, cost: Object.freeze([350, 700, 1400, 2600]), mult: 'light', per: 0.08 }),
-    Object.freeze({ id: 'beacon', char: null, max: 3, cost: Object.freeze([250, 600, 1400]), add: 'beacon', per: 5 }),
+    Object.freeze({ id: 'beacon', char: null, max: 3, cost: Object.freeze([250, 600, 1400]), add: 'beacon', per: 12 }),
     Object.freeze({ id: 'reroll', char: null, max: 2, cost: Object.freeze([800, 2200]), add: 'rerolls', per: 1 }),
     Object.freeze({ id: 'revive', char: null, max: 1, cost: Object.freeze([4000]), add: 'revives', per: 1 }),
     // §2.2b 피오: 연사(피오 무기 대기 −5%) · 멀리 쏘기(빛탄 사거리·반딧불 추적 범위 +8%) · 부채살(1단계 빛탄 +1발, 2단계 반딧불 +1마리)

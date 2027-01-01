@@ -25,12 +25,12 @@ export const GROWTH_COPY = gcFreeze({
   // 훈련: line = 한 단계 효과(숫자), desc = 숫자만으로 모자랄 때만
   train: {
     heart: { name: '체력', line: '최대 하트 +1', desc: '' },
-    power: { name: '공격력', line: '무기 공격력 +8%', desc: '' },
+    power: { name: '공격력', line: '무기 공격력 +13%', desc: '' },
     swift: { name: '이동 속도', line: '이동 속도 +4%', desc: '' },
-    haste: { name: '쿨타임', line: '무기 쿨타임 −4%', desc: '' },
+    haste: { name: '쿨타임', line: '무기 쿨타임 −5%', desc: '' },
     reach: { name: '획득 범위', line: '구슬 획득 범위 +20%', desc: '' },
     study: { name: '경험치', line: '경험치 +8%', desc: '' },
-    beacon: { name: '등대 체력', line: '등대 체력 +5', desc: '' },
+    beacon: { name: '등대 체력', line: '등대 체력 +12', desc: '' },
     reroll: { name: '다시 뽑기', line: '카드 다시 뽑기 +1회', desc: '' },
     revive: { name: '부활', line: '한 판에 1번 하트 2개로 부활', desc: '' },
     // 캐릭터 전용: 그 캐릭터의 기본 무기만 세진다. 단계마다 다르면 levels[i] = (i+1)단계

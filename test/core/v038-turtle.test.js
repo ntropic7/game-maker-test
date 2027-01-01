@@ -17,6 +17,7 @@ import { SHIP_PARTS, emberOpenIds, gainPower } from '../../src/core/embers.js';
 import { damageEnemy } from '../../src/core/damage.js';
 import { damageLighthouse } from '../../src/core/beacon.js';
 import { goldThresholds, lineMax, makeVillager } from '../../src/core/run.js';
+import { stepHp } from '../../src/core/difficulty.js';
 import { objectiveFor } from '../../src/core/objective.js';
 import { threadLife } from '../../src/core/thread.js';
 import { callMarlins } from '../../src/core/voyageNight.js';
@@ -114,8 +115,9 @@ test('숫자표: 막 셋의 길 · 바다 여덟 · 거북의 네 단계 · 장�
   // 단계가 오를수록 매섭다
   const rises = row => row.length === 5 && row.every((n, i) => !i || n >= row[i - 1]);
   for (const row of [VOYAGE_PRESS.threat, VOYAGE_PRESS.pace, VOYAGE_PRESS.ease, VOYAGE_FRY.step]) assert.ok(rises(row));
-  // 등대가 받는 피해의 배율은 낮은 단계가 더 크다(적이 적고 느리다). 다 곱한 힘은 단계마다 커진다
-  assert.ok(rises(VOYAGE_PRESS.hurt.map((n, i) => n * VOYAGE_PRESS.threat[i] * VOYAGE_PRESS.pace[i] * VOYAGE_FRY.step[i])), '단계가 오르면 등대가 받는 힘이 커진다');
+  // 등대가 받는 피해의 배율은 낮은 단계가 더 크다(적이 무르고 느리다). 센 적은 단계마다 더 질기고, 하트를 채우려면 사람이 더 든다(5단계는 안 찬다)
+  assert.ok(rises(VOYAGE_PRESS.tough.map((n, i) => n * stepHp(i + 1))), '단계가 오르면 센 적이 더 질기다');
+  assert.ok(rises([...VOYAGE.healMin.slice(0, 4), 99]) && VOYAGE.healMin[4] === 0 && VOYAGE.healMin[0] > STAGE_STEPS[0].healMin, '사람이 몇씩 모여 있는 바다라 과수원보다 많이 태워야 하트가 찬다');
 });
 
 test('다섯 단계 · 세 사람 모두 등대를 업은 거북과 함께 떠나고, 30초 동안 모든 값이 멀쩡하다', () => {

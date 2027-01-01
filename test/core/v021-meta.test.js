@@ -100,19 +100,19 @@ test('훈련 표: 공통 9종(char null) + 캐릭터마다 특기 3종, 단계 �
 
 test('applyMeta: 공통 훈련 곱(피해·속도·대기·자석·빛)과 더하기(하트·등대·다시 뽑기·일어서기), 장비와 곱으로 쌓인다', () => {
   const state = quietNight({ meta: { char: 'pio', train: { heart: 3, power: 5, swift: 4, haste: 4, reach: 3, study: 4, beacon: 3, reroll: 2, revive: 1 } } });
-  assert.deepEqual(pick(state.meta.mult, ['damage', 'speed', 'cooldown', 'magnet', 'light']), { damage: 1.4, speed: 1.16, cooldown: 0.84, magnet: 1.6, light: 1.32 });
-  assert.deepEqual(pick(state.meta.add, ['hearts', 'beacon', 'rerolls', 'revives']), { hearts: 3, beacon: 15, rerolls: 2, revives: 1 });
+  assert.deepEqual(pick(state.meta.mult, ['damage', 'speed', 'cooldown', 'magnet', 'light']), { damage: 1.65, speed: 1.16, cooldown: 0.8, magnet: 1.6, light: 1.32 });
+  assert.deepEqual(pick(state.meta.add, ['hearts', 'beacon', 'rerolls', 'revives']), { hearts: 3, beacon: 36, rerolls: 2, revives: 1 });
   assert.deepEqual([state.player.maxHearts, state.player.hearts], [8, 8]);
-  assert.deepEqual([state.lighthouse.maxHp, state.lighthouse.hp], [BEACON.hp + 15, BEACON.hp + 15]);
+  assert.deepEqual([state.lighthouse.maxHp, state.lighthouse.hp], [BEACON.hp + 36, BEACON.hp + 36]);
   updateBeacon(state, STEP);
-  assert.equal(state.lighthouse.maxHp, BEACON.hp + 15, '매 틱 최대치 갱신(beaconMax)도 훈련을 더한다');
+  assert.equal(state.lighthouse.maxHp, BEACON.hp + 36, '매 틱 최대치 갱신(beaconMax)도 훈련을 더한다');
   assert.equal(state.cards.rerolls, 4);
   assert.equal(state.meta.revives, 1);
   assert.equal(hudSnapshot(state).revives, 1);
   // 장비 × 훈련
-  assert.equal(gearMult(state, 'damage'), 1.4);
+  assert.equal(gearMult(state, 'damage'), 1.65);
   state.cards.owned.flint = 2;
-  assert.ok(Math.abs(gearMult(state, 'damage') - 1.4 * 1.2) < 1e-12);
+  assert.ok(Math.abs(gearMult(state, 'damage') - 1.65 * 1.2) < 1e-12);
   assert.equal(gearMult(state, 'area'), 1, '훈련 없는 장비 키는 그대로');
   // 이동 속도: 오른쪽으로 1초 걸으면 185 × 1.16에 붙는다
   state.player.x = 300;
@@ -420,7 +420,7 @@ test('growth.metaFor → startNight(meta): 훈련 단계, 이미 산 무기는 �
   assert.deepEqual([...state.meta.sealQueue].sort(), sale.filter(id => id !== 'bubble').sort(), '상자에는 이 캐릭터가 아직 안 산 무기만 든다');
   assert.equal(state.meta.sealQueue.at(-1), 'pong', '이미 만나 본 무기는 맨 뒤');
   assert.equal(state.meta.legendSeal, null, '푼 전설은 보스가 떨구지 않는다');
-  assert.equal(metaMult(state, 'damage'), 1.16);
+  assert.equal(metaMult(state, 'damage'), 1.26);
   assert.equal(metaMult(state, 'daolField'), 1, '다른 캐릭터 특기는 반영하지 않는다');
   assert.deepEqual(metaFor(profile, 'nobody').char, 'pio', '모르는 캐릭터는 피오');
   assert.deepEqual(metaFor(null, 'daol'), { char: 'daol', train: defaultProfile().meta.train, found: [], open: [], seen: [], forge: false, stars: {} });

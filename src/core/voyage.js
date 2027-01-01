@@ -3,13 +3,14 @@
 //   바다에 떠 있는 사람은 가까이 가면 함지박째 줄에 매달리고, 거북에 닿으면 등대로 올라간다. 그 뒤는 과수원과 같다(lighthouse.js: 맡기기 · 폭발 · 대폭발).
 //   올라간 사람만큼 거북이 자란다: 불빛이 굵어지고, 등대가 튼튼해지고, 장비를 하나 고른다.
 // 배 몰기는 voyageHelm.js, 거북의 몸은 voyageHull.js, 적의 움직임은 voyageFoes.js, 바다와 갈림길은 voyageRoute.js, 보스는 voyageBoss.js.
-import { SHIP_GEAR, VOYAGE, VOYAGE_BEAM, VOYAGE_FOES, VOYAGE_LEGS, VOYAGE_STAGES } from './voyageTable.js';
+import { SHIP_GEAR, VOYAGE, VOYAGE_BEAM, VOYAGE_FOES, VOYAGE_LEGS, VOYAGE_PRESS, VOYAGE_STAGES } from './voyageTable.js';
 import { SHELL_X, SHELL_Y, shellPoint, shellPush } from './voyageHull.js';
 import { emit, lineMax, makeVillager, newId } from './run.js';
 import { beaconMax } from './beacon.js';
 import { mothUnit, spawnEnemy, toughUnit } from './enemies.js';
 import { damageEnemy } from './damage.js';
 import { healPlayer } from './player.js';
+import { metaMult } from './items.js';
 import { canJoinNow, joinLost } from './line.js';
 import { addPickup } from './loot.js';
 import { queueEmber } from './embers.js';
@@ -79,7 +80,7 @@ export const voyUnit = state => toughUnit(state);
 // 센 적 하나 띄우기: 체력은 "깨무는 벌레 몇 마리 몫"으로 정한다(과수원의 센 적과 같은 자)
 export function voySpawn(state, kind, x, y, extra = {}) {
   const spec = VOYAGE_FOES[kind];
-  const hp = spec.units * toughUnit(state) * (extra.tough || 1);
+  const hp = spec.units * toughUnit(state) * VOYAGE_PRESS.tough[state.step - 1] * (extra.tough || 1);
   return spawnEnemy(state, kind, x, y, { hp, maxHp: hp, voy: kind, scripted: true, lightMul: extra.elite ? 1 : spec.light, soft: Boolean(spec.soft), born: state.t, phase: 'swim', ph: state.rng.range(0, 6.28), at: state.t, turn: 0, ...extra });
 }
 
@@ -167,8 +168,9 @@ function voyBurnBeam(state) {
   beam.tickAt = state.t + VOYAGE_BEAM.tick;
   const shape = beamShape(state);
   const mirror = voyage.parts.mirror ? SHIP_GEAR.mirror : null;
-  const fry = VOYAGE_BEAM.burn[voyage.stage] * mothUnit(state) * VOYAGE_BEAM.tick * shape.burn;
-  const tough = VOYAGE_BEAM.tough[voyage.stage] * toughUnit(state) * VOYAGE_BEAM.tick * shape.burn;
+  const grown = VOYAGE_BEAM.tick * shape.burn * metaMult(state, 'damage'); // 훈련 「힘」은 등대 불빛에도 든다
+  const fry = VOYAGE_BEAM.burn[voyage.stage] * mothUnit(state) * grown;
+  const tough = VOYAGE_BEAM.tough[voyage.stage] * toughUnit(state) * grown;
   let hits = 0;
   for (const foe of state.enemies) {
     if (foe.dead || foe.airborne || foe.practice) continue;
