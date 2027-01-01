@@ -5,15 +5,16 @@ import { clamp } from '../core/math.js';
 import { penHaze, penShadow } from './pen.js';
 import { CH_STAFF, chLook } from './heroLook.js';
 import { HERO_SHEETS } from './heroSheetMap.js';
-import { hsHas, hsPut } from './heroSheet.js';
+import { hsDense, hsHas, hsPut } from './heroSheet.js';
 import { HF_FLAME, HF_HAMMER, HF_LIFT, HF_TIP, hfCog, hfGlint, hfThread, hfWorn } from './heroFigure.js';
+import { vxWhiten } from './vfxArt.js';
 
 export const HR_LEANS = Object.freeze([-1, -0.66, -0.33, 0, 0.33, 0.66, 1, 1.75]); // l0~l7의 기울기(acts.py LEANS와 같은 차례)
 const HR_BENDS = 8; // 팔이 굽은 만큼 여덟 장
 // 물건의 머리(등불 · 바늘 끝 · 망치)가 구운 그림에서 향한 쪽
 const HR_HEAD = Object.freeze({ pio: Math.atan2(HF_FLAME.y, HF_FLAME.x), daol: Math.atan2(HF_TIP.y, HF_TIP.x), dodam: Math.atan2(HF_HAMMER.y, HF_HAMMER.x) });
+export const hrHeadOf = (who, tilt) => HR_HEAD[who] + tilt; // 구운 그림의 기울기 → 머리가 향한 쪽
 export const hrReady = who => Boolean(HERO_SHEETS[who].act) && hsHas(who, 'act') && hsHas(who, 'play');
-export const hrTurn = (who, a) => a - HR_HEAD[who]; // 물건의 머리가 a쪽을 보게 돌리는 각
 // 몸 한 장의 자리표: 가까운 어깨 · 먼 어깨 · 등
 export function hrBody(who, body) {
   const pin = HERO_SHEETS[who].act.pin[body];
@@ -54,10 +55,13 @@ function hrPutArm(g, who, layer, arm, tag) {
 }
 
 // ── 손에 든 것 ──
-function hrWeapon(g, who, L, x, y, turn, f, glow) {
+// a = 머리(등불 · 바늘 끝 · 망치)가 향하는 쪽. 앞으로 눕히면 리본과 망치 머리가 아래로 오게 뒤집는다
+function hrWeapon(g, who, L, x, y, a, f, glow) {
+  const over = Math.cos(a) > 0.05;
   g.save();
   g.translate(x, y);
-  g.rotate(turn);
+  g.rotate(over ? a - Math.PI + HR_HEAD[who] : a - HR_HEAD[who]);
+  if (over) g.scale(-1, 1);
   const el = L.el ? L.el.glow : null;
   if (who === 'pio') {
     const s = CH_STAFF[L.staff - 1];
@@ -155,15 +159,16 @@ function hrRope(g, x, y, rope) {
   g.restore();
 }
 
-// 몸짓 한 장. P = { body, near, far(손 놓을 자리 { x, y, side }), at 'hand' | 'back'(무기), turn(무기를 돌린 각), glow, oar, rope, shade, guard }
-export function hrDraw(g, who, P, look, f) {
+const HR_ART = 0.88; // 그림 단위 하나의 월드 크기(sprites.js 주인공의 art)
+const HR_BOX = Object.freeze({ x: -96, y: -98, w: 192, h: 176 }); // 한 장으로 지을 때의 창(그림 단위)
+// 몸짓 한 장. P = { body, near, far(손 놓을 자리 { x, y, side }), at 'hand' | 'back'(무기), a(무기의 머리가 향한 쪽), glow, oar, rope, shade, guard }
+function hrCompose(g, who, P, look, f) {
   const L = chLook(look);
   const pin = HERO_SHEETS[who].act.pin[P.body];
   const near = hrArm(who, pin[0], pin[1], P.near);
   const far = hrArm(who, pin[12], pin[13], P.far);
   const tag = who === 'dodam' && L.armor ? 'A' : who !== 'pio' && L.gear.coat ? 'V' : null;
   const extra = [who === 'pio' && L.cape ? 'C' : tag === 'A' ? 'A' : L.gear.coat && 'V', L.gear.boots && 'B', P.guard && who !== 'dodam' && 'G'];
-  if (P.shade) penShadow(g, 16, 4.6, 0.42);
   if (P.oar && P.oar.behind) hrOar(g, P.oar);
   if (who === 'daol' && L.halo) {
     penHaze(g, pin[3], pin[4], 25, '#aebcff', 0.6);
@@ -172,7 +177,7 @@ export function hrDraw(g, who, P, look, f) {
     hsPut(g, who, 'play', 'halo');
     g.restore();
   }
-  if (P.at === 'back') hrWeapon(g, who, L, pin[14], pin[15], P.turn, f, P.glow);
+  if (P.at === 'back') hrWeapon(g, who, L, pin[14], pin[15], P.a, f, P.glow);
   hrPutArm(g, who, 'f', far, tag);
   if (who === 'daol') hfThread(g, L.el, 0, false);
   hsPut(g, who, 'act', P.body);
@@ -181,7 +186,15 @@ export function hrDraw(g, who, P, look, f) {
   hfWorn(g, who, L.gear, pin, f, true);
   if (P.oar && !P.oar.behind) hrOar(g, P.oar);
   if (P.rope) hrRope(g, near.x, near.y, P.rope);
-  if (P.at !== 'back') hrWeapon(g, who, L, near.x, near.y, P.turn, f, P.glow);
+  if (P.at !== 'back') hrWeapon(g, who, L, near.x, near.y, P.a, f, P.glow);
+  if (P.both) { // 두 손으로 쥔 물건: 먼 손도 자루 위로 보인다(팔은 몸 뒤에 있으므로 손만 오려 얹는다)
+    g.save();
+    g.beginPath();
+    g.arc(far.x, far.y, 4.6, 0, Math.PI * 2);
+    g.clip();
+    hrPutArm(g, who, 'f', far, tag);
+    g.restore();
+  }
   hrPutArm(g, who, 'n', near, tag);
   if (who === 'pio' && L.star > 0) {
     const k = L.starEvo ? 1.3 : 0.86 + L.star * 0.07;
@@ -193,4 +206,40 @@ export function hrDraw(g, who, P, look, f) {
     hsPut(g, who, 'play', L.starEvo ? 'stare' : 'star');
     g.restore();
   }
+}
+
+// 화면에 놓는다(ctx의 원점 = 발밑, 월드 단위). 반투명(맞은 뒤의 깜빡임 · 나무 뒤에 비친 몸)과 하얀 번쩍임은 조각이 겹쳐 비치지 않게 따로 지어 한 장으로 놓는다
+export function createHeroSlab() {
+  let canvas = null;
+  let g = null;
+  let dense = 0;
+  function sheet(ctx) {
+    const k = Math.min(4, Math.ceil(hsDense(ctx) * 4) / 4);
+    if (!canvas) { canvas = document.createElement('canvas'); g = canvas.getContext('2d'); }
+    if (k !== dense) { dense = k; canvas.width = Math.ceil(HR_BOX.w * k); canvas.height = Math.ceil(HR_BOX.h * k); }
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.globalCompositeOperation = 'source-over';
+    g.clearRect(0, 0, canvas.width, canvas.height);
+    g.setTransform(dense, 0, 0, dense, -HR_BOX.x * dense, -HR_BOX.y * dense);
+  }
+  const place = (ctx, alpha) => { ctx.globalAlpha = alpha; ctx.drawImage(canvas, HR_BOX.x, HR_BOX.y, HR_BOX.w, HR_BOX.h); ctx.globalAlpha = 1; };
+  // f = 몸에 단 물건이 흔들리는 바퀴(0~8), white = 진화하며 하얗게 번쩍이는 만큼(0~1)
+  return function draw(ctx, P, look, f, alpha = 1, white = 0) {
+    ctx.save();
+    ctx.scale(P.dir * HR_ART, HR_ART);
+    if (P.shade) penShadow(ctx, 16 - P.lift * 0.5, 4.6, 0.42 * alpha);
+    ctx.translate(0, -P.lift);
+    ctx.rotate(P.tilt);
+    if (alpha >= 1) hrCompose(ctx, P.who, P, look, f);
+    if (alpha < 1 || white > 0) {
+      sheet(ctx);
+      hrCompose(g, P.who, P, look, f);
+      if (alpha < 1) place(ctx, alpha);
+      if (white > 0) {
+        vxWhiten(g, canvas.width, canvas.height);
+        place(ctx, 0.9 * white);
+      }
+    }
+    ctx.restore();
+  };
 }

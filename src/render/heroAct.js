@@ -4,7 +4,8 @@
 //   바다: 배가 가면 두 손으로 노를 젓고 무기는 등에 멘다. 싸울 때는 한 손으로 노를 잡고 한 손으로 쏘거나 벤다. 사람을 건지면 밧줄로 끌어올린다.
 // 각도는 화면의 각(0 = 오른쪽, 아래가 +). 몸 안의 자리는 발밑이 원점인 그림 단위이고 늘 오른쪽을 본다(왼쪽을 볼 때는 통째로 뒤집는다)
 import { TAU, clamp, damp, lerp, wrapAngle } from '../core/math.js';
-import { HR_LEANS, hrBody, hrReach, hrReady, hrTurn } from './heroRig.js';
+import { HR_LEANS, hrBody, hrReach, hrReady, hrHeadOf } from './heroRig.js';
+import { hsPin } from './heroSheet.js';
 import { vmPoint } from './voyageMesh.js';
 import { VS_DECK } from './voyageShipArt.js';
 
@@ -23,8 +24,7 @@ const HA_ACTS = Object.freeze({ // dur = 걸리는 시간(초) · rank = 센 몸
   reach: { dur: 0.5, rank: 3, rest: 0.5 }, haul: { dur: 0.72, rank: 3, rest: 0.35 }, cheer: { dur: 0.95, rank: 4, rest: 1.2 }, ouch: { dur: 0.34, rank: 5, rest: 0 },
 });
 const HA_BUSY = Object.freeze(['raise', 'plant', 'push', 'hammer', 'haul', 'cheer', 'ouch']); // 두 손을 다 쓰는 몸짓(배에서는 노를 놓는다)
-const HA_BACK = Object.freeze({ pio: -0.62, daol: -0.55, dodam: -0.12 }); // 등에 멘 무기의 기울기
-const HA_CARRY = Object.freeze({ pio: [-13, -33, -1.9], daol: [7, -24, -0.75], dodam: [-12, -36, -2.1] }); // 달릴 때 든 무기 [손 x, y, 머리가 향한 쪽]
+const HA_BACK = Object.freeze({ pio: -2.35, daol: -2.1, dodam: -2.15 }); // 등에 멘 무기의 머리가 향한 쪽
 const haSeg = (k, a, b) => clamp((k - a) / (b - a), 0, 1);
 const haOut = k => 1 - (1 - k) * (1 - k);
 const haIn = k => k * k;
@@ -36,7 +36,7 @@ export function createHeroAct() {
   let act = null; // { id, t, dur, rank, a, who }
   const rests = {};
   const aim = { until: -9, a: 0, kickAt: -9, kick: 0 };
-  let combo = 1; // 베기는 앞뒤로 번갈아
+  let combo = -1; // 베기는 내려 베기와 올려 베기를 번갈아
   let stroke = 0; // 노 젓는 바퀴
   let speed = 0;
   let face = 1;
@@ -92,8 +92,9 @@ export function createHeroAct() {
     switch (event.type) {
       case 'shot': {
         if (event.from !== 'pio') return;
-        const shot = state.shots && state.shots.length ? state.shots[state.shots.length - 1] : null;
-        use(state, 'split', shot && shot.vx !== undefined ? Math.atan2(shot.vy, shot.vx) : undefined);
+        let shot = null;
+        for (let i = state.shots.length - 1; i >= 0 && !shot; i--) if (state.shots[i].from === 'pio') shot = state.shots[i];
+        use(state, 'split', shot ? Math.atan2(shot.vy, shot.vx) : undefined);
         return;
       }
       case 'toolThrow': use(state, event.id, event.id === 'ringshot' ? undefined : event.a); return;
@@ -118,7 +119,7 @@ export function createHeroAct() {
     const put = (hand, x, y, side) => { hand.x = c.x + x * r; hand.y = c.y + y * r; if (side) hand.side = side; };
     switch (act.id) {
       case 'slash': {
-        const s = haOut(haSeg(k, 0.26, 0.6));
+        const s = haOut(haSeg(k, 0.1, 0.48));
         const mid = clamp(th, -0.9, 0.7);
         const [from, to] = combo > 0 ? [mid - 2.1, mid + 1.1] : [mid + 1.3, mid - 1.9];
         const f = lerp(from, to, s);
@@ -130,30 +131,30 @@ export function createHeroAct() {
         break;
       }
       case 'thrust': {
-        const s = haOut(haSeg(k, 0.3, 0.5)) * (1 - 0.35 * haSeg(k, 0.7, 1));
+        const s = haOut(haSeg(k, 0.16, 0.36)) * (1 - 0.35 * haSeg(k, 0.66, 1));
         const f = clamp(th, -1.2, 0.8);
-        put(T.near, lerp(-15, 13, s) * Math.cos(f) + 1, lerp(-4, 3, s) + 13 * s * Math.sin(f));
-        put(T.far, lerp(15, -2, s), lerp(-4, 9, s));
+        put(T.near, lerp(-15, 13, s) * Math.cos(f) + 1, lerp(3, 4, s) + 13 * s * Math.sin(f));
+        put(T.far, lerp(15, -2, s), lerp(2, 9, s));
         T.a = f;
         T.lean = lerp(-0.7, 1, s);
         T.glow = s * (1 - haSeg(k, 0.55, 1));
         break;
       }
       case 'lob': {
-        const s = haOut(haSeg(k, 0.34, 0.62));
-        const f = lerp(-2.7, clamp(th, -1, 0.5) + 0.25, s);
+        const s = haOut(haSeg(k, 0.16, 0.46));
+        const f = lerp(-2.45, clamp(th, -1, 0.5) + 0.25, s);
         put(T.near, -2 + 14 * Math.cos(f), 1 + 14 * Math.sin(f));
         put(T.far, lerp(14, 0, s), lerp(-5, 9, s));
         T.a = f + 0.5 * (s - 1);
         T.lean = lerp(-0.85, 0.85, s);
-        T.glow = haSeg(k, 0.1, 0.4) * (1 - haSeg(k, 0.6, 1));
+        T.glow = haSeg(k, 0, 0.25) * (1 - haSeg(k, 0.5, 1));
         break;
       }
       case 'raise': {
         const up = haOut(haSeg(k, 0, 0.3)) * (1 - haIn(haSeg(k, 0.72, 1)));
-        put(T.near, lerp(2, 1, up), lerp(4, -16, up));
-        put(T.far, lerp(8, 8, up), lerp(4, -12, up), up > 0.4 ? -1 : 1);
-        T.a = -Math.PI / 2 + Math.sin(act.t * 44) * 0.05 * up;
+        put(T.near, lerp(4, 14, up), lerp(4, -9, up));
+        put(T.far, lerp(12, -9, up), lerp(4, 9, up));
+        T.a = -Math.PI / 2 + 0.16 + Math.sin(act.t * 44) * 0.05 * up;
         T.lean = -0.5 * up;
         T.lift = 2.5 * up;
         T.glow = up;
@@ -162,9 +163,10 @@ export function createHeroAct() {
       case 'plant': {
         const up = haOut(haSeg(k, 0, 0.3));
         const s = haIn(haSeg(k, 0.34, 0.5));
-        put(T.near, lerp(3, 10, s), lerp(lerp(2, -15, up), 12, s));
-        put(T.far, lerp(9, 13, s), lerp(lerp(4, -11, up), 5, s));
-        T.a = lerp(-Math.PI / 2, 1.75, s);
+        put(T.near, lerp(lerp(3, 12, up), 11, s), lerp(lerp(2, -12, up), 12, s));
+        put(T.far, lerp(lerp(9, 14, up), 15, s), lerp(lerp(4, -6, up), 15, s));
+        T.a = lerp(-Math.PI / 2 + 0.1, 1.32, s);
+        T.both = true;
         T.lean = lerp(-0.6 * up, 1.6, s) * (1 - haSeg(k, 0.82, 1) * 0.6);
         T.glow = s * (1 - haSeg(k, 0.6, 1));
         break;
@@ -201,9 +203,9 @@ export function createHeroAct() {
       case 'cheer': { // 등대에 사람을 맡길 때: 무기를 번쩍 들고 주먹을 쥔다
         const up = haOut(haSeg(k, 0, 0.16)) * (1 - haIn(haSeg(k, 0.84, 1)));
         const beat = Math.abs(Math.sin(k * Math.PI * 2.5));
-        put(T.near, lerp(-4, -5, up), lerp(4, -16, up));
+        put(T.near, lerp(-4, -12, up), lerp(4, -13 - 2 * beat, up));
         put(T.far, lerp(10, 15, up), lerp(4, -13 - 3 * beat, up), up > 0.4 ? -1 : 1);
-        T.a = -1.75 + 0.16 * beat;
+        T.a = -1.95 + 0.16 * beat;
         T.lean = -0.45 * up;
         T.lift = 4 * beat * up;
         T.glow = up;
@@ -224,9 +226,11 @@ export function createHeroAct() {
   }
 
   // 이번 프레임의 자세. null = 몸짓 없이 구운 달리기 · 서기를 그린다
-  // foot = 발밑(월드), turn = 걸음이 돈 바퀴 수, swing = 도담의 망치 { th } (휘두르거나 치켜든 각), now = 렌더 시계
-  function pose(player, state, { x, y, turn = 0, guard = 0, swing = null, now }) {
+  // player.x · y = 발밑(월드), turn = 걸음이 돈 바퀴 수, swing = 도담의 망치 { th, glow } (휘두르거나 치켜든 각). 한 프레임에 여러 번 불러도 처음 낸 자세를 돌려준다
+  function pose(player, state, { turn = 0, guard = false, swing = null } = {}) {
+    const now = clock;
     if (now === last) return out;
+    const { x, y } = player;
     const who = haWho(state);
     const dt = last < 0 || now - last > 0.3 ? 0.016 : now - last;
     last = now;
@@ -247,7 +251,7 @@ export function createHeroAct() {
     } else if (now - faceAt > 0.25) { if (dir !== face) faceAt = now; face = dir; } else dir = face;
     if (moving) dir = player.facing < 0 ? -1 : 1;
     const local = a => wrapAngle(dir > 0 ? a : Math.PI - a);
-    const T = { near: { x: 0, y: 0, side: 1 }, far: { x: 0, y: 0, side: 1 }, a: 0, at: 'hand', lean: 0, tilt: 0, lift: 0, glow: 0, pull: 0, slack: 0, shut: false };
+    const T = { near: { x: 0, y: 0, side: 1 }, far: { x: 0, y: 0, side: 1 }, a: 0, at: 'hand', lean: 0, tilt: 0, lift: 0, glow: 0, pull: 0, slack: 0, shut: false, both: false };
     const run = ((Math.floor(turn * 12 + 1e-6) % 12) + 12) % 12;
     const k = act ? clamp(act.t / act.dur, 0, 1) : 0;
     // 몸을 먼저 고른다(어깨의 자리가 거기서 나온다)
@@ -261,11 +265,11 @@ export function createHeroAct() {
     T.fx = pins.fx;
     T.fy = pins.fy;
     // 바탕: 무기를 든 채 달리거나 서 있는 몸
-    const [cx, cy, ca] = HA_CARRY[who];
+    const [cx, cy, ca] = hsPin(who, moving ? `w${run}` : 'i0');
     const sway = Math.sin(now * 2.3);
-    Object.assign(T.near, { x: cx, y: cy + sway * 0.5 });
+    Object.assign(T.near, { x: cx, y: cy + (moving ? 0 : sway * 0.5) });
     Object.assign(T.far, { x: 13 + (moving ? 6 * Math.sin(turn * TAU) : 0), y: -18 + sway * 0.4 });
-    T.a = ca;
+    T.a = hrHeadOf(who, ca);
     let oar = null;
     let hold = 'none';
     if (sea) {
@@ -283,7 +287,7 @@ export function createHeroAct() {
       const [sx, sy] = vmPoint(voyage.turn, ...HA_STERN);
       const S = { x: ((sx - hx) * dir) / HA_ART, y: (sy - hy) / HA_ART };
       // 손잡이: 밀 때는 앞으로 낮게, 당길 때는 뒤로 높게 돈다. 놓으면 뱃전에 기대 둔다
-      const H = hold === 'none' ? { x: 4, y: -11 } : { x: 10 - 7.5 * amp * Math.cos(p), y: -21.5 + 3 * amp * Math.sin(p) };
+      const H = hold === 'none' ? { x: 4, y: -11 } : { x: 9 - 9 * amp * Math.cos(p), y: -22 + 4 * amp * Math.sin(p) };
       const d = Math.hypot(H.x - S.x, H.y - S.y) || 1;
       const ux = (H.x - S.x) / d;
       const uy = (H.y - S.y) / d;
@@ -292,9 +296,10 @@ export function createHeroAct() {
         Object.assign(T.near, { x: H.x - ux * 2, y: H.y - uy * 2 });
         Object.assign(T.far, { x: H.x + ux * 4.5, y: H.y + uy * 4.5 });
         T.at = 'back';
-      } else if (hold === 'far') Object.assign(T.far, { x: H.x + ux * 2, y: H.y + uy * 2 });
-      T.lean = hold === 'none' ? 0 : -Math.cos(p - 0.35) * (hold === 'both' ? 0.95 : 0.4) * amp + 0.1;
-      if (hold === 'far' && !busy) Object.assign(T.near, { x: cx * 0.6, y: cy + 4 }); // 배가 서 있으면 무기를 짚고 선다
+        T.both = true;
+      } else if (hold === 'far') { Object.assign(T.far, { x: H.x + ux * 2, y: H.y + uy * 2 }); T.both = true; }
+      T.lean = hold === 'none' ? 0 : -Math.cos(p - 0.35) * (hold === 'both' ? 1.1 : 0.4) * amp + 0.1;
+      if (hold === 'both') { T.tilt = T.lean * 0.06; T.lift = Math.max(0, -T.lean) * 1.2; } // 당길 때 몸이 젖혀지며 발뒤꿈치가 든다
     }
     const rowLean = T.lean;
     if (aiming && (!act || act.rank < 2) && !swing) {
@@ -324,12 +329,13 @@ export function createHeroAct() {
       T.far.y = T.near.y - 7 * Math.sin(th);
       T.a = th;
       T.at = 'hand';
+      T.both = true;
       T.lean = clamp(lerp(-1, 1, (th + 2.6) / 3.2), -1, 1);
       T.glow = swing.glow || 0;
     }
     // 부드럽게 따라간다. 빠른 몸짓은 거의 그대로
     const quick = act || swing || aiming ? 42 : 18;
-    if (cur.fresh) Object.assign(cur, { nx: T.near.x, ny: T.near.y, fx: T.far.x, fy: T.far.y, a: T.a, lean: sea ? T.lean : 0, tilt: 0, lift: 0, fresh: false });
+    if (cur.fresh) Object.assign(cur, { nx: cx, ny: cy, fx: pins.fx + 5, fy: pins.fy + 13, a: hrHeadOf(who, ca), lean: sea ? T.lean : 0, tilt: 0, lift: 0, fresh: false }); // 구운 그림의 손에서 시작한다
     cur.nx = damp(cur.nx, T.near.x, quick, dt);
     cur.ny = damp(cur.ny, T.near.y, quick, dt);
     cur.fx = damp(cur.fx, T.far.x, quick, dt);
@@ -347,8 +353,8 @@ export function createHeroAct() {
       if (Math.hypot(rope.x, rope.y) > 120) rope = null;
     }
     out = {
-      who, dir, tilt: cur.tilt, lift: cur.lift, body, guard: guard > 0, shade: !sea, at: T.at, glow: T.glow, oar, rope,
-      turn: T.at === 'back' ? HA_BACK[who] : hrTurn(who, cur.a),
+      who, dir, tilt: cur.tilt, lift: cur.lift, body, guard, shade: !sea, at: T.at, glow: T.glow, oar, rope,
+      a: T.at === 'back' ? HA_BACK[who] : cur.a, both: T.both,
       near: { x: cur.nx, y: cur.ny, side: T.near.side }, far: { x: cur.fx, y: cur.fy, side: T.far.side },
     };
     return out;

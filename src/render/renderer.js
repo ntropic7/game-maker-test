@@ -530,6 +530,7 @@ export function createRenderer(canvas) {
   function handleEvent(event, state) {
     const p = particles;
     numbers.handle(event, state);
+    if (state) roster.act(event, state); // v0.39 주인공의 몸짓(뒤의 모듈이 사건을 삼키기 전에 본다)
     if (state && stageEvent(event, state)) return; // v0.27 보스 처치 · 등장
     if (stepFx.handle(event)) return; // v0.27 단계 규칙(돌풍 · 별똥별)
     if (state && seaBoss && seaBoss.handle(event, state)) return; // v0.35 바다의 보스
