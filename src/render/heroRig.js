@@ -5,7 +5,7 @@ import { clamp } from '../core/math.js';
 import { penHaze, penShadow } from './pen.js';
 import { CH_STAFF, chLook } from './heroLook.js';
 import { HERO_SHEETS } from './heroSheetMap.js';
-import { hsDense, hsHas, hsPut } from './heroSheet.js';
+import { hsDense, hsHas, hsStamp } from './heroSheet.js';
 import { HF_FLAME, HF_HAMMER, HF_LIFT, HF_TIP, hfCog, hfGlint, hfThread, hfWorn } from './heroFigure.js';
 import { vxWhiten } from './vfxArt.js';
 
@@ -50,7 +50,7 @@ function hrPutArm(g, who, layer, arm, tag) {
   g.translate(arm.sx, arm.sy);
   g.rotate(arm.a);
   g.scale(arm.s * arm.side, arm.s);
-  if (!tag || !hsPut(g, who, 'act', `${name}+${tag}`)) hsPut(g, who, 'act', name); // 소매가 바뀌는 옷은 팔을 통째로 갈아 끼운다
+  if (!tag || !hsStamp(g, who, 'act', `${name}+${tag}`)) hsStamp(g, who, 'act', name); // 소매가 바뀌는 옷은 팔을 통째로 갈아 끼운다
   g.restore();
 }
 
@@ -69,14 +69,14 @@ function hrWeapon(g, who, L, x, y, a, f, glow) {
     g.translate(0, (1 - s) * HF_LIFT * 0.4);
     g.scale(s, s);
     hfCog(g, who, L.gear, f, true);
-    hsPut(g, who, 'play', `staff${L.staffEvo ? 'e' : ''}${L.elAt}`);
+    hsStamp(g, who, 'play', `staff${L.staffEvo ? 'e' : ''}${L.elAt}`);
     penHaze(g, HF_FLAME.x, HF_FLAME.y, (L.el ? 25 : 20) * (1 + 0.7 * glow), el || '#ffb03c', Math.min(1, (L.staffEvo ? 0.75 : L.el ? 0.65 : 0.45) + 0.5 * glow));
     if (glow > 0.05) penHaze(g, HF_FLAME.x, HF_FLAME.y, 11 + 9 * glow, '#fffbe0', Math.min(1, glow));
     hfGlint(g, L.gear, HF_FLAME.x + 6, HF_FLAME.y - 7, f);
     g.restore();
   } else {
     hfCog(g, who, L.gear, f, true);
-    hsPut(g, who, 'play', `staff${L.elAt}`);
+    hsStamp(g, who, 'play', `staff${L.elAt}`);
     const tip = who === 'daol' ? HF_TIP : HF_HAMMER;
     penHaze(g, tip.x, tip.y, (who === 'daol' ? (L.el ? 14 : 10) : 13) * (1 + 0.8 * glow), el || (who === 'daol' ? '#bfe8ff' : '#ff8a2e'), Math.min(1, (who === 'daol' ? 0.7 : 0.3) + 0.5 * glow));
     hfGlint(g, L.gear, tip.x + (who === 'daol' ? 0 : 6), tip.y + (who === 'daol' ? 3 : -6), f);
@@ -174,14 +174,14 @@ function hrCompose(g, who, P, look, f) {
     penHaze(g, pin[3], pin[4], 25, '#aebcff', 0.6);
     g.save();
     g.translate(pin[3], pin[4]);
-    hsPut(g, who, 'play', 'halo');
+    hsStamp(g, who, 'play', 'halo');
     g.restore();
   }
   if (P.at === 'back') hrWeapon(g, who, L, pin[14], pin[15], P.a, f, P.glow);
   hrPutArm(g, who, 'f', far, tag);
   if (who === 'daol') hfThread(g, L.el, 0, false);
-  hsPut(g, who, 'act', P.body);
-  for (const over of extra) if (over) hsPut(g, who, 'act', `${P.body}+${over}`);
+  hsStamp(g, who, 'act', P.body);
+  for (const over of extra) if (over) hsStamp(g, who, 'act', `${P.body}+${over}`);
   if (who === 'daol') hfThread(g, L.el, 0, true);
   hfWorn(g, who, L.gear, pin, f, true);
   if (P.oar && !P.oar.behind) hrOar(g, P.oar);
@@ -203,7 +203,7 @@ function hrCompose(g, who, P, look, f) {
     g.translate(pin[3], pin[4]);
     g.rotate(-0.12);
     g.scale(k, k);
-    hsPut(g, who, 'play', L.starEvo ? 'stare' : 'star');
+    hsStamp(g, who, 'play', L.starEvo ? 'stare' : 'star');
     g.restore();
   }
 }

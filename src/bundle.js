@@ -31037,6 +31037,30 @@ function hsPut(g, who, set, name) {
   g.drawImage(img, cell[0], cell[1], cell[2], cell[3], cell[4], cell[5], cell[2] * k, cell[3] * k);
   return true;
 }
+// 판에서 프레임마다 놓는 장(몸짓의 몸 · 팔 · 무기)은 낱장으로 오려 두고 놓는다. 시트째로 놓으면 작은 팔 하나 때문에 13MB짜리 그림이 프레임마다 물린다:
+// 브라우저가 한 프레임에 물어 두는 그림은 32MB쯤이고, 넘으면 그리던 것을 그 자리에서 쏟아 낸다(바다에서 한 프레임이 세 배 느려졌다)
+const hsCuts = new Map();
+function hsStamp(g, who, set, name) {
+  const key = `${who}/${set}/${name}`;
+  let cut = hsCuts.get(key);
+  if (!cut) {
+    const sheet = HERO_SHEETS[who][set];
+    const cell = sheet.f[name];
+    const img = hsImages.get(`${who}/${set}`);
+    if (!cell || !img) return false;
+    const [x, y, w, h, ox, oy] = cell;
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    canvas.getContext('2d').drawImage(img, x, y, w, h, 0, 0, w, h);
+    const k = (sheet.odd && sheet.odd[name]) || sheet.k;
+    cut = { canvas, ox, oy, w: w * k, h: h * k };
+    hsCuts.set(key, cut);
+  }
+  g.imageSmoothingQuality = 'high';
+  g.drawImage(cut.canvas, cut.ox, cut.oy, cut.w, cut.h);
+  return true;
+}
 // 그린 캔버스를 데이터 주소로. 파일을 바로 연 화면(file://)은 남의 그림이 든 캔버스를 읽지 못한다: 빈 문자열
 function hsUrl(canvas) {
   try { return canvas.toDataURL('image/png'); } catch { return ''; }
@@ -31099,7 +31123,7 @@ function hfHang(g, who, name, x, y, turn, k = 1) {
   g.translate(x, y);
   g.rotate(turn);
   g.scale(k, k);
-  hsPut(g, who, 'play', name);
+  hsStamp(g, who, 'play', name);
   g.restore();
 }
 function hfWorn(g, who, gear, pin, f, moving) {
@@ -50762,7 +50786,7 @@ function hrPutArm(g, who, layer, arm, tag) {
   g.translate(arm.sx, arm.sy);
   g.rotate(arm.a);
   g.scale(arm.s * arm.side, arm.s);
-  if (!tag || !hsPut(g, who, 'act', `${name}+${tag}`)) hsPut(g, who, 'act', name); // 소매가 바뀌는 옷은 팔을 통째로 갈아 끼운다
+  if (!tag || !hsStamp(g, who, 'act', `${name}+${tag}`)) hsStamp(g, who, 'act', name); // 소매가 바뀌는 옷은 팔을 통째로 갈아 끼운다
   g.restore();
 }
 
@@ -50781,14 +50805,14 @@ function hrWeapon(g, who, L, x, y, a, f, glow) {
     g.translate(0, (1 - s) * HF_LIFT * 0.4);
     g.scale(s, s);
     hfCog(g, who, L.gear, f, true);
-    hsPut(g, who, 'play', `staff${L.staffEvo ? 'e' : ''}${L.elAt}`);
+    hsStamp(g, who, 'play', `staff${L.staffEvo ? 'e' : ''}${L.elAt}`);
     penHaze(g, HF_FLAME.x, HF_FLAME.y, (L.el ? 25 : 20) * (1 + 0.7 * glow), el || '#ffb03c', Math.min(1, (L.staffEvo ? 0.75 : L.el ? 0.65 : 0.45) + 0.5 * glow));
     if (glow > 0.05) penHaze(g, HF_FLAME.x, HF_FLAME.y, 11 + 9 * glow, '#fffbe0', Math.min(1, glow));
     hfGlint(g, L.gear, HF_FLAME.x + 6, HF_FLAME.y - 7, f);
     g.restore();
   } else {
     hfCog(g, who, L.gear, f, true);
-    hsPut(g, who, 'play', `staff${L.elAt}`);
+    hsStamp(g, who, 'play', `staff${L.elAt}`);
     const tip = who === 'daol' ? HF_TIP : HF_HAMMER;
     penHaze(g, tip.x, tip.y, (who === 'daol' ? (L.el ? 14 : 10) : 13) * (1 + 0.8 * glow), el || (who === 'daol' ? '#bfe8ff' : '#ff8a2e'), Math.min(1, (who === 'daol' ? 0.7 : 0.3) + 0.5 * glow));
     hfGlint(g, L.gear, tip.x + (who === 'daol' ? 0 : 6), tip.y + (who === 'daol' ? 3 : -6), f);
@@ -50886,14 +50910,14 @@ function hrCompose(g, who, P, look, f) {
     penHaze(g, pin[3], pin[4], 25, '#aebcff', 0.6);
     g.save();
     g.translate(pin[3], pin[4]);
-    hsPut(g, who, 'play', 'halo');
+    hsStamp(g, who, 'play', 'halo');
     g.restore();
   }
   if (P.at === 'back') hrWeapon(g, who, L, pin[14], pin[15], P.a, f, P.glow);
   hrPutArm(g, who, 'f', far, tag);
   if (who === 'daol') hfThread(g, L.el, 0, false);
-  hsPut(g, who, 'act', P.body);
-  for (const over of extra) if (over) hsPut(g, who, 'act', `${P.body}+${over}`);
+  hsStamp(g, who, 'act', P.body);
+  for (const over of extra) if (over) hsStamp(g, who, 'act', `${P.body}+${over}`);
   if (who === 'daol') hfThread(g, L.el, 0, true);
   hfWorn(g, who, L.gear, pin, f, true);
   if (P.oar && !P.oar.behind) hrOar(g, P.oar);
@@ -50915,7 +50939,7 @@ function hrCompose(g, who, P, look, f) {
     g.translate(pin[3], pin[4]);
     g.rotate(-0.12);
     g.scale(k, k);
-    hsPut(g, who, 'play', L.starEvo ? 'stare' : 'star');
+    hsStamp(g, who, 'play', L.starEvo ? 'stare' : 'star');
     g.restore();
   }
 }

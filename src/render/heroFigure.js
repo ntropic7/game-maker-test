@@ -3,7 +3,7 @@
 import { TAU } from '../core/math.js';
 import { penHaze, penShadow } from './pen.js';
 import { CH_FRAMES, CH_STAFF, HERO_WALK, chLook, chTurn } from './heroLook.js';
-import { hsDense, hsHas, hsPin, hsPut } from './heroSheet.js';
+import { hsDense, hsHas, hsPin, hsPut, hsStamp } from './heroSheet.js';
 
 const HF_DENSE = 3.7; // 화면 점이 그림 단위보다 이만큼 촘촘하면 큰 장을 쓴다(시작 화면 · 카드 · 결과)
 // 물건을 쥔 자리에서 빛나는 곳까지: 등불 불꽃 · 바늘 끝 · 망치 머리 · 휘두르는 망치 머리
@@ -52,7 +52,7 @@ function hfHang(g, who, name, x, y, turn, k = 1) {
   g.translate(x, y);
   g.rotate(turn);
   g.scale(k, k);
-  hsPut(g, who, 'play', name);
+  hsStamp(g, who, 'play', name);
   g.restore();
 }
 export function hfWorn(g, who, gear, pin, f, moving) {
