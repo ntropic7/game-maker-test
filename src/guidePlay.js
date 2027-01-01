@@ -9,6 +9,7 @@ const GP_PACE = 0.07; // 느려진 동안 시간이 가는 빠르기
 const GP_TIMES = 3;
 const GP_LEAST = 1.5; // 글은 적어도 이만큼(실제 초) 남는다
 const GP_LATE = 0.5; // 이만큼(판 시간 초)까지는 늦게라도 연다
+const GP_REST = new Set(['playing', 'cards', 'chest']); // 판이 이어지는 동안. 그 밖(쓰러짐 · 새벽)이면 안내를 거두고 제 빠르기로 간다
 // 두 줄을 읽는 데 걸리는 시간(실제 초)
 const gpRead = ({ what, order }) => Math.max(1.6, Math.min(2.6, 1 + (what.length + order.length) * 0.04));
 
@@ -75,6 +76,10 @@ export function createGuide({ store, allowed, held, onOpen, onSettle, onClose })
     },
     // 실제 시간 dt초가 흘렀다. 돌려주는 값 = 이 프레임에 판의 시간이 가는 빠르기(0.1~1)
     tick(dt, state, blocked) {
+      if (!GP_REST.has(state.phase)) { // 읽는 사이에 쓰러지면 쓰러지는 장면이 스무 배 느리게 흘렀다
+        if (now || wait || pace < 1) this.reset();
+        return 1;
+      }
       if (blocked) return pace;
       if ((!now || now.slow <= 0) && data.on && allowed(state) && !held()) {
         if (wait && state.t >= wait.t) {

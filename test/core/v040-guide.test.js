@@ -236,6 +236,22 @@ test('처음 나온 공격에서만 시간이 느려지고, 같은 공격이 또
   assert.equal(again.guide.tick(1 / 60, state, false), 1);
 });
 
+test('읽는 사이에 쓰러지거나 날이 새면 안내를 거두고, 시간은 바로 제 빠르기로 흐른다', () => {
+  for (const phase of ['fallen', 'dawn']) {
+    const { guide, log } = player(memory({ aim: 1 }));
+    const { state, event } = novaNight();
+    guide.offer(state, event);
+    for (let i = 0; i < 30; i++) guide.tick(1 / 60, state, false);
+    assert.ok(guide.busy());
+    state.phase = phase;
+    assert.equal(guide.tick(1 / 60, state, true), 1, phase);
+    assert.ok(!guide.busy() && !guide.view());
+    assert.equal(log.at(-1), 'close');
+    guide.offer(state, event);
+    assert.equal(guide.tick(1 / 60, state, true), 1);
+  }
+});
+
 test('안내를 보고도 그 공격에 맞으면 다음에 한 번 더 알려 준다(느려지지 않고, 모두 세 번까지)', () => {
   const { guide, log } = player(memory({ aim: 1 }));
   const views = () => log.filter(item => item.order);

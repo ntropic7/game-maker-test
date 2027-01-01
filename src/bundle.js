@@ -74393,6 +74393,8 @@ function hnSheet(color) {
 }
 const hnText = v => (v >= 100000 ? `${Math.round(v / 10000)}만` : v >= 10000 ? `${(v / 10000).toFixed(1)}만` : String(Math.max(1, Math.round(v))));
 
+// v0.40 붉은색은 적의 공격에만 쓴다. 화염의 주황 글씨는 작게 뜨면 붉게 보여, 내가 맞은 숫자로 읽혔다: 숫자만 노란 쪽으로 옮긴다
+const HN_INK = Object.freeze({ flame: '#ffbe52' });
 const HN_BOSS = new Set(['kingBurr', 'queenSpider', 'kingCrab', 'kingOcto', 'imugi']); // 큰 몸: 숫자를 높이 · 크게
 
 function createHitNumbers({ ctx, camera }) {
@@ -74408,7 +74410,7 @@ function createHitNumbers({ ctx, camera }) {
     const weapon = id.startsWith('el:') || id.startsWith('et:') ? id.slice(3) : KIT_CAUSE_WEAPON[id] || id;
     const fused = state && state.draft && state.draft.fused[weapon];
     const el = fused ? fused.el : KIT_ELEMENT_BY_ID[id] ? id : null;
-    return el ? KIT_ELEMENT_BY_ID[el].tint || KIT_ELEMENT_BY_ID[el].color : '#ffffff';
+    return el ? HN_INK[el] || KIT_ELEMENT_BY_ID[el].color : '#ffffff';
   }
   function add(id, x, y, amount, color, { size = 12, tick = false, big = 0 } = {}) {
     if (!enabled || amount < 0.5 || !isOnScreen(camera, x, y, 0)) return;
@@ -100391,6 +100393,7 @@ const GP_PACE = 0.07; // 느려진 동안 시간이 가는 빠르기
 const GP_TIMES = 3;
 const GP_LEAST = 1.5; // 글은 적어도 이만큼(실제 초) 남는다
 const GP_LATE = 0.5; // 이만큼(판 시간 초)까지는 늦게라도 연다
+const GP_REST = new Set(['playing', 'cards', 'chest']); // 판이 이어지는 동안. 그 밖(쓰러짐 · 새벽)이면 안내를 거두고 제 빠르기로 간다
 // 두 줄을 읽는 데 걸리는 시간(실제 초)
 const gpRead = ({ what, order }) => Math.max(1.6, Math.min(2.6, 1 + (what.length + order.length) * 0.04));
 
@@ -100457,6 +100460,10 @@ function createGuide({ store, allowed, held, onOpen, onSettle, onClose }) {
     },
     // 실제 시간 dt초가 흘렀다. 돌려주는 값 = 이 프레임에 판의 시간이 가는 빠르기(0.1~1)
     tick(dt, state, blocked) {
+      if (!GP_REST.has(state.phase)) { // 읽는 사이에 쓰러지면 쓰러지는 장면이 스무 배 느리게 흘렀다
+        if (now || wait || pace < 1) this.reset();
+        return 1;
+      }
       if (blocked) return pace;
       if ((!now || now.slow <= 0) && data.on && allowed(state) && !held()) {
         if (wait && state.t >= wait.t) {
