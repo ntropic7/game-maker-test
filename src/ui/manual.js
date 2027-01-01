@@ -15,7 +15,7 @@ export const UI_MANUAL_PAGES = Object.freeze([
   // 회복 · 빛 머금기(healMinVillagers · INFUSION.minBank 3) · 금빛 귀환(GOLD.n 6 · k 12, 금빛 창)
   Object.freeze({ title: '한꺼번에 데려가기', lines: Object.freeze(['3명 이상을 한 번에 데려가면 무기가 잠깐 폭주합니다.', '여러 명을 한 번에 데려가면 하트도 찹니다. 단계가 오를수록 사람이 더 필요하고, 몇 명이 모자라는지는 등대 앞에 나옵니다.', '주민 6명 이상을 데리고 적까지 많이 끌고 가면 대폭발! 황금 카드를 받습니다.']) }),
   // v0.40(오너 테스트 #16 "어느게 적이고 적탄환이고 나의 타격점은 어디인지"): 색 약속(render/aimFx.js)과 겨누는 차례(core/aim.js aimFoe)
-  Object.freeze({ title: '화면 보는 법', lines: Object.freeze(['하늘색 점이 내가 맞는 자리입니다. 이 점만 닿지 않으면 다치지 않습니다.', '붉은 원과 붉은 길, 붉은 테를 두른 탄환은 모두 적의 공격입니다.', '공격은 코앞에 붙은 적, 사거리 안의 보스, 가까운 적 차례로 노립니다. 노리는 적에게는 금색 테두리가 생깁니다.']) }),
+  Object.freeze({ title: '화면 보는 법', lines: Object.freeze(['하늘색 점이 내가 맞는 자리입니다. 이 점만 닿지 않으면 다치지 않습니다.', '분홍 테를 두른 것은 모두 적입니다. 붉은 원과 붉은 길, 붉은 테를 두른 탄환은 적의 공격입니다.', '공격은 코앞에 붙은 적, 사거리 안의 보스, 가까운 적 차례로 노립니다. 노리는 적에게는 금색 테두리가 생깁니다.']) }),
   // 막 셋(ACTS) · 막 보스가 쓰러져야 다음 막(director.updateActs) · 보스 능력(embers) · 성남(ENRAGE)
   Object.freeze({ title: '보스', lines: Object.freeze(['막마다 보스가 하나씩 있습니다. 잡아야 다음 막으로 넘어갑니다.', '1막과 2막 보스를 잡으면 그 보스의 능력을 하나 골라 가지고, 무기 칸도 하나 열립니다.', '시간을 끌면 보스가 화가 나서 빨라집니다.']) }),
   // 칸 수 · 진화 조건(kit.js KIT_WEAPON_MAX 5 · KIT_ELEMENT_MAX 3) · 각성(KIT_AWAKE.at 3) · 한 판에 진화하는 수(META.evo.base 2, v0.36)
