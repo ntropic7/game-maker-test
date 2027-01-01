@@ -80,14 +80,15 @@ export function createEvoFx({ ctx, camera, particles, strikes }) {
     }
   }
 
-  function update(dt, state) {
+  // real = 실제로 흐른 시간: 공격 안내를 읽느라 판이 느려져도 진화하는 순간은 제 빠르기로 지나간다
+  function update(dt, state, real = dt) {
     clock += dt;
     for (const it of wipes) it.t += dt;
     wipes = wipes.filter(it => it.t < it.dur);
     for (const it of crowns) it.t += dt;
     crowns = crowns.filter(it => it.t < EF_CROWN_FOR);
     if (fusing) {
-      fusing.t += dt;
+      fusing.t += real;
       if (!fusing.popped && fusing.t >= EF_SHOW) {
         fusing.popped = true;
         addFlash(camera, 0.2, '#fff6dc');

@@ -17,6 +17,7 @@ import { ptStand, ptStandBox } from '../render/portraitArt.js';
 import { ttLogo, ttMount } from './titleArt.js';
 import { uiBannerModel, uiActBannerModel, UI_ACT_BANNER_MS } from './banner.js';
 import { uiBossCardMarkup, uiEmberAlert } from './bossCard.js';
+import { createGuideBand } from './guideBand.js';
 import { bossTitle } from '../core/bossSpecial.js';
 import { uiEmberMarkup, uiEmberPlay } from './emberCards.js';
 import { uvHudUpdate, uvRouteMarkup, uvTurtleMarkup } from './voyageHud.js';
@@ -328,6 +329,7 @@ export function createUI(root, handlers) {
       <div class="act-banner" id="act-banner" role="status" hidden></div>
       <div class="breath-chip" id="breath-chip" role="status" hidden></div>
       <div class="boss-in" id="boss-in" role="status" hidden></div>
+      <div class="guide-band" id="guide-band" role="status" hidden><span class="gb-what"></span><b class="gb-order"></b></div>
       <div class="infuse-chip" id="infuse-chip" role="img" hidden><i class="ifc-icon" aria-hidden="true">${icon('star')}</i><i class="ifc-bar" aria-hidden="true"><em id="infuse-chip-fill"></em></i></div>
       <div class="lift-cue" id="lift-cue" aria-hidden="true"><span class="lift-icon">${UI_LIFT_ICON}</span><b class="lift-text">손을 떼면 폭발</b></div>
     </div>
@@ -343,6 +345,7 @@ export function createUI(root, handlers) {
 
   const $ = selector => root.querySelector(selector);
   const hud = $('#hud');
+  const guideBand = createGuideBand(root);
   const cards = $('#cards');
   const chest = $('#chest');
   const screen = $('#screen');
@@ -2448,6 +2451,7 @@ export function createUI(root, handlers) {
       $('#dawn-acts').innerHTML = '';
       $('#boss-row').classList.remove('enraged');
       $('#boss-cages').hidden = true;
+      guideBand.show(null);
       // v0.23 지금 할 일 줄(판마다 새로, 첫 HUD 값이 오면 다시 그린다)
       $('#objective').hidden = true;
       hud.classList.remove('obj-on');
@@ -2519,6 +2523,9 @@ export function createUI(root, handlers) {
       if (markup) uiRestart(bossCardEl, 'show');
     },
     emberBand: n => showAlert(uiEmberAlert(n)),
+    // v0.40 처음 겪는 공격의 안내(ui/guideBand.js): 글을 띄운다(null이면 닫는다) · 읽고 난 뒤 작게
+    guide: view => guideBand.show(view),
+    guideSettle: () => guideBand.settle(),
     setRunSeals(found) {
       run.sealFound = new Set(Array.isArray(found) ? found.filter(id => typeof id === 'string') : []);
     },

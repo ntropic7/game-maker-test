@@ -21,8 +21,8 @@ const AIMX_BODY = Object.freeze({
   queenSpider: [84, -104, 20],
   beetle: [84, -124, 18],
   kingCrab: [104, -112, 26],
-  kingOcto: [88, -150, 22],
-  imugi: [70, -236, 10],
+  kingOcto: [88, -128, 24],
+  imugi: [74, -128, 20],
 });
 
 export function createAimFx({ ctx, camera }) {

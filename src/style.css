@@ -2569,6 +2569,23 @@ button.stb-row:active { transform: translateY(2px); }
 .hud.obj-on.boss-on, .hud.obj-on.row3-on.boss-on { --band: 170px; }
 .objective { gap: 5px; height: 30px; padding: 0 12px 2px 6px; border-radius: 10px; color: #fff; text-shadow: var(--txo); background: var(--plate); box-shadow: inset 0 2px 0 rgba(var(--tone-rgb), 0.75), inset 0 -3px 0 #1c2456, 0 0 0 2.5px var(--ink2), 0 4px 0 0 rgba(14, 10, 32, 0.5); }
 .objective .obj-icon svg { width: 23px; height: 23px; }
+/* v0.40 처음 겪는 공격의 안내: 보스 막대 바로 아래. 작은 줄 = 무엇이 온다, 큰 줄 = 이렇게 한다. 하늘빛은 갈 곳, 금빛은 때릴 곳(싸움터의 표시와 같은 색) */
+.guide-band { --gb: #17628f; --gb-hi: #93ecff; --gb-lo: #0d3d62; position: absolute; z-index: 2; left: 50%; top: calc(var(--safe-t) + var(--band) + 2px); transform: translateX(-50%); display: grid; justify-items: center; gap: 1px; width: max-content; max-width: min(calc(100% - 20px), 480px); padding: 7px 20px 12px; border-radius: 15px; font-family: var(--font); text-align: center; word-break: keep-all; text-wrap: balance; color: #fff; text-shadow: var(--txo); background: var(--gb); box-shadow: inset 0 2.5px 0 var(--gb-hi), inset 0 -4px 0 var(--gb-lo), 0 0 0 2.5px var(--ink2), 0 5px 0 0 rgba(14, 10, 32, 0.5); pointer-events: none; }
+.guide-band[hidden] { display: none; }
+.hud.obj-on .guide-band { top: calc(var(--safe-t) + var(--band) - 32px); }
+.guide-band.tone-hit { --gb: #c9761a; --gb-hi: #ffe9a0; --gb-lo: #8a4410; }
+.guide-band.tone-plain { --gb: #2e3a78; --gb-hi: #6076cc; --gb-lo: #1c2456; }
+.gb-what { font-size: clamp(14px, 4vw, 16.5px); font-weight: 700; line-height: 1.3; }
+.gb-order { font-size: clamp(19px, 5.9vw, 25px); font-weight: 900; line-height: 1.22; text-shadow: var(--txo2); }
+.guide-band.show { animation: gb-in 0.26s cubic-bezier(0.2, 0.9, 0.3, 1.35); }
+.guide-band.small { gap: 0; padding: 4px 16px 8px; }
+.guide-band.small .gb-what { display: none; }
+.guide-band.small .gb-order { font-size: clamp(16px, 4.7vw, 19px); font-weight: 800; text-shadow: var(--txo); }
+@keyframes gb-in { from { opacity: 0; transform: translate(-50%, 10px) scale(0.86); } }
+/* 안내가 떠 있는 동안 같은 자리의 다른 글은 물러난다 */
+.hud.guide-on :is(.objective, .hint, .night-card, .breath-chip, .boss-in, .act-banner) { visibility: hidden; }
+.hud.guide-on:not(.boss-on) .wave-banner { visibility: hidden; }
+.hud.guide-on .bank-banner { top: max(26%, calc(var(--safe-t) + var(--band) + 80px)); }
 .objective.tone-danger { background: #8a2744; }
 .quest { padding: 6px 12px 9px 8px; border-radius: 12px; background: var(--plate); box-shadow: var(--plate-sh); color: #fff; }
 .quest .q-title { color: #ffdf7a; text-shadow: var(--txo); }

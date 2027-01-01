@@ -24308,7 +24308,6 @@ function vnWaves(state, dt) {
     const y = Math.min(voyage.cam.y - voyage.view.h, SEA_HOME.y - 420) - 46;
     voyage.wave = { id: newId(state), y, go: state.t + spec.warn, holes: vnWaveHoles(state), hit: false, on: false };
     emit(state, 'voyWaveWarn', { y, dur: spec.warn, holes: voyage.wave.holes });
-    showRuleTip(state, 'bigWave', '하얀 물길로 피하거나 거북 뒤에 숨으세요', 3.2); // 처음 한 번만
     return;
   }
   if (state.t < wave.go) { wave.y = Math.min(voyage.cam.y - voyage.view.h, SEA_HOME.y - 420) - 46; return; }
@@ -73666,14 +73665,15 @@ function createEvoFx({ ctx, camera, particles, strikes }) {
     }
   }
 
-  function update(dt, state) {
+  // real = 실제로 흐른 시간: 공격 안내를 읽느라 판이 느려져도 진화하는 순간은 제 빠르기로 지나간다
+  function update(dt, state, real = dt) {
     clock += dt;
     for (const it of wipes) it.t += dt;
     wipes = wipes.filter(it => it.t < it.dur);
     for (const it of crowns) it.t += dt;
     crowns = crowns.filter(it => it.t < EF_CROWN_FOR);
     if (fusing) {
-      fusing.t += dt;
+      fusing.t += real;
       if (!fusing.popped && fusing.t >= EF_SHOW) {
         fusing.popped = true;
         addFlash(camera, 0.2, '#fff6dc');
@@ -75792,8 +75792,8 @@ const AIMX_BODY = Object.freeze({
   queenSpider: [84, -104, 20],
   beetle: [84, -124, 18],
   kingCrab: [104, -112, 26],
-  kingOcto: [88, -150, 22],
-  imugi: [70, -236, 10],
+  kingOcto: [88, -128, 24],
+  imugi: [74, -128, 20],
 });
 
 function createAimFx({ ctx, camera }) {
@@ -75918,6 +75918,277 @@ function createAimFx({ ctx, camera }) {
   }
 
   return { reset, update, drawTarget, drawSelf };
+}
+
+// ── src/render/guideFx.js ──
+// v0.40 처음 겪는 공격의 안내를 싸움터에 그린다(자리는 core/guide.js). 설계 docs/design/afterlight-v040-clear-eyes.md §3
+// 색은 표식(aimFx.js)과 같은 약속이다: 하늘빛 = 내가 갈 곳, 금빛 = 때릴 곳. 붉은 것은 적의 예고가 이미 그린다.
+//   어둠(drawShade)  시간이 느려진 동안 배경과 떼를 눌러 둔다. 붉은 예고와 표시는 그 뒤에 그려져 저만 밝다. 나 · 보스 · 갈 곳 둘레는 뚫려 있다
+//   갈 곳            내 점에서 자리까지 갈매기가 흘러가고, 자리에는 고리와 "여기"
+//   때릴 곳          큰 금빛 갈매기와 고리, "때리세요". 멀면 그쪽으로 갈매기가 흘러간다
+
+
+
+
+const GX_INK = 'rgba(12,10,30,0.85)';
+const GX_GO = '#57e6ff';
+const GX_GO_LIT = '#e4fbff';
+const GX_HIT = '#ffd24a';
+const GX_HIT_LIT = '#fff3b8';
+const GX_CELL = 8; // 어둠은 8분의 1 크기로 그려 늘린다(가장자리가 저절로 부드럽다)
+
+function createGuideFx({ ctx, camera }) {
+  let view = null;
+  let clock = 0;
+  let shade = 0;
+  let shown = 0; // 표시가 보이는 정도
+  let near = 0; // 그 자리에 닿았으면 1
+  const at = { x: 0, y: 0, on: false, pop: 0 }; // pop = 새 자리에 뜬 지(0~1)
+  let veil = null;
+  let hole = null;
+
+  function reset() {
+    view = null;
+    shade = 0;
+    shown = 0;
+    near = 0;
+    at.on = false;
+  }
+  // next = guidePlay.view() | null
+  function update(dt, next, player) {
+    clock += dt;
+    if (!next || !view || next.id !== view.id) { at.on = false; shown = next ? Math.min(shown, 0.2) : shown; }
+    view = next;
+    shade += ((view && view.slow ? 1 : 0) - shade) * Math.min(1, dt * (view && view.slow ? 12 : 7));
+    if (shade < 0.01) shade = 0;
+    const spot = view && view.spot;
+    shown = clamp(shown + (spot ? dt / 0.12 : -dt / 0.2), 0, 1);
+    if (spot && spot.kind === 'go') {
+      // 자리가 바뀌면 미끄러져 가지 않고 그 자리에 새로 뜬다(따라 움직이는 자리는 그대로 따라간다)
+      if (!at.on || (!spot.follow && Math.hypot(spot.x - at.x, spot.y - at.y) > 16)) at.pop = 0;
+      at.x = spot.x;
+      at.y = spot.y;
+      at.on = true;
+      at.pop = Math.min(1, at.pop + dt / 0.2);
+      const there = player && !spot.run && Math.hypot(at.x - player.x, at.y - player.y) < 20;
+      near += ((there ? 1 : 0) - near) * Math.min(1, dt * 14);
+    }
+  }
+
+  // ── 어둠 ──
+  function holeAt(g, x, y, r) {
+    const p = worldToScreen(camera, x, y);
+    const q = (r * camera.zoom) / GX_CELL;
+    g.drawImage(hole, p.x / GX_CELL - q, p.y / GX_CELL - q, q * 2, q * 2);
+  }
+  function drawShade(state) {
+    if (shade < 0.02) return;
+    const w = camera.viewW * camera.zoom;
+    const h = camera.viewH * camera.zoom;
+    if (!hole) {
+      hole = document.createElement('canvas');
+      hole.width = hole.height = 64;
+      const c = hole.getContext('2d');
+      const grad = c.createRadialGradient(32, 32, 0, 32, 32, 32);
+      grad.addColorStop(0, 'rgba(0,0,0,1)');
+      grad.addColorStop(0.5, 'rgba(0,0,0,0.92)');
+      grad.addColorStop(1, 'rgba(0,0,0,0)');
+      c.fillStyle = grad;
+      c.fillRect(0, 0, 64, 64);
+      veil = document.createElement('canvas');
+    }
+    const vw = Math.ceil(w / GX_CELL) + 1;
+    const vh = Math.ceil(h / GX_CELL) + 1;
+    if (veil.width !== vw || veil.height !== vh) { veil.width = vw; veil.height = vh; }
+    const g = veil.getContext('2d');
+    g.globalCompositeOperation = 'copy';
+    g.fillStyle = 'rgba(9,7,26,0.62)';
+    g.fillRect(0, 0, vw, vh);
+    g.globalCompositeOperation = 'destination-out';
+    holeAt(g, state.player.x, state.player.y - 14, 92);
+    const boss = view && view.boss;
+    if (boss && !boss.airborne) holeAt(g, boss.x, boss.y - 46, 150);
+    const spot = view && view.spot;
+    if (spot && spot.kind === 'hit') for (const s of spot.spots) holeAt(g, s.x, s.y, s.r + 46);
+    else if (spot && spot.kind === 'go') holeAt(g, at.x, at.y, 62);
+    const ratio = ctx.canvas.width / w;
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalAlpha = shade;
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(veil, 0, 0, vw * GX_CELL * ratio, vh * GX_CELL * ratio);
+    ctx.restore();
+    applyCameraTransform(ctx, camera, ratio);
+  }
+
+  // ── 그리는 조각 ──
+  function stroke(w, color) {
+    ctx.lineWidth = w;
+    ctx.strokeStyle = color;
+    ctx.stroke();
+  }
+  // (x, y)에서 a 쪽을 가리키는 갈매기
+  function chevron(x, y, a, s, color, lit, alpha) {
+    ctx.save();
+    ctx.globalAlpha *= alpha;
+    ctx.translate(x, y);
+    ctx.rotate(a);
+    ctx.scale(s, s);
+    ctx.beginPath();
+    ctx.moveTo(-6, -9);
+    ctx.lineTo(4, 0);
+    ctx.lineTo(-6, 9);
+    stroke(8, GX_INK);
+    stroke(4.6, color);
+    stroke(1.5, lit);
+    ctx.restore();
+  }
+  function words(text, x, y, color, s = 1) {
+    const size = (20 * s) / camera.zoom;
+    const sprite = pfTextSprite(text, color, 'rgba(12,10,30,0.92)', 0.3);
+    if (!sprite) return;
+    ctx.drawImage(sprite.canvas, x - (sprite.w * size) / 2, y - (sprite.h * size) / 2, sprite.w * size, sprite.h * size);
+  }
+  // 화면 밖이면 가장자리로 당긴다(위쪽 줄들 아래로). 돌려주는 값 = 당겼나
+  const edge = { x: 0, y: 0, out: false };
+  function clampSpot(x, y) {
+    const z = camera.zoom;
+    const left = camera.x - camera.viewW / 2 + 34 / z;
+    const right = camera.x + camera.viewW / 2 - 34 / z;
+    const top = camera.y - camera.viewH / 2 + 230 / z;
+    const bottom = camera.y + camera.viewH / 2 - 60 / z;
+    edge.x = clamp(x, left, right);
+    edge.y = clamp(y, top, bottom);
+    edge.out = Math.hypot(edge.x - x, edge.y - y) > 26;
+    return edge;
+  }
+  // 나에게서 (x, y)까지 흘러가는 갈매기들. 가까우면 그리지 않는다
+  function trail(x0, y0, x1, y1, r0, r1, color, lit) {
+    const d = Math.hypot(x1 - x0, y1 - y0);
+    const len = d - r0 - r1;
+    if (len < 6) return;
+    const a = Math.atan2(y1 - y0, x1 - x0);
+    if (len < 44) { // 가까우면 하나만 제자리에서 밀어 준다
+      const s = r0 + len / 2 + 4 * Math.sin(clock * 9);
+      chevron(x0 + Math.cos(a) * s, y0 + Math.sin(a) * s, a, 1.08, color, lit, 1);
+      return;
+    }
+    const gap = 24;
+    const shift = (clock * 82) % gap;
+    for (let s = shift; s < len; s += gap) {
+      const k = clamp(Math.min(s, len - s) / 16, 0.15, 1);
+      chevron(x0 + Math.cos(a) * (r0 + s), y0 + Math.sin(a) * (r0 + s), a, 1.08, color, lit, k);
+    }
+  }
+  function ring(x, y, r, color, lit, turn = 0) {
+    const n = 4;
+    ctx.beginPath();
+    for (let i = 0; i < n; i++) {
+      const a = turn + (i / n) * TAU;
+      ctx.moveTo(x + Math.cos(a) * r, y + Math.sin(a) * r);
+      ctx.arc(x, y, r, a, a + (TAU / n) * 0.7);
+    }
+    stroke(8, GX_INK);
+    stroke(4.4, color);
+    stroke(1.5, lit);
+  }
+
+  function drawGo(state, spot) {
+    const { player } = state;
+    if (spot.run) { // 자리보다 방향이 중요하다
+      const a = Math.atan2(at.y - player.y, at.x - player.x);
+      for (let i = 0; i < 4; i++) {
+        const beat = 0.35 + 0.65 * Math.max(0, Math.sin(clock * 9 - i * 0.9));
+        chevron(player.x + Math.cos(a) * (34 + i * 27), player.y + Math.sin(a) * (34 + i * 27), a, 1.25 + i * 0.14, GX_GO, GX_GO_LIT, beat);
+      }
+      return;
+    }
+    const beat = 0.5 + 0.5 * Math.sin(clock * 7);
+    const fresh = (1 - at.pop) * (1 - at.pop);
+    const r = 26 + 2.6 * beat + 22 * fresh;
+    if (spot.cx !== undefined) { // 둘레를 도는 길
+      const a0 = Math.atan2(player.y - spot.cy, player.x - spot.cx);
+      const a1 = Math.atan2(at.y - spot.cy, at.x - spot.cx);
+      const r0 = Math.hypot(player.x - spot.cx, player.y - spot.cy);
+      const r1 = Math.hypot(at.x - spot.cx, at.y - spot.cy);
+      const off = wrapAngle(a1 - a0) * spot.turn; // 도는 쪽으로 얼마나 앞인가
+      const sweep = spot.turn * (off > 0.3 ? off : 0.75); // 이미 그 자리면 앞으로 도는 쪽만 보여 준다
+      const n = Math.max(3, Math.round((Math.abs(sweep) * r1) / 26));
+      const go = (clock * 2.8) % 1;
+      for (let i = 0; i < n; i++) {
+        const q = (i + go) / n;
+        const a = a0 + sweep * q;
+        const rr = r0 + (r1 - r0) * Math.min(1, q * 1.4);
+        const gone = q * Math.abs(sweep) * rr;
+        if (gone < 22 || (off > 0.3 && (1 - q) * Math.abs(sweep) * rr < r - 4)) continue;
+        chevron(spot.cx + Math.cos(a) * rr, spot.cy + Math.sin(a) * rr, a + (spot.turn * Math.PI) / 2, 1.08, GX_GO, GX_GO_LIT, clamp(Math.min(gone - 14, (1.15 - q) * 60) / 16, 0.15, 1));
+      }
+    } else trail(player.x, player.y, at.x, at.y, 20, r + 4, GX_GO, GX_GO_LIT);
+    ctx.globalAlpha = shown * 0.24 * at.pop;
+    ctx.fillStyle = GX_GO;
+    ctx.beginPath();
+    ctx.arc(at.x, at.y, r - 3, 0, TAU);
+    ctx.fill();
+    ctx.globalAlpha = shown * at.pop;
+    ring(at.x, at.y, r, GX_GO, GX_GO_LIT, clock * 1.4);
+    const side = at.y > player.y + 12 ? 1 : -1; // 글은 내가 오는 길을 가리지 않는 쪽에
+    if (near < 0.5) words('여기', at.x, at.y + side * (r + 17 / camera.zoom + 3 * beat), '#ffffff');
+  }
+
+  function drawHit(state, spot) {
+    const { player } = state;
+    const beat = 0.5 + 0.5 * Math.sin(clock * 9);
+    let best = null;
+    let close = Infinity;
+    for (const s of spot.spots) {
+      const d = Math.hypot(s.x - player.x, s.y - player.y);
+      if (d < close) { close = d; best = s; }
+    }
+    for (const s of spot.spots) {
+      const p = clampSpot(s.x, s.y);
+      if (p.out) {
+        const a = Math.atan2(s.y - p.y, s.x - p.x);
+        chevron(p.x, p.y, a, 1.7 + 0.3 * beat, GX_HIT, GX_HIT_LIT, 1);
+        continue;
+      }
+      if (s.own) continue;
+      ring(s.x, s.y, s.r + 6 + 4 * beat, GX_HIT, GX_HIT_LIT, clock * 1.2);
+      chevron(s.x, s.y - s.r - 24 - 10 * beat, Math.PI / 2, s === best ? 1.7 : 1.15, GX_HIT, GX_HIT_LIT, 1);
+    }
+    if (!best) return;
+    const p = clampSpot(best.x, best.y);
+    if (!p.out) words('때리세요', best.x, best.y + best.r + 24 / camera.zoom, '#ffe98a');
+    if (close > 150) trail(player.x, player.y - 6, p.x, p.y, 24, best.r + (p.out || player.y < best.y ? 20 : 50), GX_HIT, GX_HIT_LIT); // 글자 앞에서 멎는다
+  }
+  // 내 점을 크게: 이것이 붉은 것에 닿으면 다친다
+  function drawMe(state) {
+    const { x, y } = state.player;
+    for (let i = 0; i < 2; i++) {
+      const q = (clock * 1.1 + i / 2) % 1;
+      ctx.globalAlpha = shown * (1 - q);
+      ctx.beginPath();
+      ctx.arc(x, y, 44 - 30 * q, 0, TAU);
+      stroke(5, GX_INK);
+      stroke(2.6, GX_GO);
+    }
+    ctx.globalAlpha = shown;
+    words('나', x, y + 34 / camera.zoom, '#bff5ff');
+  }
+
+  function drawMarks(state) {
+    const spot = view && view.spot;
+    if (!spot || shown < 0.02) return;
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.globalAlpha = shown;
+    if (spot.kind === 'go') drawGo(state, spot);
+    else if (spot.kind === 'hit') drawHit(state, spot);
+    else drawMe(state);
+    ctx.restore();
+  }
+
+  return { reset, update, drawShade, drawMarks };
 }
 
 // ── src/render/bossStage.js ──
@@ -76641,6 +76912,7 @@ function createBossStage({ ctx, camera, particles }) {
 
 
 
+
 const TITLE_WORLD = NIGHTS.orchard.world; // 타이틀(마을)은 언제나 과수원
 const CAMERA_LIFT = 40; // 화면 가운데 = 발에서 이만큼 위(위쪽 HUD 몫을 뺀 싸움터의 가운데에 몸이 선다)
 const GHOST_ALPHA = 0.84; // 등대 · 나무 · 보스 뒤에 있거나 예고 안에 선 주인공. 0.6은 진화 무기가 여럿일 때 묻혔다
@@ -76729,6 +77001,7 @@ function createRenderer(canvas) {
   const stepFx = createStepFx({ ctx, camera, particles });
   const moveFx = createMoveFx({ ctx, camera, particles }); // v0.33 보스 특기(단계마다 다르다)
   const aimFx = createAimFx({ ctx, camera }); // v0.40 금빛 과녁과 하늘빛 점
+  const guideFx = createGuideFx({ ctx, camera }); // v0.40 처음 겪는 공격의 안내(갈 곳 · 때릴 곳)
   let seaBoss = null; // v0.35 바다의 보스 셋(voyageBossFx.js). 항해하는 밤에만 있다
   // v0.22 움직임 줄이기: 기기 설정(prefers-reduced-motion) 또는 게임 설정 "화면 흔들림" 끔(main.js가 흔들림을 0으로 지우는 것을 보고 안다).
   // 절정 카메라 기울이기 폭을 줄이는 데 쓴다(options.reduceMotion을 넘겨 주면 그것도 따른다)
@@ -76936,6 +77209,7 @@ function createRenderer(canvas) {
     stepFx.reset();
     moveFx.reset();
     aimFx.reset();
+    guideFx.reset();
     stage.reset();
     cineBase.on = false;
     for (const kind of Object.keys(bossSeen)) bossSeen[kind] = null;
@@ -79056,10 +79330,11 @@ function createRenderer(canvas) {
       emberFx.update(dt, state);
       formFx.update(dt, state);
       toolFx.update(dt, state);
-      evoFx.update(dt, state);
+      evoFx.update(dt, state, options.guideDt ?? dt);
       stepFx.update(dt, state);
       moveFx.update(dt, state);
       aimFx.update(dt, state);
+      guideFx.update(options.guideDt ?? dt, options.guide || null, state.player);
       const wind = windNow(state);
       sailAngle = (sailAngle + dt * (0.35 + (wind ? wind.k * 2.4 : 0))) % TAU;
       const look = sig.lookKey(state);
@@ -79265,7 +79540,7 @@ function createRenderer(canvas) {
     if (fight) { golden.drawOverParticles(state); numbers.draw(); }
     if (night) {
       if (!bossShot && fight && cine.dark <= 0) drawCaravanTop(state);
-      if (fight && !bossShot) drawFoeShots(state);
+      if (fight && !bossShot) { guideFx.drawShade(state); drawFoeShots(state); }
       if (!voyaging) { stage.drawOrbit(state, false); stage.drawOrbit(state, true); }
     }
     lap('particles');
@@ -79287,6 +79562,7 @@ function createRenderer(canvas) {
       drawGuideMarks(state);
       drawPlayerGhost(state);
       if (!bossShot && cine.dark <= 0) aimFx.drawSelf(state); // v0.40 내가 맞는 자리
+      if (!bossShot && cine.dark <= 0) guideFx.drawMarks(state);
       lap('eyesTele');
       // v0.15 엄지 동작 안내(맨 위 월드 레이어): 연습 글자·칭찬 글자, "×N" 배지, 열기 게이지, 엄지 떼기 그림
       thread.drawTop(state);
@@ -79380,6 +79656,7 @@ function createRenderer(canvas) {
     },
     setLift(top) { liftTop = top; },
     setHitNumbers(on) { numbers.setEnabled(on); }, // 설정의 '피해 숫자'
+    fusing: () => Boolean(evoFx.fusing()), // 진화 · 각성하는 순간을 보여 주는 중인가(그동안 공격 안내는 기다린다)
     handleEvent,
     render,
     get world() { return scene.world; },
@@ -83100,6 +83377,13 @@ function createAudio(options = {}) {
       hiss({ dur: 0.4, vol: 0.1, type: 'highpass', freq: 2600, to: 900, pri: 2 });
       [12, 16, 19, 24].forEach((semi, i) => bell(semi, 0.055, i * 0.045, 0.55, 2));
     },
+    // v0.40 처음 겪는 공격의 안내: 시간이 느려지며 소리가 가라앉고, 맑은 두 음이 뒤따른다
+    guideOpen: () => {
+      if (!canPlay('guideOpen', 400)) return;
+      hiss({ dur: 0.5, vol: 0.085, type: 'bandpass', freq: 2200, to: 320, q: 0.8, attack: 0.01, pri: 3 });
+      tone({ freq: 300, to: 120, type: 'sine', dur: 0.42, vol: 0.1, attack: 0.01, pri: 3 });
+      [19, 24].forEach((semi, i) => bell(semi, 0.075, 0.12 + i * 0.11, 0.6, 3));
+    },
     // 거미 알이 갈라진다: 마른 껍질 두 번, 새끼들이 흩어지는 잔 발소리
     eggHatch: (detail, listenerX) => {
       if (!canPlay('eggHatch', 160)) return;
@@ -85222,6 +85506,7 @@ const SOUND = {
   batWarn: 'batWarn',
   batFly: 'batFly',
   starbugCall: 'starbugCall',
+  guideOpen: 'guideOpen', // v0.40 처음 겪는 공격의 안내가 뜬다(main.js)
   starPick: 'starPick',
   starEat: 'starEat',
   eggHatch: 'eggHatch',
@@ -90688,6 +90973,31 @@ function uiBossCardMarkup(kind, again = false, step = 1) {
 // 되찾은 불씨 띠(ui.showAlert 꼴)
 function uiEmberAlert(n) {
   return { key: `ember:${n}`, text: `등대 불을 되찾았습니다! (${n}/${UI_EMBER_TOTAL})`, sub: '', tone: 'gold', svg: icon('ember'), ms: 2600 };
+}
+
+// ── src/ui/guideBand.js ──
+// v0.40 처음 겪는 공격의 안내 글(설계 docs/design/afterlight-v040-clear-eyes.md §3): 무엇이 오는지 작은 한 줄, 어떻게 하는지 큰 한 줄.
+// 글은 core/guide.js의 표, 언제 뜨고 지는지는 guidePlay.js가 정한다. 보스 막대 바로 아래에 뜨고, 읽을 틈이 지나면 큰 줄만 작게 남는다.
+function createGuideBand(root) {
+  const el = root.querySelector('#guide-band');
+  const hud = root.querySelector('#hud');
+  return {
+    // view = { what, order, mark, first } | null
+    show(view) {
+      el.hidden = !view;
+      hud.classList.toggle('guide-on', Boolean(view));
+      if (!view) return;
+      el.className = `guide-band tone-${view.mark === 'hit' ? 'hit' : view.mark ? 'go' : 'plain'}${view.first ? '' : ' small'}`;
+      el.querySelector('.gb-what').textContent = view.what;
+      el.querySelector('.gb-order').textContent = view.order;
+      void el.offsetWidth; // 잇달아 떠도 들어오는 움직임을 다시 튼다
+      el.classList.add('show');
+    },
+    // 다 읽었다: 큰 줄만 작게 남는다
+    settle() {
+      el.classList.add('small');
+    },
+  };
 }
 
 // ── src/render/voyageCardArt.js ──
@@ -96348,6 +96658,7 @@ const uiRunLogText = log => JSON.stringify(log, null, 1);
 
 
 
+
 // v0.22 판 기록 · 설명서 · 아이콘 설명 · 글(작가 v22 묶음, 없으면 자리 표시)
 
 
@@ -96646,6 +96957,7 @@ function createUI(root, handlers) {
       <div class="act-banner" id="act-banner" role="status" hidden></div>
       <div class="breath-chip" id="breath-chip" role="status" hidden></div>
       <div class="boss-in" id="boss-in" role="status" hidden></div>
+      <div class="guide-band" id="guide-band" role="status" hidden><span class="gb-what"></span><b class="gb-order"></b></div>
       <div class="infuse-chip" id="infuse-chip" role="img" hidden><i class="ifc-icon" aria-hidden="true">${icon('star')}</i><i class="ifc-bar" aria-hidden="true"><em id="infuse-chip-fill"></em></i></div>
       <div class="lift-cue" id="lift-cue" aria-hidden="true"><span class="lift-icon">${UI_LIFT_ICON}</span><b class="lift-text">손을 떼면 폭발</b></div>
     </div>
@@ -96661,6 +96973,7 @@ function createUI(root, handlers) {
 
   const $ = selector => root.querySelector(selector);
   const hud = $('#hud');
+  const guideBand = createGuideBand(root);
   const cards = $('#cards');
   const chest = $('#chest');
   const screen = $('#screen');
@@ -98766,6 +99079,7 @@ function createUI(root, handlers) {
       $('#dawn-acts').innerHTML = '';
       $('#boss-row').classList.remove('enraged');
       $('#boss-cages').hidden = true;
+      guideBand.show(null);
       // v0.23 지금 할 일 줄(판마다 새로, 첫 HUD 값이 오면 다시 그린다)
       $('#objective').hidden = true;
       hud.classList.remove('obj-on');
@@ -98837,6 +99151,9 @@ function createUI(root, handlers) {
       if (markup) uiRestart(bossCardEl, 'show');
     },
     emberBand: n => showAlert(uiEmberAlert(n)),
+    // v0.40 처음 겪는 공격의 안내(ui/guideBand.js): 글을 띄운다(null이면 닫는다) · 읽고 난 뒤 작게
+    guide: view => guideBand.show(view),
+    guideSettle: () => guideBand.settle(),
     setRunSeals(found) {
       run.sealFound = new Set(Array.isArray(found) ? found.filter(id => typeof id === 'string') : []);
     },
@@ -99093,6 +99410,735 @@ function hintPaceAt(pace, t) {
   return pace.shown;
 }
 
+// ── src/core/guide.js ──
+// v0.40 처음 겪는 공격의 안내(설계 docs/design/afterlight-v040-clear-eyes.md §3)
+// 오너 테스트 #16 "보스가 액션할때 처음나오는 패턴은 어떻게 하라는 가이드는 있어야해. 뭐 상호작용이있는데 어떻게 하라는건지 모르니까."
+// 판을 멈추지 않는다. 그 공격이 처음 나오면 시간이 잠깐 느려지고(main.js), 무엇이 오고 어떻게 하는지 두 줄이 뜨고(ui/guideBand.js),
+// 갈 곳(하늘빛)이나 때릴 곳(금빛)이 싸움터에 보인다(render/guideFx.js).
+// 이 파일은 상태를 읽기만 한다. 무엇을 이미 봤는지는 main.js가 저장한다.
+//   guideOf(state, event)  이 사건은 어느 공격의 시작인가 → GUIDE의 열쇠 | null
+//   guideWatch(state)      사건 없이 눈에 띄는 것(알 · 떨어진 별 · 석등) → 열쇠 | null
+//   guideOpen(state, id, event)  안내 하나를 연다 → { id, at, until, … }
+//   guideLive(state, g)    아직 하는 중인가
+//   guideSpot(state, g)    지금 갈 곳 { kind: 'go', x, y } · 때릴 곳 { kind: 'hit', spots: [{ x, y, r }] } · 없으면 null
+
+
+
+
+
+
+
+
+
+const GD_TAU = Math.PI * 2;
+// mark: 'go' 안전한 자리를 찾아 보여 준다 · 'hit' 때릴 것을 보여 준다 · 'self' 내 점을 크게 보여 준다 · null 글만. tail = 예고(dur)가 끝난 뒤에도 안내를 남기는 시간(초)
+// cause = 그 공격에 맞았을 때의 까닭(player.hurtPlayer). 안내를 보고도 맞으면 다음에 한 번 더 알려 준다
+// late = 시작하고 이만큼(초) 지나서 연다: 집게 · 다리 · 머리가 물 위로 올라와 눈에 보일 때
+const gdRow = (what, order, mark, tail, cause = [], late = 0) => Object.freeze({ what, order, mark, tail, cause: Object.freeze(cause), late });
+const GUIDE = Object.freeze({
+  // ── 어디서나 ──
+  red: gdRow('붉은 곳은 적의 공격입니다', '하늘색 점이 닿지 않게 피하세요', 'self', 1.2),
+  star: gdRow('별똥별이 떨어집니다', '붉은 원 밖으로 나가세요', 'go', 0.1, ['skyStar']),
+  twister: gdRow('회오리바람이 지나갑니다', '붉은 길에서 비키세요', 'go', 1.8, ['twister'], 0.85),
+  pieceLand: gdRow('별을 주우면 주변 적이 다칩니다', '벌레가 먹기 전에 별을 주우세요', 'go', 6),
+  pieceSea: gdRow('별을 주우면 주변 적이 다칩니다', '물고기가 먹기 전에 별을 주우세요', 'go', 6),
+  wave: gdRow('큰 파도가 바다를 휩씁니다', '하얀 물길이나 거북 뒤로 가세요', 'go', 3, ['bigWave']),
+  // ── 왕밤송이 ──
+  nova: gdRow('가시가 사방으로 날아옵니다', '가시와 가시 사이로 피하세요', 'go', 1.3, ['spine']),
+  roll: gdRow('몸을 말아 굴러옵니다', '붉은 길에서 비키세요', 'go', 0.9, ['kingBurrRoll']),
+  spiral: gdRow('가시가 빙글빙글 돌며 날아옵니다', '물러나면서 가시 사이로 피하세요', 'go', 2.6, ['spine']),
+  leap: gdRow('뛰어올라 내리찍습니다', '한쪽으로 계속 달리세요', 'go', 2.3, ['leap']),
+  rolls: gdRow('세 번 이어서 굴러옵니다', '멈출 때까지 붉은 길에서 비키세요', 'go', 4.4, ['kingBurrRoll']),
+  burrRain: gdRow('밤송이가 떨어져 가시를 튕깁니다', '붉은 원에서 멀리 떨어지세요', 'go', 1.2, ['burrDrop', 'spine']),
+  shadows: gdRow('그림자와 함께 세 방향에서 굴러옵니다', '붉은 길이 없는 곳으로 가세요', 'go', 1.2, ['shadowRoll', 'kingBurrRoll']),
+  thorns: gdRow('가시가 세 번 이어서 날아옵니다', '그때마다 가시 사이로 옮겨 서세요', 'go', 2.4, ['spine']),
+  // ── 왕거미 ──
+  fan: gdRow('거미줄이 떨어집니다. 밟으면 느려집니다', '붉은 원 밖으로 나가세요', 'go', 0.5),
+  lash: gdRow('실 채찍을 휘두릅니다', '붉은 길에서 옆으로 비키세요', 'go', 0.2, ['thread']),
+  brood: gdRow('새끼 거미를 부릅니다', '물러서며 잡으세요', null, 1.4),
+  swing: gdRow('줄을 타고 날아옵니다', '붉은 길 밖으로 나가세요', 'go', 1, ['queenSwing']),
+  eggs: gdRow('알이 깨지면 새끼 거미가 쏟아집니다', '깨지기 전에 알을 부수세요', 'hit', 4),
+  pounce: gdRow('천장에서 몇 번이고 덮칩니다', '붉은 원 밖으로 계속 움직이세요', 'go', 0.1, ['pounce']),
+  jail: gdRow('발밑에 거미줄을 칩니다', '줄과 줄 사이에 서세요', 'go', 0.2, ['webSnap']),
+  // ── 장수풍뎅이 ──
+  charge: gdRow('뿔을 세우고 달려옵니다', '붉은 길에서 비키세요', 'go', 1, ['charge']),
+  stone: gdRow('석등에 박으면 보스가 기절합니다', '석등 뒤에 서서 기다리세요', 'go', 4),
+  stun: gdRow('보스가 기절했습니다', '지금 다가가서 때리세요', 'hit', 2.4),
+  ash: gdRow('하늘에서 불똥이 떨어집니다', '붉은 원 밖으로 나가세요', 'go', 0.1, ['ash']),
+  wings: gdRow('날개를 쳐 바람 칼날을 날립니다', '칼날과 칼날 사이로 피하세요', 'go', 1.4, ['blade']),
+  starRows: gdRow('별이 줄지어 떨어집니다', '줄과 줄 사이에 서세요', 'go', 1.1, ['starRow']),
+  fireRun: gdRow('불을 남기며 세 번 달려옵니다', '불길을 밟지 말고 옆으로 비키세요', 'go', 3.6, ['charge', 'bossFire']),
+  quake: gdRow('땅이 고리 모양으로 갈라집니다', '고리가 끊긴 곳에 서세요', 'go', 1.4, ['quake']),
+  // ── 무쇠집게 ──
+  grip: gdRow('집게로 등대를 움켜쥡니다', '집게를 때려 떼어 내세요', 'hit', 2.6, [], 0.4),
+  slam: gdRow('집게를 내리찍습니다', '붉은 원 밖으로 나가세요', 'go', 0.1, ['clawSlam']),
+  barrels: gdRow('등에 진 배에서 바위를 던집니다', '붉은 원이 없는 곳으로 가세요', 'go', 0.9, ['mortar']),
+  sweep: gdRow('집게를 크게 휘두릅니다', '붉은 곳 밖으로 나가세요', 'go', 0.3, ['clawSweep']),
+  surge: gdRow('큰 물결이 밀려옵니다', '끊긴 틈이나 거북 뒤로 가세요', 'go', 2.4, ['surge']),
+  dash: gdRow('옆에서 바다를 가로질러 달려옵니다', '붉은 길에서 비키세요', 'go', 1, ['crabDash']),
+  // ── 대왕문어 ──
+  slap: gdRow('다리로 물을 내려칩니다', '붉은 길에서 비키세요', 'go', 0.2, ['armSlap']),
+  wrap: gdRow('다리로 등대를 감아 조입니다', '다리를 때려 끊으세요', 'hit', 6, [], 0.5),
+  pillars: gdRow('배가 가는 쪽에서 다리가 솟습니다', '멈추지 말고 한쪽으로 달리세요', 'go', 2, ['armRise']),
+  ink: gdRow('먹물이 화면을 가립니다', '새끼 문어부터 잡으세요', null, 1),
+  whirl: gdRow('다리를 뻗고 빙빙 돕니다', '다리가 도는 쪽으로 함께 도세요', 'go', 5, ['armWhirl']),
+  // ── 이무기 ──
+  lunge: gdRow('이무기가 등대를 물려고 합니다', '머리를 때려 막으세요', 'hit', 0.3, [], 0.6),
+  pass: gdRow('긴 몸으로 바다를 가로지릅니다', '붉은 길에서 비키세요', 'go', 1.4, ['imugiPass']),
+  spit: gdRow('불덩이를 부채꼴로 뱉습니다', '불덩이 사이로 피하세요', 'go', 1.6, ['water']),
+  thunder: gdRow('벼락이 잇따라 떨어집니다', '붉은 원 밖으로 계속 움직이세요', 'go', 1.9, ['bolt']),
+  coil: gdRow('긴 몸으로 둘러싸고 조여 옵니다', '몸이 끊긴 틈으로 빠져나가세요', 'go', 2, ['coil']),
+  beams: gdRow('빛줄기 둘이 양쪽에서 모여듭니다', '이무기 머리 바로 아래로 가세요', 'go', 2.5, ['beam']),
+});
+
+// ── 사건 → 열쇠 ──
+const GD_WARN = Object.freeze({
+  shadowRoll: 'shadows', blade: 'wings', burrDrop: 'burrRain', webSnap: 'jail', starRow: 'starRows', quake: 'quake', queenSwing: 'swing',
+  mortar: 'barrels', surge: 'surge', armSlap: 'slap', armRise: 'pillars', armWhirl: 'whirl', bolt: 'thunder', coil: 'coil', beam: 'beams', clawSweep: 'sweep', crabDash: 'dash', imugiPass: 'pass',
+});
+const GD_TELE = Object.freeze({ pounce: 'pounce', ash: 'ash', clawSlam: 'slam', skyStar: 'star' });
+const GD_EVENT = Object.freeze({
+  midbossSpiralCharge: 'spiral', midbossFanAim: 'fan', midbossPullAim: 'lash', bossStun: 'stun', voyGripAim: 'grip', voyWrapAim: 'wrap', voyLungeAim: 'lunge', inkScreen: 'ink', imugiSpitAim: 'spit',
+  voyWaveWarn: 'wave', twisterAim: 'twister',
+});
+const gdMid = state => (state.director && state.director.midboss && !state.director.midboss.dead ? state.director.midboss : null);
+const gdLast = state => (state.boss && state.boss.state !== 'dead' ? state.boss : null);
+
+function guideOf(state, event) {
+  const { type, kind } = event;
+  const mb = gdMid(state);
+  if (type === 'moveWarn') return GD_WARN[kind] || null;
+  if (type === 'telegraph') return kind === 'charge' ? (state.boss && state.boss.fireRun ? 'fireRun' : gdShield(state) ? 'stone' : 'charge') : GD_TELE[kind] || null;
+  if (type === 'bossLeap') { // 천장에서 덮치기(pounce)는 붉은 원이 뜰 때
+    const b = gdLast(state) && event.id === undefined ? gdLast(state) : mb && mb.id === event.id ? mb : gdLast(state);
+    return b && b.leap ? null : 'leap';
+  }
+  if (type === 'midbossNovaCharge') return mb && mb.steady ? 'thorns' : 'nova';
+  if (type === 'midbossCharge') return mb && mb.shadow ? 'shadows' : mb && mb.steady ? 'rolls' : 'roll';
+  if (type === 'midbossSummon') return mb && mb.laying ? null : 'brood'; // 알은 낳은 뒤에(guideWatch)
+  return GD_EVENT[type] || null;
+}
+// 돌진할 길에서 나보다 앞에 석등이 서 있는가(보스가 석등에 먼저 박는다)
+function gdStoneAt(state) {
+  const boss = gdLast(state);
+  const stone = boss && boss.state === 'telegraph' && boss.targetStone >= 0 && !boss.fireRun ? state.stones[boss.targetStone] : null;
+  return stone && !stone.broken ? (stone.x - boss.x) * boss.dirX + (stone.y - 10 - boss.y) * boss.dirY : -1;
+}
+function gdShield(state) {
+  const at = gdStoneAt(state);
+  const { boss, player } = state;
+  return at >= 0 && (player.x - boss.x) * boss.dirX + (player.y - boss.y) * boss.dirY > at;
+}
+// 작은 적의 붉은 예고가 내 곁에 처음 떴는가(GUIDE.red)
+const GD_RED = new Set(['telegraph', 'burrCharge', 'boarAim', 'voySharkAim', 'voyPuff']);
+function guideRed(state, event) {
+  return GD_RED.has(event.type) && event.x > 0 && Math.hypot(event.x - state.player.x, event.y - state.player.y) < 190;
+}
+function guideWatch(state) {
+  if (state.phase !== 'playing') return null;
+  const boss = gdLast(state);
+  if (boss && boss.state === 'walk' && !boss.airborne && boss.chargeTimer < 2.8 && state.stats.bossFirstCharge && !state.stats.stunned && state.stones.some(stone => !stone.broken)) return 'stone';
+  for (const enemy of state.enemies) if (enemy.kind === 'spiderEgg' && !enemy.dead) return 'eggs';
+  const pieces = state.stepRun && state.stepRun.pieces;
+  if (pieces) for (const piece of pieces) {
+    const d = Math.hypot(piece.x - state.player.x, piece.y - state.player.y);
+    if (d > 50 && d < 240) return state.voyage ? 'pieceSea' : 'pieceLand';
+  }
+  return null;
+}
+
+function guideOpen(state, id, event = null) {
+  const { tail } = GUIDE[id];
+  const mb = gdMid(state);
+  return { id, at: state.t, until: state.t + ((event && event.dur) || 0) + tail, boss: mb || gdLast(state), spot: null, found: -1, side: 0 };
+}
+
+const gdParts = g => (g.boss && g.boss.part ? g.boss.part.filter(part => !part.dead) : []);
+const gdEggs = state => state.enemies.filter(enemy => enemy.kind === 'spiderEgg' && !enemy.dead);
+const GD_WHILE = Object.freeze({
+  grip: (state, g) => gdParts(g).length > 0,
+  wrap: (state, g) => gdParts(g).length > 0,
+  lunge: (state, g) => g.boss.state === 'lungeAim' || g.boss.state === 'lunge',
+  coil: (state, g) => g.boss.state === 'coil',
+  beams: (state, g) => g.boss.state === 'beams',
+  whirl: (state, g) => g.boss.state === 'under' || g.boss.state === 'whirl',
+  stun: (state, g) => g.boss.state === 'stun',
+  eggs: state => gdEggs(state).length > 0,
+  stone: (state, g) => ['walk', 'telegraph', 'charge'].includes(g.boss.state),
+  rolls: (state, g) => g.boss.state === 'rollAim' || g.boss.state === 'roll',
+  leap: (state, g) => g.boss.state === 'leapCrouch' || g.boss.state === 'leapAir' || g.boss.state === 'leapDrop',
+  fireRun: (state, g) => Boolean(g.boss.fireRun),
+});
+const GD_BOSSLESS = new Set(['red', 'star', 'twister', 'pieceLand', 'pieceSea', 'wave']);
+const guideMinor = id => GD_BOSSLESS.has(id); // 보스의 공격이 아닌 것
+function guideLive(state, g) {
+  if (state.phase !== 'playing' && state.phase !== 'cards' && state.phase !== 'chest') return false;
+  if (state.t >= g.until) return false;
+  if (GD_BOSSLESS.has(g.id)) return !(g.id === 'wave' && state.t > g.at + 0.2 && (!state.voyage.wave || state.voyage.wave.y > state.player.y + 50));
+  const { boss } = g;
+  if (!boss || boss.dead || boss.state === 'dead') return false;
+  if (boss.state === 'reel') return false; // 끊어 냈다
+  return !GD_WHILE[g.id] || GD_WHILE[g.id](state, g);
+}
+
+// ── 갈 곳 찾기 ── 곧 아플 것들을 모두 모아, 걸어가는 동안과 선 뒤에 가장 늦게 맞는 자리를 고른다
+const GD_STEP = 0.06;
+const GD_AHEAD = 2.3;
+const GD_LAG = 0.12; // 손이 따라오는 시간
+const GD_RINGS = [18, 36, 58, 84, 114, 148, 188, 236];
+const gdAt = { x: 0, y: 0 };
+
+function gdThreats(state) {
+  const { t, player, voyage, moves } = state;
+  const body = PLAYER.hurtRadius;
+  const soft = PLAYER.radius * 0.6;
+  const T = { shots: [], discs: [], bands: [], arcs: [], cones: [], rings: [], spins: [], twisters: [], bodies: [], wave: null };
+  const shot = (x, y, a, speed, r, from, life) => T.shots.push({ x, y, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, r: r + body, from, to: from + life });
+  for (const s of state.enemyShots || []) if (s.kind !== 'ink' && Math.abs(s.x - player.x) < 520 && Math.abs(s.y - player.y) < 620) T.shots.push({ x: s.x, y: s.y, vx: s.vx, vy: s.vy, r: (s.r || SPINES.r) + body, from: 0, to: s.life });
+  for (const h of state.hazards) if (!h.resolved) T.discs.push({ x: h.x, y: h.y, r: h.r + soft, from: h.dur - h.t - 0.05, to: h.dur - h.t + 0.07 });
+  for (const fire of state.fires || []) T.discs.push({ x: fire.x, y: fire.y, r: fire.r + body * 0.4, from: 0, to: fire.until - t });
+  const mb = gdMid(state);
+  const boss = gdLast(state);
+  if (mb && !mb.voyBoss) {
+    if (!mb.airborne && mb.state !== 'enter') T.bodies.push({ x: mb.x, y: mb.y, r: mb.radius + body + 16 });
+    if (mb.state === 'novaCharge') {
+      for (let i = 0; i < MIDBOSS.novaCount; i++) shot(mb.x, mb.y, (mb.aim || 0) + (i / MIDBOSS.novaCount) * GD_TAU, SPINES.speed, SPINES.r, mb.timer, SPINES.life);
+    } else if (mb.state === 'spiralCharge' || mb.state === 'spiral') {
+      const wait = mb.state === 'spiralCharge' ? mb.timer : Math.max(0, mb.volleyIn);
+      const left = mb.state === 'spiralCharge' ? MIDBOSS.spiralTime : mb.timer;
+      for (let n = 0; n * MIDBOSS.spiralGap < Math.min(left, GD_AHEAD); n++) {
+        for (let k = 0; k < MIDBOSS.spiralArms; k++) shot(mb.x, mb.y, mb.spiralAngle + n * MIDBOSS.spiralTurn + (k / MIDBOSS.spiralArms) * GD_TAU, SPINES.speed, SPINES.r, wait + n * MIDBOSS.spiralGap, SPINES.life);
+      }
+    } else if (mb.state === 'rollAim' || mb.state === 'roll') {
+      const go = mb.state === 'rollAim' ? mb.timer : 0;
+      const len = mb.rollLength - (mb.rolled || 0);
+      T.bands.push({ x: mb.x, y: mb.y, dx: mb.dirX, dy: mb.dirY, len, w: mb.radius + body, from: go - 0.05, to: go + len / MIDBOSS.chargeSpeed + 0.05 });
+    } else if (mb.state === 'pullAim') {
+      const d = Math.hypot(mb.tx - mb.x, mb.ty - mb.y) || 1;
+      T.bands.push({ x: mb.x, y: mb.y, dx: (mb.tx - mb.x) / d, dy: (mb.ty - mb.y) / d, len: d, w: MIDBOSS.queenSpider.pullWidth + body, from: mb.timer - 0.05, to: mb.timer + 0.08 });
+    } else if (mb.state === 'fanAim' || mb.state === 'fan') {
+      for (const spot of mb.targets || []) T.discs.push({ x: spot.x, y: spot.y, r: (mb.phase2 ? MIDBOSS.queenSpider.webR2 : MIDBOSS.queenSpider.webR) + 2, from: (mb.state === 'fanAim' ? mb.timer : 0) + MIDBOSS.queenSpider.fanFlight, to: 9 });
+    }
+  }
+  if (boss && boss.state !== 'enter') {
+    if (!boss.airborne) T.bodies.push({ x: boss.x, y: boss.y, r: boss.radius + body + 14 });
+    if (boss.state === 'telegraph' || boss.state === 'charge') {
+      const go = boss.state === 'telegraph' ? boss.timer : 0;
+      const wall = gdStoneAt(state); // 석등에 박으면 거기서 멎는다
+      const len = wall >= 0 ? Math.max(0, wall - 50) : boss.state === 'telegraph' ? boss.chargeLength : BOSS.chargeSpeed * Math.max(0, boss.timer);
+      T.bands.push({ x: boss.x, y: boss.y, dx: boss.dirX, dy: boss.dirY, len, w: boss.radius + 10, from: go - 0.05, to: go + len / BOSS.chargeSpeed + 0.05 });
+    }
+    if (boss.sp && boss.sp.id === 'wings' && boss.sp.aim !== null && boss.sp.aim !== undefined) {
+      const spec = BOSS_SPECIAL.wings;
+      const { aim, fan, next, t: past } = boss.sp;
+      for (let i = 0; i < fan; i++) {
+        const a = aim + (i - (fan - 1) / 2) * spec.spread;
+        shot(boss.x + Math.cos(a) * 60, boss.y - 20 + Math.sin(a) * 60, a, spec.speed, spec.r, Math.max(0, next - past), spec.life);
+      }
+    }
+  }
+  if (voyage) {
+    const foe = mb && mb.voyBoss ? mb : null;
+    if (foe && !foe.airborne && foe.state !== 'enter' && foe.state !== 'reel') T.bodies.push({ x: foe.x, y: foe.y, r: VOYAGE_BOSS[foe.kind].touch * 0.86 + 12, flat: 0.8 });
+    if (foe && foe.state === 'spit') {
+      const { spit } = VOYAGE_BOSS.imugi;
+      const n = spit.n + ((foe.spits - foe.left) % 2) + (state.step >= 4 ? 2 : 0);
+      for (let i = 0; i < n; i++) shot(foe.x + Math.cos(foe.aim) * 60, foe.y - 20 + Math.sin(foe.aim) * 40, foe.aim + (i - (n - 1) / 2) * spit.spread, spit.speed, 11, Math.max(0, foe.timer), 5);
+    }
+    if (foe && foe.move === 'surge' && foe.left > 0 && foe.hole) {
+      const spec = VOYAGE_BOSS[foe.kind].surge;
+      for (let x = -330; x <= 330; x += spec.step) if (Math.abs(SEA_HOME.x + x - foe.hole) >= spec.hole / 2) shot(SEA_HOME.x + x, SEA_HOME.y + foe.by + 40, Math.PI / 2, spec.speed, 13, Math.max(0, foe.timer), 6);
+    }
+    if (voyage.wave) T.wave = { at: voyage.wave, y: voyage.wave.y, go: Math.max(0, voyage.wave.go - t), speed: VOYAGE_NIGHT.wave.speed[state.act - 1] };
+  }
+  if (moves) {
+    for (const lane of moves.lanes) {
+      if (lane.spin) T.spins.push({ lane, past: t - lane.go, w: lane.half + body, to: lane.end - t });
+      else if (lane.run || !lane.on) T.bands.push({ x: lane.x, y: lane.y, dx: lane.dx, dy: lane.dy, len: lane.len, w: lane.half + body, from: lane.go - t - 0.06, to: lane.run ? lane.end - t : lane.go - t + 0.06 });
+    }
+    for (const arc of moves.arcs) T.arcs.push({ arc, go: arc.go - t, to: arc.end - t, w: arc.half + body });
+    for (const cone of moves.cones) if (!cone.on) T.cones.push({ cone, at: cone.go - t });
+    for (const ring of moves.rings) T.rings.push({ ring, go: ring.go - t, to: ring.end - t, w: ring.band / 2 + body * 0.6 });
+  }
+  const run = state.stepRun;
+  if (run && run.twisters) for (const tw of run.twisters) T.twisters.push({ tw, go: Math.max(0, tw.go - t), r: STEP_TWISTER.r + body });
+  return T;
+}
+
+// t초 뒤 (x, y)에 있으면 가장 가까운 위험에서 얼마나 떨어져 있나(0보다 작으면 맞는다). GD_WIDE까지만 잰다
+const GD_WIDE = 30;
+function gdMargin(T, x, y, t) {
+  let m = GD_WIDE;
+  for (const s of T.shots) {
+    if (t < s.from || t > s.to) continue;
+    const go = t - s.from;
+    const r = s.r + m;
+    const dx = x - s.x - s.vx * go;
+    const dy = y - s.y - s.vy * go;
+    if (dx < r && dx > -r && dy < r && dy > -r && dx * dx + dy * dy < r * r) {
+      if (T.sea && gdLee(s, x, y)) continue;
+      m = Math.hypot(dx, dy) - s.r;
+    }
+  }
+  for (const c of T.discs) if (t >= c.from && t <= c.to) m = Math.min(m, Math.hypot(x - c.x, y - c.y) - c.r);
+  for (const b of T.bands) if (t >= b.from && t <= b.to) m = Math.min(m, distToSegment(x, y, b.x, b.y, b.x + b.dx * b.len, b.y + b.dy * b.len) - b.w);
+  for (const a of T.arcs) {
+    if (t < a.go - 0.05 || t > a.to) continue;
+    arcAt(a.arc, clamp((t - a.go) / a.arc.run, 0, 1), gdAt);
+    m = Math.min(m, Math.hypot(x - gdAt.x, y - gdAt.y) - a.w - 14);
+  }
+  for (const c of T.cones) {
+    if (Math.abs(t - c.at) >= GD_STEP) continue;
+    const { cone } = c;
+    const d = Math.hypot(x - cone.x, y - cone.y);
+    const off = Math.abs(wrapAngle(Math.atan2(y - cone.y, x - cone.x) - cone.a)) - cone.half;
+    m = Math.min(m, Math.max(d - cone.r1, off * Math.max(40, d)) - PLAYER.hurtRadius * 0.8);
+  }
+  for (const q of T.rings) {
+    if (t < q.go || t > q.to) continue;
+    const { ring } = q;
+    const past = ring.on ? t : t - q.go;
+    const r = (ring.on ? ring.r : ring.r0) + ring.speed * past;
+    const dx = x - ring.x;
+    const dy = y - ring.y;
+    const d = Math.hypot(dx, dy);
+    const clear = Math.abs(d - r) - q.w;
+    if (clear > m) continue;
+    const a = Math.atan2(dy, dx) - ring.turn * past;
+    let gap = -Infinity;
+    for (const g of ring.gaps) gap = Math.max(gap, (ring.gap - Math.abs(wrapAngle(a - g))) * Math.max(40, d));
+    m = Math.min(m, Math.max(clear, gap - PLAYER.hurtRadius * 0.4));
+  }
+  for (const s of T.spins) {
+    const past = s.past + t;
+    if (past < -0.05 || t > s.to) continue;
+    const { lane } = s;
+    const a = lane.a0 + lane.spin * (past < 0 ? 0 : past < 0.5 ? past * past : past - 0.25);
+    const c = Math.cos(a);
+    const n = Math.sin(a);
+    m = Math.min(m, distToSegment(x, y, lane.x + c * (lane.r0 || 0), lane.y + n * (lane.r0 || 0), lane.x + c * lane.len, lane.y + n * lane.len) - s.w);
+  }
+  for (const w of T.twisters) {
+    if (t < w.go) continue;
+    twisterAt(w.tw, w.tw.s + STEP_TWISTER.speed * (t - w.go), gdAt);
+    m = Math.min(m, Math.hypot(x - gdAt.x, y - gdAt.y) - w.r);
+  }
+  for (const b of T.bodies) m = Math.min(m, Math.hypot(x - b.x, (y - b.y) / (b.flat || 1)) - b.r);
+  if (T.wave) {
+    const wy = T.wave.y + T.wave.speed * Math.max(0, t - T.wave.go);
+    if (Math.abs(y - wy) < VOYAGE_NIGHT.wave.thick + VOYAGE.boat.r) m = Math.min(m, waveSafe(T.wave.at, x, y, 26) ? 20 : waveSafe(T.wave.at, x, y, 12) ? 6 : -6);
+  }
+  return m;
+}
+// 거북 뒤: 아래로 밀려오는 물결은 등딱지에 막힌다
+const gdLee = (s, x, y) => s.vy > 0 && Math.abs(s.vx) < 1 && s.y < SHELL_Y && y > SHELL_Y && Math.abs(s.x - SHELL_X) < SEA_SHELL.rx * 0.94;
+
+const gdPace = state => (state.voyage ? boatSpeed(state) : PLAYER.speed);
+// 갈 수 있는 자리인가
+function gdRoom(state, x, y) {
+  if (!state.voyage) return x > 34 && y > 44 && x < state.world.width - 34 && y < state.world.height - 34;
+  const room = state.voyage.boss ? VOYAGE.duel : VOYAGE.room;
+  if (Math.abs(x - SEA_HOME.x) > room.side - 8 || y < SEA_HOME.y - room.up + 8 || y > SEA_HOME.y + room.down - 8) return false;
+  if (shellGap(x, y) < VOYAGE.boat.r + 6) return false;
+  return !state.voyage.rocks.some(rock => Math.hypot(rock.x - x, rock.y - y) < (rock.r || 30) + 30);
+}
+// (x, y)로 곧장 가서 선다고 보고 { hit 처음 맞는 때(안 맞으면 Infinity), room 선 뒤에 가장 가까웠던 거리 }를 잰다
+const gdTry = { hit: 0, room: 0 };
+// 그 자리에 서 있으면 내내 괜찮은가(가는 길에 맞더라도 나가야 할 쪽은 알려 준다)
+function gdCalm(T, x, y, from, ahead) {
+  for (let t = from; t <= ahead; t += GD_STEP * 2) if (gdMargin(T, x, y, t) <= 1) return false;
+  return true;
+}
+function gdWalk(state, T, x, y, ahead) {
+  const { player } = state;
+  const d = Math.hypot(x - player.x, y - player.y);
+  const pace = gdPace(state);
+  const ux = d > 0 ? (x - player.x) / d : 0;
+  const uy = d > 0 ? (y - player.y) / d : 0;
+  gdTry.hit = Infinity;
+  gdTry.room = GD_WIDE;
+  for (let t = GD_STEP; t <= ahead; t += GD_STEP) {
+    const go = Math.min(d, pace * Math.max(0, t - GD_LAG));
+    const px = player.x + ux * go;
+    const py = player.y + uy * go;
+    if (state.voyage && go < d && shellGap(px, py) < VOYAGE.boat.r) { gdTry.hit = -1; return gdTry; } // 거북에 막힌다
+    const m = gdMargin(T, px, py, t);
+    if (m <= 1) { gdTry.hit = t; gdTry.room = m; return gdTry; }
+    if (go >= d && m < gdTry.room) gdTry.room = m;
+  }
+  return gdTry;
+}
+const gdCrowd = (state, x, y) => {
+  let n = 0;
+  for (const enemy of state.enemies) if (!enemy.dead && !enemy.midboss && !enemy.bossPart && !enemy.airborne && Math.abs(enemy.x - x) < 44 && Math.abs(enemy.y - y) < 44) n += 1;
+  return Math.min(4, n) * 12;
+};
+
+// 회오리들이 앞으로 지나갈 길(붉은 띠)에서 얼마나 떨어져 있나
+function gdPath(list, x, y) {
+  let near = 1e9;
+  for (const tw of list) {
+    const at = (x - tw.ox) * tw.dx + (y - tw.oy) * tw.dy; // 바람 쪽으로 잰 자리. 길은 옆으로만 물결친다
+    for (let s = Math.max(tw.s, at - 90); s <= Math.min(tw.len, at + 90); s += 20) {
+      twisterAt(tw, s, gdAt);
+      near = Math.min(near, Math.hypot(x - gdAt.x, y - gdAt.y));
+    }
+  }
+  return near - STEP_TWISTER.r - PLAYER.hurtRadius;
+}
+
+// 가까우면서 넉넉한 자리. 끝까지 안전한 자리가 없으면 가장 늦게 맞는 자리
+function gdSafe(state, g, ahead = GD_AHEAD) {
+  const T = gdThreats(state);
+  T.sea = Boolean(state.voyage);
+  const { player } = state;
+  // 지금 가리키는 곳이 아직 넉넉하면 그대로 둔다(표시가 이리저리 튀지 않게)
+  if (g.spot && g.spot.kind === 'go') {
+    const { hit, room } = gdWalk(state, T, g.spot.x, g.spot.y, ahead);
+    if (hit === Infinity && room > Math.min(8, g.spot.room * 0.6)) return g.spot;
+  }
+  const pace = gdPace(state);
+  let best = null;
+  let top = -Infinity;
+  const look = (x, y, d) => {
+    if (!gdRoom(state, x, y)) return;
+    const { hit, room } = gdWalk(state, T, x, y, ahead);
+    if (hit < 0) return;
+    const sure = hit === Infinity;
+    const on = d > 0 ? ((x - player.x) * player.vx + (y - player.y) * player.vy) / (d * pace) : 0; // 가던 쪽이면 손이 덜 바쁘다
+    // 어디로 가도 늦었으면 끝까지 괜찮은 자리 가운데 가까운 곳(붉은 곳 한가운데에 서라고 하지 않는다)
+    const score = (sure ? 1000 + Math.min(room, 18) * 9 - d : (gdCalm(T, x, y, Math.min(0.5, d / pace), ahead) ? 300 - d : 0) + hit * 30) + on * 16 + (sure && d === 0 && room > 8 ? 80 : 0) - gdCrowd(state, x, y) - (T.twisters.length && gdPath(state.stepRun.twisters, x, y) < 10 ? 150 : 0); // 지금 자리로 넉넉하면 그대로 서 있는다
+    if (score > top) { top = score; best = { kind: 'go', x, y, sure, room }; }
+  };
+  look(player.x, player.y, 0);
+  for (const r of GD_RINGS) for (let i = 0; i < 20; i++) {
+    const a = (i / 20) * GD_TAU + r * 0.11;
+    look(player.x + Math.cos(a) * r, player.y + Math.sin(a) * r, r);
+  }
+  return best;
+}
+
+// ── 자리가 정해져 있는 것 ──
+function gdStone(state, g) {
+  const boss = gdLast(state);
+  if (!boss) return null;
+  const { player } = state;
+  // 돌진이 시작됐으면 방향은 이미 정해졌다
+  if (boss.state !== 'walk' && g.spot) return g.spot;
+  let best = null;
+  let near = Infinity;
+  for (const stone of state.stones) {
+    if (stone.broken) continue;
+    const dx = stone.x - boss.x;
+    const dy = stone.y - 10 - boss.y;
+    const d = Math.hypot(dx, dy) || 1;
+    if (d < 120) continue; // 보스가 석등 바로 앞이면 박을 틈이 없다
+    const x = stone.x + (dx / d) * 62;
+    const y = stone.y - 10 + (dy / d) * 62;
+    const far = Math.hypot(x - player.x, y - player.y) + (g.spot && g.spot.stone === stone ? -60 : 0);
+    if (far > 340 || distToSegment(boss.x, boss.y, player.x, player.y, x, y) < boss.radius + 34) continue; // 너무 멀거나 보스 곁을 지나야 한다
+    if (gdRoom(state, x, y) && far < near) { near = far; best = { kind: 'go', x, y, stone }; }
+  }
+  return best;
+}
+// 뛰어올라 내리찍기: 그림자가 나보다 빨리 따라온다. 한쪽으로 계속 달리다가 자리가 굳으면 그대로 벗어난다
+function gdLeap(state, g) {
+  const { boss } = g;
+  const { player } = state;
+  if (boss.state === 'leapDrop') {
+    if (!g.drop) { g.drop = true; g.spot = null; g.found = -1; }
+    if (g.found < 0 || state.t - g.found >= 0.1) { g.found = state.t; g.spot = gdSafe(state, g); }
+    return g.spot;
+  }
+  if (g.dir === undefined) {
+    let top = -Infinity;
+    for (let i = 0; i < 16; i++) {
+      const a = (i / 16) * GD_TAU;
+      const dx = Math.cos(a);
+      const dy = Math.sin(a);
+      let free = 0;
+      while (free < 460 && gdRoom(state, player.x + dx * (free + 30), player.y + dy * (free + 30))) free += 30;
+      const score = free + ((dx * player.vx + dy * player.vy) / PLAYER.speed) * 90 - gdCrowd(state, player.x + dx * 90, player.y + dy * 90);
+      if (score > top) { top = score; g.dir = a; }
+    }
+  }
+  return { kind: 'go', x: player.x + Math.cos(g.dir) * 120, y: player.y + Math.sin(g.dir) * 120, follow: true, run: true };
+}
+// 이무기의 빛줄기: 머리 바로 아래. 머리에 너무 가까우면 두 줄 사이가 좁다
+function gdUnder(state, g) {
+  const { boss } = g;
+  const { player } = state;
+  let best = null;
+  let near = Infinity;
+  for (let y = boss.y + 205; y < SEA_HOME.y + VOYAGE.duel.down - 20; y += 18) {
+    if (!gdRoom(state, boss.x, y)) continue;
+    const far = Math.hypot(boss.x - player.x, y - player.y);
+    if (far < near) { near = far; best = { kind: 'go', x: boss.x, y }; }
+  }
+  return best;
+}
+// 조여 오는 몸: 도는 틈을 따라간다
+function gdGap(state, g) {
+  const ring = g.boss.sp && g.boss.sp.ring;
+  if (!ring) return null;
+  const { player } = state;
+  const wait = ring.on ? 0 : Math.max(0, ring.go - state.t);
+  const a = ring.gaps[0] + ring.turn * Math.max(0, 0.35 - wait);
+  const r = clamp(Math.hypot(player.x - ring.x, player.y - ring.y), 150, 285);
+  return { kind: 'go', x: ring.x + Math.cos(a) * r, y: ring.y + Math.sin(a) * r, follow: true };
+}
+// 도는 다리: 두 다리의 한가운데를 따라 함께 돈다
+function gdWhirl(state) {
+  const arms = state.moves ? state.moves.lanes.filter(lane => lane.spin && lane.kind === 'armWhirl') : [];
+  if (!arms.length) return null;
+  const { player } = state;
+  const [arm] = arms;
+  const at = Math.atan2(player.y - arm.y, player.x - arm.x);
+  let best = null;
+  let near = Infinity;
+  for (const lane of arms) {
+    const mid = lane.a + Math.PI / arms.length;
+    const off = Math.abs(wrapAngle(mid - at));
+    if (off < near) { near = off; best = mid; }
+  }
+  const a = best + arm.spin * (arm.on ? 0.3 : 0);
+  const r = clamp(Math.hypot(player.x - arm.x, player.y - arm.y), 150, 230);
+  return { kind: 'go', x: arm.x + Math.cos(a) * r, y: arm.y + Math.sin(a) * r, follow: true, turn: Math.sign(arm.spin), cx: arm.x, cy: arm.y };
+}
+// 가는 쪽에서 다리가 솟는다: 거북 둘레를 한쪽으로 계속 달린다
+function gdRun(state, g) {
+  const { player } = state;
+  const a = Math.atan2(player.y - SHELL_Y, player.x - SHELL_X);
+  if (!g.side) g.side = Math.sign(-Math.sin(a) * player.vx + Math.cos(a) * player.vy) || (player.x > SHELL_X ? -1 : 1);
+  const r = clamp(Math.hypot(player.x - SHELL_X, player.y - SHELL_Y), 160, 215);
+  const next = a + g.side * 0.78;
+  return { kind: 'go', x: SHELL_X + Math.cos(next) * r, y: SHELL_Y + Math.sin(next) * r, follow: true, turn: g.side, cx: SHELL_X, cy: SHELL_Y };
+}
+// 회오리: 붉은 띠들 사이에서 가장 가까운 빈 곳
+function gdAside(state, g) {
+  const list = (state.stepRun && state.stepRun.twisters) || [];
+  if (!list.length) return null;
+  const { player } = state;
+  const clear = (x, y) => gdPath(list, x, y);
+  if (g.spot && clear(g.spot.x, g.spot.y) > 14 && Math.hypot(g.spot.x - player.x, g.spot.y - player.y) < 230) return g.spot;
+  if (clear(player.x, player.y) > 20) return { kind: 'go', x: player.x, y: player.y, sure: true };
+  let best = null;
+  let top = -Infinity;
+  for (const r of GD_RINGS) for (let i = 0; i < 20; i++) {
+    const a = (i / 20) * GD_TAU + r * 0.11;
+    const x = player.x + Math.cos(a) * r;
+    const y = player.y + Math.sin(a) * r;
+    if (!gdRoom(state, x, y)) continue;
+    const score = Math.min(26, clear(x, y)) * 9 - r - gdCrowd(state, x, y);
+    if (score > top) { top = score; best = { kind: 'go', x, y, sure: true }; }
+  }
+  return best;
+}
+// 큰 파도: 가까운 하얀 물길의 안쪽이나 거북 뒤
+function gdLane(state, g) {
+  const { player } = state;
+  const wave = state.voyage && state.voyage.wave;
+  if (!wave) return null;
+  const pad = 26;
+  if (waveSafe(wave, player.x, player.y, 18)) return { kind: 'go', x: player.x, y: player.y, sure: true, follow: true };
+  const at = hole => { // 그 물길에서 나와 가장 가까운 자리
+    if (hole !== 'lee') return { x: clamp(player.x, hole.x - hole.half + pad, hole.x + hole.half - pad), y: player.y };
+    const y = Math.max(player.y, SHELL_Y + SEA_SHELL.ry + 40);
+    const half = Math.max(0, waveLee(y) - pad);
+    return { x: clamp(player.x, SEA_HOME.x - half, SEA_HOME.x + half), y };
+  };
+  const way = ({ x, y }) => { // 거북을 뚫고 갈 수는 없다
+    if (!gdRoom(state, x, y)) return Infinity;
+    for (let q = 0.1; q < 1; q += 0.1) if (shellGap(player.x + (x - player.x) * q, player.y + (y - player.y) * q) < VOYAGE.boat.r) return Infinity;
+    return Math.hypot(x - player.x, y - player.y);
+  };
+  if (!g.hole || way(at(g.hole)) === Infinity) {
+    let near = Infinity;
+    g.hole = null;
+    for (const hole of ['lee', ...wave.holes]) {
+      const far = way(at(hole));
+      if (far < near) { near = far; g.hole = hole; }
+    }
+  }
+  return g.hole ? { kind: 'go', ...at(g.hole), sure: true, follow: true } : null;
+}
+function gdPiece(state, g) {
+  const pieces = (state.stepRun && state.stepRun.pieces) || [];
+  if (g.piece && pieces.includes(g.piece)) return { kind: 'go', x: g.piece.x, y: g.piece.y, follow: true };
+  if (g.piece) return null;
+  let near = 260;
+  for (const piece of pieces) {
+    const d = Math.hypot(piece.x - state.player.x, piece.y - state.player.y);
+    if (d < near) { near = d; g.piece = piece; }
+  }
+  return g.piece ? { kind: 'go', x: g.piece.x, y: g.piece.y, follow: true } : null;
+}
+const gdHit = spots => (spots.length ? { kind: 'hit', spots } : null);
+const GD_FIND = Object.freeze({
+  // own = 금빛 고리와 화살표를 이미 달고 있는 것(voyageBossFx.goldMark). 글과 길만 더한다
+  grip: (state, g) => gdHit(gdParts(g).map(part => ({ x: part.x, y: part.y - 34, r: 46, own: true }))),
+  wrap: (state, g) => gdHit(gdParts(g).map(part => ({ x: part.x, y: part.y - 26, r: 27, own: true }))),
+  eggs: state => gdHit(gdEggs(state).map(egg => ({ x: egg.x, y: egg.y - 14, r: 26 }))),
+  lunge: (state, g) => gdHit([{ x: g.boss.x, y: g.boss.y - 180, r: 62, own: true }]),
+  stun: (state, g) => gdHit([{ x: g.boss.x, y: g.boss.y - 60, r: 78 }]),
+  stone: gdStone,
+  leap: gdLeap,
+  beams: gdUnder,
+  coil: gdGap,
+  whirl: gdWhirl,
+  pillars: gdRun,
+  pieceLand: gdPiece,
+  pieceSea: gdPiece,
+  wave: gdLane,
+  twister: gdAside,
+});
+
+function guideSpot(state, g) {
+  const { mark } = GUIDE[g.id];
+  if (!mark) return null;
+  const find = GD_FIND[g.id];
+  // 자리가 정해진 것은 날마다, 찾아야 하는 것은 0.1초마다
+  if (mark === 'self') g.spot = g.spot || { kind: 'self' };
+  else if (find) g.spot = find(state, g);
+  else if (state.t - g.found >= 0.1 || g.found < 0) {
+    g.found = state.t;
+    g.spot = gdSafe(state, g);
+  }
+  return g.spot;
+}
+// 이 까닭으로 맞았다면 어느 안내를 다시 보여 줘야 하나
+const guideFor = (id, cause) => GUIDE[id].cause.includes(cause);
+
+// ── src/guidePlay.js ──
+// v0.40 처음 겪는 공격의 안내를 언제 열고, 그동안 시간을 얼마나 늦추나(설계 docs/design/afterlight-v040-clear-eyes.md §3).
+// 무엇을 어떻게 하는지 · 어디로 가는지는 core/guide.js, 글은 ui/guideBand.js, 싸움터의 표시는 render/guideFx.js.
+// 공격마다 프로필에 한 번. 안내를 보고도 그 공격에 맞으면 다음에 나올 때 한 번 더(느려지지 않고 글과 표시만), 모두 GP_TIMES번까지.
+// 카드 창 · 멈춤 · 보스 등장 연출 동안에는 안내도 함께 선다(main.js가 blocked로 알린다).
+
+
+const GP_KEY = 'afterlight-guide-v1';
+const GP_PACE = 0.07; // 느려진 동안 시간이 가는 빠르기
+const GP_TIMES = 3;
+const GP_LEAST = 1.5; // 글은 적어도 이만큼(실제 초) 남는다
+const GP_LATE = 0.5; // 이만큼(판 시간 초)까지는 늦게라도 연다
+// 두 줄을 읽는 데 걸리는 시간(실제 초)
+const gpRead = ({ what, order }) => Math.max(1.6, Math.min(2.6, 1 + (what.length + order.length) * 0.04));
+
+function guideRead(store) {
+  try {
+    const raw = JSON.parse((store && store.getItem(GP_KEY)) || 'null');
+    const seen = {};
+    const owed = {};
+    if (raw && raw.seen) for (const id of Object.keys(raw.seen)) if (GUIDE[id] && raw.seen[id] > 0) seen[id] = Math.min(GP_TIMES, Math.round(raw.seen[id]));
+    if (raw && raw.owed) for (const id of Object.keys(raw.owed)) if (GUIDE[id] && raw.owed[id]) owed[id] = 1;
+    return { seen, owed, on: !raw || raw.on !== false };
+  } catch {
+    return { seen: {}, owed: {}, on: true };
+  }
+}
+
+// allowed(state) 안내를 열어도 되는 판인가 · held() 지금은 기다려야 하나(진화하는 순간 등) · onOpen(view) 뜬다 · onSettle() 읽을 틈이 지나 시간이 다시 흐른다 · onClose()
+function createGuide({ store, allowed, held, onOpen, onSettle, onClose }) {
+  let data = guideRead(store);
+  let now = null; // { g, first, slow, age, least }
+  let pace = 1;
+  let last = null; // 방금 지나간 안내(늦게 닿은 탄도 그 공격이다)
+  let wait = null; // 카드 창이 열려 있거나 다른 안내를 읽는 중에 시작된 공격
+
+  const write = () => { try { store.setItem(GP_KEY, JSON.stringify({ v: 1, seen: data.seen, owed: data.owed, on: data.on })); } catch { /* 저장이 막혀도 게임은 이어진다 */ } };
+  function close() {
+    if (!now) return;
+    last = { id: now.g.id, t: now.g.until };
+    now = null;
+    onClose();
+  }
+  function open(state, id, event, ready = false) {
+    const first = !data.seen[id];
+    const row = GUIDE[id];
+    if (now && now.g.on && (!first || (guideMinor(id) && !guideMinor(now.g.id)))) return false; // 보스의 공격을 안내하는 동안 다른 것이 밀어내지 않는다
+    if ((row.late && !ready) || state.phase !== 'playing' || held() || (now && now.slow > 0)) { // 읽는 중인 것을 덮지 않는다
+      if (!wait || state.t >= wait.t) wait = { id, event, t: state.t + (ready ? 0 : row.late) };
+      return false;
+    }
+    const g = guideOpen(state, id, event);
+    if (!guideLive(state, g)) return false; // 그사이 끊어 냈다
+    close();
+    wait = null;
+    now = { g, first, slow: first ? gpRead(row) : 0, age: 0, least: first ? gpRead(row) + 0.6 : GP_LEAST };
+    data.seen[id] = (data.seen[id] || 0) + 1;
+    delete data.owed[id];
+    write();
+    onOpen({ id, what: row.what, order: row.order, mark: row.mark, first });
+    return true;
+  }
+
+  return {
+    // 걸음마다 나온 사건
+    offer(state, event) {
+      if (!data.on || !allowed(state)) return;
+      if (event.type === 'playerHit') {
+        for (const id of [now && now.g.id, last && state.t - last.t < 2 ? last.id : null]) {
+          if (id && guideFor(id, event.cause) && data.seen[id] < GP_TIMES && !data.owed[id]) { data.owed[id] = 1; write(); }
+        }
+        return;
+      }
+      const id = guideOf(state, event);
+      if (id) { if (!data.seen[id] || data.owed[id]) open(state, id, event); } else if (!data.seen.red && guideRed(state, event)) open(state, 'red', event);
+    },
+    // 실제 시간 dt초가 흘렀다. 돌려주는 값 = 이 프레임에 판의 시간이 가는 빠르기(0.1~1)
+    tick(dt, state, blocked) {
+      if (blocked) return pace;
+      if ((!now || now.slow <= 0) && data.on && allowed(state) && !held()) {
+        if (wait && state.t >= wait.t) {
+          const { id, event, t } = wait;
+          wait = null;
+          if (state.t - t < GP_LATE) open(state, id, event, true);
+        } else if (!now && !wait) {
+          const id = guideWatch(state);
+          if (id && !data.seen[id]) open(state, id, null);
+        }
+      }
+      if (now) {
+        const reading = now.slow > 0;
+        now.slow -= dt;
+        now.age += dt;
+        now.g.on = guideLive(state, now.g);
+        if (now.g.on) guideSpot(state, now.g);
+        else {
+          now.g.spot = null;
+          now.slow = Math.min(now.slow, 0);
+        }
+        if (!now.g.on && now.age >= now.least) close();
+        else if (reading && now.slow <= 0) onSettle();
+      }
+      const to = now && now.slow > 0 ? GP_PACE : 1;
+      pace += (to - pace) * Math.min(1, dt * (to < pace ? 16 : 6));
+      if (Math.abs(to - pace) < 0.02) pace = to;
+      return pace;
+    },
+    busy: () => Boolean(now) && now.slow > 0,
+    // 그리는 쪽이 읽는다
+    view: () => (now ? { id: now.g.id, mark: GUIDE[now.g.id].mark, spot: now.g.spot, slow: now.slow > 0, boss: now.g.boss } : null),
+    reset() {
+      close();
+      last = null;
+      wait = null;
+      pace = 1;
+    },
+    clear() {
+      data = { seen: {}, owed: {}, on: true };
+      write();
+    },
+    // 설정의 "처음 보는 것 설명"과 함께 켜지고 꺼진다
+    setOn(on) {
+      data.on = on;
+      write();
+      if (!on) close();
+    },
+    seen: () => ({ ...data.seen }),
+  };
+}
+
 // ── src/main.js ──
 // 진입점: 고정 간격(1/60초) 시뮬레이션, 사건 → 소리·연출·UI 연결, 저장, 수명주기(탭 숨김 자동 일시정지).
 // window.__afterlight는 브라우저 테스트·화면 검토용 조작 창구다(게임 상태를 직접 바꾸지 않고 같은 입력 경로를 쓴다).
@@ -99118,6 +100164,7 @@ function hintPaceAt(pace, t) {
 
 
 // v0.23 「친절한 밤」: 처음 보는 것(코어는 사건 meet만, 멈춤 · 카드는 여기) · 지금 할 일 · 안내 줄 고르기 · 판 기록 저장
+
 
 
 
@@ -99412,6 +100459,7 @@ addEventListener('keydown', unlock, true);
 function showTitle() {
   meetReset();
   cineReset();
+  guide.reset();
   ui.hideVictory();
   scene = 'title';
   arena = null;
@@ -99486,6 +100534,7 @@ function startRun(overrides = {}) {
   // v0.23 판마다 새로: 처음 보는 것 줄 · 지금 할 일 · 안내 줄 고르기
   meetReset();
   cineReset(); // v0.27 보스 연출
+  guide.reset();
   objMemo = createObjectivePace();
   hintPace = createHintPace();
   ui.closeStory(); // 이야기 창이 열려 있었으면 닫는다(본 것으로 적힌다)
@@ -99517,6 +100566,7 @@ function openArena(pick) {
   audio.play('ui');
   meetReset();
   cineReset();
+  guide.reset();
   ui.closeStory();
   ui.clearScreen();
   ui.hideCards();
@@ -99626,7 +100676,7 @@ function meetSpot(ev) {
 }
 
 function meetReady() {
-  return scene === 'night' && Boolean(state) && !paused && !meet.open && !cine.wait && !cineHolding() && meet.queue.length > 0 && state.phase === 'playing'
+  return scene === 'night' && Boolean(state) && !paused && !meet.open && !cine.wait && !cineHolding() && !guide.busy() && meet.queue.length > 0 && state.phase === 'playing'
     && state.t >= MEET_FROM && !ui.cardsVisible() && !ui.chestVisible();
 }
 
@@ -99696,6 +100746,7 @@ function meetReset() {
 function meetSetOn(on) {
   meetData.on = on;
   uiMeetWrite(store, meetData);
+  guide.setOn(on); // v0.40 공격 안내도 함께
   if (!on) {
     meet.queue = [];
     if (meet.open) meetClose();
@@ -99821,6 +100872,32 @@ function debugToBossRun() {
   return { act: state.act, t: state.t, boss: state.boss ? state.boss.type : null };
 }
 
+// ── v0.40 처음 겪는 공격의 안내(guidePlay.js): 시간이 잠깐 느려지고 무엇이 오는지 · 어떻게 하는지가 뜬다 ──
+// 봇 · 빨리 감기 · 디버그 도우미 · 시험장에서는 쉰다. force = 시험용 스위치(setGuide)
+const guideOpt = { force: null };
+const guide = createGuide({
+  store,
+  allowed: st => scene === 'night' && !arena && !meet.muted && st.phase !== 'ended' && (guideOpt.force === null ? !autoBot : guideOpt.force),
+  held: () => renderer.fusing(),
+  onOpen: view => {
+    ui.guide(view);
+    if (!view.first) return;
+    audio.setFocus(true);
+    playCue(audio, { type: 'guideOpen' }, state);
+  },
+  onSettle: () => {
+    ui.guideSettle();
+    guideUnfocus();
+  },
+  onClose: () => {
+    ui.guide(null);
+    guideUnfocus();
+  },
+});
+function guideUnfocus() {
+  if (!paused && !meet.open && !(state && (state.phase === 'cards' || state.phase === 'chest'))) audio.setFocus(false);
+}
+
 // ── v0.27 보스 연출(render/bossStage.js) ──
 // 막 보스가 나오면(사건 midbossSpawn · bossArrive) 판을 멈추고 등장을 보여 준다: 어둠 속으로 카메라가 가고, 포효하는 순간 이름 카드 · 소리 · 보스곡이 함께 온다.
 // 처음 만난 보스는 길게, 다시 만나면 짧게(본 것은 프로필과 따로 저장). 화면을 새로 누르면 넘긴다. 봇 · 빨리 감기 · 디버그 도우미에서는 나오지 않는다.
@@ -99935,6 +101012,7 @@ root.addEventListener('pointerdown', cineSkip, true);
 function endRun() {
   meetReset();
   cineReset();
+  guide.reset();
   const summary = runSummary(state);
   lastSummary = summary;
   const result = applyRun(profile, summary);
@@ -100022,6 +101100,7 @@ function route(events) {
     if (!later) haptic(event);
     ui.handleEvent?.(event); // v0.19 경고 띠(우두머리·중간 보스·등대 위험·물결 등)
     if (event.type === 'meet') meetOffer(event); // v0.23 처음 보는 것(프로필에 본 적 없으면 줄에 선다)
+    guide.offer(state, event); // v0.40 처음 겪는 공격
     if (event.type === 'dawn') victoryStart();
   }
 }
@@ -100049,10 +101128,12 @@ function frame(now) {
   // v0.27 보스 연출이 판을 멈춘 동안도 같다(다만 렌더 시간은 흐른다)
   cineTick();
   const frozen = paused || Boolean(meet.open) || cineHolding();
+  // v0.40 처음 겪는 공격의 안내를 읽는 동안은 판의 시간이 느리게 간다
+  const pace = scene === 'night' && state ? guide.tick(dt, state, frozen || state.phase !== 'playing') : 1;
   if (scene === 'night' && state && !frozen) {
     frameTimes.push(dt * 1000);
     if (frameTimes.length > 3600) frameTimes.shift();
-    accumulator += dt;
+    accumulator += dt * pace;
     let steps = 0;
     while (accumulator >= STEP && steps < 6) {
       let move = autoBot ? autoBot.input(state) : input.vector();
@@ -100108,8 +101189,10 @@ function frame(now) {
     hudInset = ui.hudBottom();
   }
   if (scene !== 'village') {
-    renderer.render(scene === 'night' || scene === 'result' ? state : null, paused || meet.open ? 0 : dt, {
+    renderer.render(scene === 'night' || scene === 'result' ? state : null, paused || meet.open ? 0 : dt * pace, {
       hudInset,
+      guide: scene === 'night' ? guide.view() : null,
+      guideDt: paused || meet.open ? 0 : dt,
       stick: scene === 'night' ? input.stick : null,
       villageLit: profile.windows,
       reduceMotion: !profile.settings.shake || Boolean(reducedMotionQuery && reducedMotionQuery.matches),
@@ -100255,10 +101338,15 @@ globalThis.__afterlight = {
     uiStoryWrite(store, storySeen);
     runLogs = [];
     uiRunLogsWrite(store, runLogs);
+    guide.clear(); // v0.40 공격 안내도 처음부터
     cine.seen = {}; // v0.27 보스 등장도 처음부터 길게
     cineWrite();
     showTitle();
   },
+  // v0.40 처음 겪는 공격의 안내 시험: true = 봇이 움직여도 보여 준다 · false = 끈다 · null = 보통. 돌려주는 값 = { force, open, slow, seen }
+  setGuide: value => { guideOpt.force = value === null || value === undefined ? null : Boolean(value); return guideOpt.force; },
+  guide: () => { const view = guide.view(); return { force: guideOpt.force, open: view ? view.id : null, slow: guide.busy(), spot: view ? view.spot : null, seen: guide.seen() }; },
+  guideClear: () => guide.clear(),
   // v0.27 보스 연출 시험: true = 봇이 움직여도 보여 준다 · false = 끈다 · null = 보통(봇 · 빨리 감기에서는 쉰다). 돌려주는 값은 지금 상태
   setCine: value => { cine.force = value === null || value === undefined ? null : Boolean(value); return cine.force; },
   cine: () => ({ holding: cineHolding(), intro: renderer.stage.introOn(), waiting: Boolean(cine.wait), seen: Object.keys(cine.seen) }),

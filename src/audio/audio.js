@@ -2584,6 +2584,13 @@ export function createAudio(options = {}) {
       hiss({ dur: 0.4, vol: 0.1, type: 'highpass', freq: 2600, to: 900, pri: 2 });
       [12, 16, 19, 24].forEach((semi, i) => bell(semi, 0.055, i * 0.045, 0.55, 2));
     },
+    // v0.40 처음 겪는 공격의 안내: 시간이 느려지며 소리가 가라앉고, 맑은 두 음이 뒤따른다
+    guideOpen: () => {
+      if (!canPlay('guideOpen', 400)) return;
+      hiss({ dur: 0.5, vol: 0.085, type: 'bandpass', freq: 2200, to: 320, q: 0.8, attack: 0.01, pri: 3 });
+      tone({ freq: 300, to: 120, type: 'sine', dur: 0.42, vol: 0.1, attack: 0.01, pri: 3 });
+      [19, 24].forEach((semi, i) => bell(semi, 0.075, 0.12 + i * 0.11, 0.6, 3));
+    },
     // 거미 알이 갈라진다: 마른 껍질 두 번, 새끼들이 흩어지는 잔 발소리
     eggHatch: (detail, listenerX) => {
       if (!canPlay('eggHatch', 160)) return;

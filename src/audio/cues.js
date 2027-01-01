@@ -75,6 +75,7 @@ const SOUND = {
   batWarn: 'batWarn',
   batFly: 'batFly',
   starbugCall: 'starbugCall',
+  guideOpen: 'guideOpen', // v0.40 처음 겪는 공격의 안내가 뜬다(main.js)
   starPick: 'starPick',
   starEat: 'starEat',
   eggHatch: 'eggHatch',
