@@ -1059,6 +1059,8 @@ function frame(now) {
     });
   }
   if (interpOn) restoreInterpolation();
+  ui.seeThrough(scene === 'night' && renderer.bossBehind());
+  ui.fusing(scene === 'night' && renderer.fusing());
   const renderMs = performance.now() - renderStart;
   fps.renderMs = fps.renderMs * 0.95 + renderMs * 0.05;
   fps.lastRender = renderMs;
@@ -1206,7 +1208,7 @@ globalThis.__afterlight = {
   // v0.40 처음 겪는 공격의 안내 시험: true = 봇이 움직여도 보여 준다 · false = 끈다 · null = 보통. 돌려주는 값 = { force, open, slow, seen }
   setGuide: value => { guideOpt.force = value === null || value === undefined ? null : Boolean(value); return guideOpt.force; },
   guide: () => { const view = guide.view(); return { force: guideOpt.force, open: view ? view.id : null, slow: guide.busy(), spot: view ? view.spot : null, seen: guide.seen() }; },
-  guideClear: () => guide.clear(),
+  guideClear: (seen = {}) => guide.clear(seen),
   // v0.27 보스 연출 시험: true = 봇이 움직여도 보여 준다 · false = 끈다 · null = 보통(봇 · 빨리 감기에서는 쉰다). 돌려주는 값은 지금 상태
   setCine: value => { cine.force = value === null || value === undefined ? null : Boolean(value); return cine.force; },
   cine: () => ({ holding: cineHolding(), intro: renderer.stage.introOn(), waiting: Boolean(cine.wait), seen: Object.keys(cine.seen) }),

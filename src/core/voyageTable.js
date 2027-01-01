@@ -164,7 +164,7 @@ export const VOYAGE_RANK = Object.freeze({ saved: 190 });
 // soak = 1초에 이 몫보다 많이 들어오는 피해는 크게 줄인다(순식간에 녹지 않게. damage.soakBoss). deck = 차례로 쓰는 공격, deck2 = 반쯤 다친 뒤
 // 등대를 치는 공격(grip · wrap · lunge)은 힘을 모으는 동안 weak만큼(최대 체력의 몫) 맞으면 끊긴다: 끊기면 stun초 휘청인다
 export const VOYAGE_BOSS = Object.freeze({
-  kingCrab: Object.freeze({ hp: 5600, soak: 0.031, radius: 92, size: 1.62, y: -312, sway: 96, touch: 92, enter: 2.2, gap: 0.95, enrage: 46,
+  kingCrab: Object.freeze({ hp: 5600, soak: 0.031, radius: 92, size: 1.62, y: -312, cam: -150, sway: 96, touch: 92, enter: 2.2, gap: 0.95, enrage: 46,
     deck: Object.freeze(['slam', 'grip', 'barrels', 'slam', 'sweep', 'grip', 'surge', 'slam', 'dash']), deck2: Object.freeze(['grip', 'slam', 'barrels', 'dash', 'grip', 'sweep', 'slam', 'surge']),
     grip: Object.freeze({ warn: 1.7, weak: 0.045, hold: 2.6, bite: 3, stun: 2.4 }),
     slam: Object.freeze({ warn: 0.98, again: 0.72, r: 78, reach: 520, stuck: 0.9, lead: 0.3 }),
@@ -172,7 +172,7 @@ export const VOYAGE_BOSS = Object.freeze({
     barrels: Object.freeze({ warn: 1.0, n: 5, every: 0.17, r: 48 }),
     surge: Object.freeze({ warn: 0.85, speed: 196, step: 46, hole: 118, gap: 0.62 }),
     dash: Object.freeze({ sink: 0.6, warn: 1.1, half: 74, run: 0.95, back: 0.7 }) }),
-  kingOcto: Object.freeze({ hp: 33000, soak: 0.027, radius: 96, size: 1.6, y: -318, sway: 64, touch: 94, enter: 2.2, gap: 0.85, enrage: 50,
+  kingOcto: Object.freeze({ hp: 33000, soak: 0.027, radius: 96, size: 1.6, y: -318, cam: -172, sway: 64, touch: 94, enter: 2.2, gap: 0.85, enrage: 50,
     deck: Object.freeze(['slap', 'wrap', 'pillars', 'slap', 'ink', 'wrap', 'slap', 'spin']), deck2: Object.freeze(['wrap', 'spin', 'slap', 'pillars', 'wrap', 'ink', 'slap', 'pillars']),
     wrap: Object.freeze({ warn: 1.2, n: 3, weak: 0.016, hold: 6, bite: 0.8, stun: 2.2 }),
     slap: Object.freeze({ warn: 1.12, n: 2, len: 520, half: 26, stay: 1.1, apart: 158 }),

@@ -3,7 +3,7 @@
 // 인터페이스(renderer.js가 부른다): reset · prewarm(state) · handle(event, state) → 처리했으면 true · update(dt, state, busy)
 //   · addLights(lighting, state) · drawEnemy(enemy, t) → 그렸으면 true(bestiary보다 먼저: 왕거미도 enemy.midboss라 왕밤송이로 그려지지 않게)
 //   · drawUnder(state)(땅: 거미줄 판·그림자) · drawWorld(state)(조명 위: 거미줄 반짝임·발 묶임 실·도깨비불 몸) · drawShots(state)(거미줄 덩이)
-//   · drawTele(state)(예고: 피오 반투명 실루엣보다 먼저) · drawTop(state)(발광 눈·우두머리 왕관) · drawScreen(state, w, h)(왕거미 가장자리 표시)
+//   · drawTele(state)(예고: 피오 반투명 실루엣보다 먼저) · drawTop(state)(발광 눈·우두머리 왕관)
 //   · hidesPlayer(state)(피오가 예고 안이면 true → renderer가 피오 실루엣을 한 번 더 그린다) · killCauses(빈 집합: 처치 연출은 handle이 맡는다)
 // 읽는 상태(계약 §10.2, 없는 값은 설계 수치로 그린다):
 //   spider { phase 'walk'|'aim'|'spit', t(그 단계에서 흐른 초), tx, ty } · state.webs [{ x, y, r, t(흐른 초), life }]
@@ -16,7 +16,7 @@
 import { TAU, clamp, easeOutCubic } from '../core/math.js';
 import { glowSprite } from './particles.js';
 import { addTrauma, addFlash, isOnScreen } from './camera.js';
-import { bxCrownSprite, bxEdgeSpot, bxEdgeBadge, bxEdgeBudget, bxWebShot } from './bestiaryFx.js';
+import { bxCrownSprite, bxWebShot } from './bestiaryFx.js';
 import { BA_R, baLeapPose, baPoseFor, baWalk, drawBossBody, drawBossGlow } from './bossArt.js';
 import { MB_EYES, MB_STEPS, mbBoarEye, mbDrawBoar, mbDrawSpider, mbDrawSpiderling, mbDrawWisp, mbEyeSprite, mbSpiderHeadY, mbSpiderlingBob } from './mobArt.js';
 import { mbDrawBat, mbDrawHopper, mbDrawSpiderEgg, mbDrawStarbug, smBatBob, smHopperEye, smStarbugEye } from './stepMobArt.js';
@@ -272,7 +272,6 @@ export function createNightBeasts({ ctx, camera, particles, sprites, stage = nul
   let flight = NB_GLOB_FLIGHT; // 사건 사이를 재서 맞춘 비행 시간
   const flashes = [];
   for (let i = 0; i < 10; i++) flashes.push({ on: false, t: 0, dur: 1, x: 0, y: 0, r: 0, color: '#fff' });
-  const spot = { x: 0, y: 0, angle: 0, d2: 0 };
   const eyeAt = { x: 0, y: 0 };
 
   function reset() {
@@ -1775,16 +1774,6 @@ export function createNightBeasts({ ctx, camera, particles, sprites, stage = nul
     return false;
   }
 
-  // ── 화면 가장자리: 왕거미(화면 밖이면 붉은 테 배지) ──
-  function drawScreen(state, w, h) {
-    if (bxEdgeBudget.used >= bxEdgeBudget.max) return;
-    const q = findQueen(state);
-    if (q && bxEdgeSpot(camera, w, h, q.x, q.y - 40, spot)) {
-      bxEdgeBadge(ctx, spot.x, spot.y, spot.angle, 'queen', '#ff5a4a', false, false, clock);
-      bxEdgeBudget.used++;
-    }
-  }
-
   return {
     killCauses,
     reset,
@@ -1798,7 +1787,6 @@ export function createNightBeasts({ ctx, camera, particles, sprites, stage = nul
     drawShots,
     drawTele,
     drawTop,
-    drawScreen,
     hidesPlayer,
   };
 }

@@ -25,7 +25,7 @@ const gdRow = (what, order, mark, tail, cause = [], late = 0) => Object.freeze({
 export const GUIDE = Object.freeze({
   // ── 어디서나 ──
   red: gdRow('붉은 곳은 적의 공격입니다', '하늘색 점이 닿지 않게 피하세요', 'self', 1.2),
-  aim: gdRow('금색 테두리가 지금 노리는 적입니다', '보스를 노리려면 가까이 다가가세요', 'hit', 3.4), // 첫 보스: 무엇을 겨누는지(core/aim.js)
+  aim: gdRow('금색 테두리가 지금 노리는 적입니다', '보스 가까이 가서 때리세요', 'hit', 3.4), // 첫 보스: 무엇을 겨누는지(core/aim.js)
   star: gdRow('별똥별이 떨어집니다', '붉은 원 밖으로 나가세요', 'go', 0.1, ['skyStar']),
   twister: gdRow('회오리바람이 지나갑니다', '붉은 길에서 비키세요', 'go', 1.8, ['twister'], 0.85),
   pieceLand: gdRow('별을 주우면 주변 적이 다칩니다', '벌레가 먹기 전에 별을 주우세요', 'go', 6),
@@ -136,7 +136,8 @@ export function guideWatch(state, seen = {}) {
   if (state.phase !== 'playing') return null;
   const boss = gdLast(state);
   const foe = gdMid(state) || boss;
-  if (!seen.aim && foe && foe.state !== 'enter' && !foe.airborne && Math.hypot(foe.x - state.player.x, foe.y - state.player.y) < 360) return 'aim';
+  // 보스가 위쪽 HUD 뒤에 있거나 화면 끝에 걸렸을 때는 기다린다: 금색 테두리가 보여야 이 말이 통한다
+  if (!seen.aim && foe && foe.state !== 'enter' && !foe.airborne && Math.abs(foe.x - state.player.x) < 190 && Math.abs(foe.y - state.player.y) < 280) return 'aim';
   if (boss && boss.state === 'walk' && !boss.airborne && boss.chargeTimer < 2.8 && state.stats.bossFirstCharge && !state.stats.stunned && state.stones.some(stone => !stone.broken)) return 'stone';
   for (const enemy of state.enemies) if (enemy.kind === 'spiderEgg' && !enemy.dead) return 'eggs';
   const pieces = state.stepRun && state.stepRun.pieces;

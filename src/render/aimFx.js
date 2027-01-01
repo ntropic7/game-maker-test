@@ -25,6 +25,13 @@ const AIMX_BODY = Object.freeze({
   imugi: [74, -128, 20],
 });
 
+// 보스의 몸이 차지하는 자리: 가로 반폭 half · 위 top · 아래 bottom(발밑에서)
+export function aimBodyOf(foe) {
+  const [half, top, bottom] = AIMX_BODY[foe.kind === 'boss' ? foe.type : foe.kind] || [foe.radius * 1.4, -foe.radius * 2, foe.radius * 0.4];
+  const s = foe.axScale || 1;
+  return { half: half * s, top: top * s, bottom: bottom * s };
+}
+
 export function createAimFx({ ctx, camera }) {
   let big = null; // 지금 모서리를 두른 보스
   let bigK = 0; // 보이는 정도
@@ -88,13 +95,12 @@ export function createAimFx({ ctx, camera }) {
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     if (big && bigK > 0.01) {
-      const body = AIMX_BODY[big.kind === 'boss' ? big.type : big.kind] || [big.radius * 1.4, -big.radius * 2, big.radius * 0.4];
-      const s = big.axScale || 1;
+      const { half, top, bottom } = aimBodyOf(big);
       const wide = (1 - easeOutCubic(clamp(lockT / 0.22, 0, 1))) * 34 + Math.sin(clock * 5) * 1.6;
       const x = big.x;
       const y = big.y;
       if (isOnScreen(camera, x, y - 50, 190)) {
-        corners(x - body[0] * s - wide, y + body[1] * s - wide, x + body[0] * s + wide, y + body[2] * s + wide, 19);
+        corners(x - half - wide, y + top - wide, x + half + wide, y + bottom + wide, 19);
         ctx.globalAlpha = bigK;
         stroke(7.4, AIMX_INK);
         stroke(4, AIMX_GOLD);

@@ -176,13 +176,13 @@ test('"오늘 밤의 장면" 우선순위: 눈부신 > 이름 있는 주민과 �
   const plain = { t: 95, n: 7, k: 13, tier: 'gold', named: [], kidsAll: false };
   const kids = { t: 160, n: 8, k: 0, tier: 'gold', named: ['bori'], kidsAll: true };
   const scene = extra => applyRun(defaultProfile(), summaryOf(extra)).scene;
-  assert.equal(scene({ goldLog: [plain, named, dazzling], event: { id: 'market', success: true, bestK: 30 } }), '3:21 대폭발 ×2 · 주민 11 · 적 27');
-  assert.equal(scene({ goldLog: [plain, named], event: { id: 'market', success: true, bestK: 30 } }), '2:48 대폭발 · 주민 9 · 적 18');
-  assert.equal(scene({ goldLog: [{ ...named, named: ['rang'] }] }), '2:48 대폭발 · 주민 9 · 적 18');
-  assert.equal(scene({ goldLog: [{ ...named, named: ['bori'] }] }), '2:48 대폭발 · 주민 9 · 적 18');
+  assert.equal(scene({ goldLog: [plain, named, dazzling], event: { id: 'market', success: true, bestK: 30 } }), '대폭발 한 번에 주민 11명 구출, 적 27마리 처치');
+  assert.equal(scene({ goldLog: [plain, named], event: { id: 'market', success: true, bestK: 30 } }), '대폭발 한 번에 주민 9명 구출, 적 18마리 처치');
+  assert.equal(scene({ goldLog: [{ ...named, named: ['rang'] }] }), '대폭발 한 번에 주민 9명 구출, 적 18마리 처치');
+  assert.equal(scene({ goldLog: [{ ...named, named: ['bori'] }] }), '대폭발 한 번에 주민 9명 구출, 적 18마리 처치');
   assert.equal(scene({ goldLog: [kids], event: { id: 'grandkids', success: true } }), '손주 4명 모두 구출', '손주 넷 금빛은 이름 있는 주민 줄보다 사건 줄');
   assert.equal(scene({ goldLog: [plain], event: { id: 'market', success: true, bestK: 31 } }), '장 보러 간 주민 8명 모두 구출') // v0.26 장날 성공 = 장터 사람 모두를 등대로;
-  assert.equal(scene({ goldLog: [plain] }), '1:35 대폭발 · 주민 7 · 적 13');
+  assert.equal(scene({ goldLog: [plain] }), '대폭발 한 번에 주민 7명 구출, 적 13마리 처치');
   assert.equal(scene({ maxBurstKills: 22 }), '폭발 한 번에 22마리 처치');
   assert.equal(scene({ maxBurstKills: 4 }), null);
 });

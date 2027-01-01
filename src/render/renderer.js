@@ -21,7 +21,7 @@ import { createVoyageFx } from './voyageFx.js';
 import { yardScale } from './voyageBake.js';
 import { VOYAGE } from '../core/voyageTable.js';
 import { seaZoom } from '../core/voyageHelm.js';
-import { bdBubble, bdBubbleWidth, bdDraw, bdHand, bdStick } from './markerArt.js';
+import { BD_BOSS, bdBubble, bdBubbleWidth, bdDraw, bdHand, bdStick } from './markerArt.js';
 import { VX_BOOM_FIT, VX_FOE, VX_FORGED, VX_KILL, vxBand, vxBoom, vxBoomFrames, vxColumn, vxDrawBolt, vxHitBeat, vxHitState, vxStruck, vxWarmup } from './vfxArt.js';
 import { createAmbience } from './ambience.js';
 import { createDawnScene } from './dawn.js';
@@ -61,6 +61,7 @@ import { KIT_CAUSE_WEAPON, KIT_ELEMENT_BY_ID, fusedEl } from '../core/kit.js';
 import { createStepFx } from './stepFx.js';
 import { createMoveFx } from './moveFx.js';
 import { createAimFx } from './aimFx.js';
+import { createBossPane } from './bossPane.js';
 import { createGuideFx } from './guideFx.js';
 import { stepLook } from './stepLook.js';
 import { BA_R, baLeapPose, baPoseFor, baWalk, baWalkCue, drawBossBody, drawBossGlow, bossArtScale, bossArtWarm } from './bossArt.js';
@@ -69,6 +70,9 @@ import { GROWTH_COPY } from '../core/growthCopy.js';
 
 const TITLE_WORLD = NIGHTS.orchard.world; // 타이틀(마을)은 언제나 과수원
 const CAMERA_LIFT = 40; // 화면 가운데 = 발에서 이만큼 위(위쪽 HUD 몫을 뺀 싸움터의 가운데에 몸이 선다)
+// v0.40 보스전에는 위쪽에 보스 체력 막대가 한 줄 더 붙어, 위에 선 보스가 그 뒤로 숨었다. 막대 아래로 남는 싸움터의 가운데에 주인공이 서게 그만큼 더 내린다.
+// 보스 쪽으로 당기는 것이 아니다: 보스가 어디로 가든 주인공 자리는 그대로다(오너 테스트 #9 "화면중심은 캐릭터가 되어야")
+const CAMERA_BOSS_LIFT = 44;
 const GHOST_ALPHA = 0.84; // 등대 · 나무 · 보스 뒤에 있거나 예고 안에 선 주인공. 0.6은 진화 무기가 여럿일 때 묻혔다
 // 주인공이 뒤에 서면 가려지는 사물의 [가로 반폭, 높이]
 const HIDE_BOX = { tree: [30, 40], house: [30, 40], nest: [30, 40], elder: [70, 120], windmill: [26, 100], pavilion: [48, 70], stall: [36, 34], hay: [20, 26] };
@@ -155,6 +159,7 @@ export function createRenderer(canvas) {
   const stepFx = createStepFx({ ctx, camera, particles });
   const moveFx = createMoveFx({ ctx, camera, particles }); // v0.33 보스 특기(단계마다 다르다)
   const aimFx = createAimFx({ ctx, camera }); // v0.40 금빛 과녁과 하늘빛 점
+  const bossPane = createBossPane({ ctx, camera }); // v0.40 내 이펙트가 덮어도 보스가 비쳐 보인다
   const guideFx = createGuideFx({ ctx, camera }); // v0.40 처음 겪는 공격의 안내(갈 곳 · 때릴 곳)
   let seaBoss = null; // v0.35 바다의 보스 셋(voyageBossFx.js). 항해하는 밤에만 있다
   // v0.22 움직임 줄이기: 기기 설정(prefers-reduced-motion) 또는 게임 설정 "화면 흔들림" 끔(main.js가 흔들림을 0으로 지우는 것을 보고 안다).
@@ -373,7 +378,8 @@ export function createRenderer(canvas) {
 
   // v0.36 시험장: 아래를 덮은 판의 위 끝(CSS px). 남은 자리의 가운데에 주인공이 오게 카메라를 내린다
   let liftTop = 0;
-  const viewLift = () => CAMERA_LIFT - (liftTop ? (cssHeight / 2 - (62 + liftTop) / 2) / camera.zoom : 0);
+  let bossLean = 0; // 보스전에 들어선 만큼(bossStage view().lean)
+  const viewLift = () => CAMERA_LIFT + CAMERA_BOSS_LIFT * (liftTop ? 0 : bossLean) - (liftTop ? (cssHeight / 2 - (62 + liftTop) / 2) / camera.zoom : 0);
   function setMode(next, state) {
     mode = next;
     if (next === 'night' && state) {
@@ -841,6 +847,7 @@ export function createRenderer(canvas) {
 
   let bankText = null; // 마지막 귀환 숫자(×N)
   let hudInsetNow = 0; // 위쪽 HUD의 아래 끝(px, main.js가 잰다)
+  let bossBehind = false; // 보스가 위쪽 HUD 뒤에 서 있다(render)
   function homecomingBurst(event, state) {
     const p = particles;
     const gold = Boolean(event.gold) && !event.echo;
@@ -1307,9 +1314,17 @@ export function createRenderer(canvas) {
   }
 
   // 가까이 있는 막 보스(살아 있고 주인공 둘레 화면 1.5배 안): 보스전 배율로 물러난다. 마지막 보스는 state.boss 길이 맡는다
+  // 지금 싸우는 보스(마지막 보스 · 막 보스 · 바다 보스)
+  function bossNow(state) {
+    if (state.boss && state.boss.state !== 'dead') return state.boss;
+    const d = state.director;
+    if (!d) return null;
+    const alive = e => e && !e.dead && e.kind !== 'boss' && Number.isFinite(e.x) && Number.isFinite(e.y);
+    return alive(d.actBossRef) ? d.actBossRef : alive(d.midboss) ? d.midboss : null;
+  }
   function actBossNear(state) {
-    const ref = state.actBoss && state.director ? state.director.actBossRef : null;
-    if (!ref || ref.dead || ref.kind === 'boss' || !Number.isFinite(ref.x) || !Number.isFinite(ref.y)) return null;
+    const ref = bossNow(state);
+    if (!ref || ref === state.boss) return null;
     const pl = state.player;
     return Math.abs(ref.x - pl.x) <= camera.viewW * 0.75 && Math.abs(ref.y - pl.y) <= camera.viewH * 0.75 ? ref : null;
   }
@@ -2203,7 +2218,6 @@ export function createRenderer(canvas) {
         golden.drawScreen(state, w, h);
         drawIndicators(state, w, h);
         bestiary.drawScreen(state, w, h);
-        beasts.drawScreen(state, w, h); // v0.21 왕거미(위협)
         seals.drawScreen(state, w, h); // v0.21 봉인 상자·부엉이 둥지(상자 표시보다 먼저)
         pickupFx.drawScreen(state, w, h);
         arsenal.drawScreen(state, w, h);
@@ -2267,7 +2281,7 @@ export function createRenderer(canvas) {
   }
   function drawIndicators(state, w, h) {
     const margin = 28;
-    const top = 70;
+    const topEdge = 70;
     const lh = state.lighthouse;
     const sea = Boolean(state.voyage); // 바다에서는 등대가 언제나 화면 안에 있다: 보스와 먼바다에 모여 있는 사람들을 가리킨다
     // 등대 화살표는 화면 밖이면 항상 보인다. 첫 맡기기 전(줄이 있을 때) 맥동하고,
@@ -2289,16 +2303,15 @@ export function createRenderer(canvas) {
       seen.add(key);
       items.push({ look: villager.named || 'folk', x: villager.x, y: villager.y - 10, color: villager.status === 'dropped' ? '#ffffff' : '#ffc860', named: villager.named, dot: true });
     }
-    const boss = state.boss;
-    const act = state.actBoss && state.director ? state.director.actBossRef : null; // 1 · 2막 보스도 화면 밖이면 가리킨다(카메라는 주인공만 따라간다)
-    if (boss && boss.state !== 'dead') items.push({ look: 'boss', x: boss.x, y: boss.y - 40, color: '#ff5a4a' });
-    else if (act && !act.dead) items.push({ look: 'boss', x: act.x, y: act.y - 40, color: '#ff5a4a' });
+    const boss = bossNow(state); // 1 · 2막 보스도 화면 밖이면 가리킨다(카메라는 주인공만 따라간다)
+    if (boss) items.push({ look: BD_BOSS[boss.type || boss.kind] || 'boss', x: boss.x, y: boss.y - 40, color: '#ff5a4a', under: true, size: 1.24 });
     // v0.21 §5.1 봉인 도둑 부엉이: 화면 밖에서 오는 쪽을 주황으로 맥동해 가리킨다(떠나는 도둑은 빼고)
     for (const enemy of state.enemies) {
       if (enemy.thief && !enemy.dead && enemy.state !== 'leave') items.push({ look: 'thief', x: enemy.x, y: enemy.y - 30, color: '#ff9a3c', pulse: true });
     }
     for (const item of items) {
       const s = worldToScreen(camera, item.x, item.y);
+      const top = item.under ? Math.max(topEdge, hudInsetNow + 22) : topEdge; // 보스는 위쪽 HUD 뒤에 서도 화면 밖으로 친다: HUD 바로 아래에서 가리킨다(v0.40)
       if (s.x > margin && s.x < w - margin && s.y > top && s.y < h - margin) continue;
       const cx = w / 2;
       const cy = (h + top) / 2;
@@ -2317,7 +2330,7 @@ export function createRenderer(canvas) {
         ctx.globalAlpha = 1;
       }
       // v0.29 민무늬 점 · 화살 대신 그 모습이 든 배지(markerArt.js)
-      bdDraw(ctx, item.look, item.color, x, y, Math.atan2(dy, dx), pulse * (item.dot && !item.named ? 0.84 : 1));
+      bdDraw(ctx, item.look, item.color, x, y, Math.atan2(dy, dx), pulse * (item.size || (item.dot && !item.named ? 0.84 : 1)));
       if (item.n) { // 몇 명
         ctx.font = '800 13px Afterlight, "Noto Sans KR", sans-serif';
         ctx.textAlign = 'center';
@@ -2335,7 +2348,7 @@ export function createRenderer(canvas) {
         ctx.drawImage(kiCanvas(item.fuse.weapon, item.fuse.el), x - (dx / d) * 30 - s / 2, y - (dy / d) * 30 - s / 2, s, s);
       }
     }
-    if (!sea) festival.drawIndicators(state, w, h, top);
+    if (!sea) festival.drawIndicators(state, w, h, topEdge);
   }
 
   // 쓰러짐: 등불이 깜빡이며 꺼지고, 색이 빠지고, 어둠이 피오 쪽으로 조여 온다.
@@ -2432,6 +2445,7 @@ export function createRenderer(canvas) {
     stage.calm(prefersReduced || shakeOff || Boolean(options.reduceMotion));
     stage.update(dt, night ? state : null, Boolean(night && state.phase !== 'ended' && ((state.boss && state.boss.state !== 'dead') || actBossNear(state))));
     const cine = stage.view();
+    bossLean = night ? cine.lean : 0;
     bossShot = cine.on && cine.follow > 0.25;
     const calmDawn = prefersReduced || shakeOff || Boolean(options.reduceMotion);
     const dawnShot = night && dawnScene.active() ? dawnScene.shot(state.player, clock, cssHeight, camera.baseZoom, calmDawn) : null;
@@ -2529,6 +2543,10 @@ export function createRenderer(canvas) {
       camera.x = lerp(camera.x, cine.x, cine.follow);
       camera.y = lerp(camera.y, cine.y, cine.follow);
     }
+    // v0.40 보스가 위쪽 HUD 뒤에 섰나: main.js가 그동안 HUD를 옅게 해 보스와 과녁이 비친다. 들고 날 때 깜빡이지 않게 나가는 문턱을 더 아래에 둔다
+    const hid = fight && !bossShot ? bossNow(state) : null;
+    const hidAt = hid && !hid.airborne ? worldToScreen(camera, hid.x, hid.y - 40) : null;
+    bossBehind = Boolean(hidAt) && hidAt.x > 0 && hidAt.x < cssWidth && hidAt.y > -50 && hidAt.y < hudInsetNow + (bossBehind ? 46 : 16);
 
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.globalAlpha = 1;
@@ -2647,6 +2665,7 @@ export function createRenderer(canvas) {
       moveFx.drawWorld(state);
       if (seaBoss) seaBoss.drawWorld(state);
       if (!bossShot) {
+        bossPane.grab(bossNow(state), pixelRatio);
         emberFx.drawWorld(state); // v0.27 불씨 능력(불길 · 불덩이 · 빛 화살 …)
         formFx.drawWorld(state); // v0.27 둘째 진화(불구덩이 · 번개 그물 · 포탄 · 던지는 등불 …)
         toolFx.drawWorld(state); // v0.28 새 무기 · 속성
@@ -2691,6 +2710,7 @@ export function createRenderer(canvas) {
     }
     lap('bursts');
     particles.draw(ctx, 'over');
+    bossPane.put();
     if (fight) { golden.drawOverParticles(state); numbers.draw(); }
     if (night) {
       if (!bossShot && fight && cine.dark <= 0) drawCaravanTop(state);
@@ -2809,6 +2829,7 @@ export function createRenderer(canvas) {
       return worldOf(night).ready(until);
     },
     setLift(top) { liftTop = top; },
+    bossBehind: () => bossBehind,
     setHitNumbers(on) { numbers.setEnabled(on); }, // 설정의 '피해 숫자'
     fusing: () => Boolean(evoFx.fusing()), // 진화 · 각성하는 순간을 보여 주는 중인가(그동안 공격 안내는 기다린다)
     handleEvent,

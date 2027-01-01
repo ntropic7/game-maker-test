@@ -1875,11 +1875,6 @@ export function createBestiaryFx({ ctx, camera, particles, sprites, carried = nu
         used++;
       }
     }
-    const king = used < max ? findKing(state) : null;
-    if (king && !king.dead && bxEdgeSpot(camera, w, h, king.x, king.y - 40, spot)) {
-      bxEdgeBadge(ctx, spot.x, spot.y, spot.angle, 'king', '#ff5a4a', false, false, clock);
-      used++;
-    }
     // 기어가는 빛갉이: 등대가 화면 밖이거나 멀리 있을 때 가장 가까운 하나(갉기 시작하면 등대 표시가 붉어진다)
     if (used < 2) {
       let best = null;

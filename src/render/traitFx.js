@@ -113,7 +113,10 @@ export function createTraitFx({ ctx, camera, particles, strikes }) {
         const age = t - (enemy.iceAt || 0);
         const left = enemy.frozenUntil - t;
         afIcePut(ctx, x + (left < 0.25 ? Math.sin(clock * 80) * 1.2 : 0), y, r, age < 0.12 ? 1.34 - 0.34 * (age / 0.12) : 1, enemy.id, 0.94);
-      } else if (fused) afFusePut(ctx, x, y, r, clamp((t - enemy.fuseAt) / Math.max(0.05, enemy.fuseEnd - enemy.fuseAt), 0, 1), clock);
+      } else if (fused) { // 보스의 큰 몸에서는 작고 옅게: 쉬지 않고 불씨가 붙어 얼굴이 하얗게 떠 있었다(v0.40)
+        const big = enemy.midboss || enemy.kind === 'boss';
+        afFusePut(ctx, x, y, r * (big ? 0.56 : 1), clamp((t - enemy.fuseAt) / Math.max(0.05, enemy.fuseEnd - enemy.fuseAt), 0, 1), clock, big ? 0.5 : 1);
+      }
       else if (fire && (enemy.midboss || enemy.kind === 'boss')) bossFire(enemy, clamp((enemy.burnUntil - t) / 0.3, 0.3, 1));
       else if (fire) { // 떼가 한꺼번에 타면 몇만 크게 타고 나머지는 작게: 불기둥이 벽처럼 서지 않게
         burning++;

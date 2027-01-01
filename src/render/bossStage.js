@@ -97,7 +97,7 @@ export function createBossStage({ ctx, camera, particles }) {
   const out = [];
   const cueNow = { alt: 0, sink: 0, eyes: 1, heat: 1, open: 0, mode: 'still', k: 0, sx: 1, sy: 1, dy: 0, lean: 0, shadow: 1, walk: 0, go: 0 };
   const hidden = { ...cueNow, alt: 6000, eyes: 0, heat: 0, shadow: 0 };
-  const viewNow = { on: false, follow: 0, x: 0, y: 0, zoom: 1, dark: 0, fight: 1 };
+  const viewNow = { on: false, follow: 0, x: 0, y: 0, zoom: 1, dark: 0, fight: 1, lean: 0 };
 
   function reset() {
     intro = null;
@@ -459,6 +459,7 @@ export function createBossStage({ ctx, camera, particles }) {
     v.zoom = 1;
     v.dark = 0;
     v.fight = lerp(1, BS_FIGHT_ZOOM, fight);
+    v.lean = fight; // 보스전에 들어선 만큼(0 → 1): 위쪽에 막대가 붙은 만큼 화면을 내려 잡는다(renderer viewLift)
     if (intro) {
       const sc = intro;
       const { pan, reveal, hold } = sc.tm;

@@ -113,8 +113,9 @@ export function createGuide({ store, allowed, held, onOpen, onSettle, onClose })
       wait = null;
       pace = 1;
     },
-    clear() {
-      data = { seen: {}, owed: {}, on: true };
+    // seen = 이미 본 것으로 칠 안내(시험 · 확인 도구)
+    clear(seen = {}) {
+      data = { seen: { ...seen }, owed: {}, on: true };
       write();
     },
     // 설정의 "처음 보는 것 설명"과 함께 켜지고 꺼진다
