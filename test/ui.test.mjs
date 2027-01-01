@@ -4265,7 +4265,14 @@ for (const [width, height] of [[320, 568], [412, 915], [749, 702]]) {
       await page.click('#tab-set');
       const sw = '[data-toggle="meet"]';
       assert.equal(await page.getAttribute(sw, 'aria-checked'), 'true');
-      assert.match(await page.textContent(sw), /처음 보는 것 안내/);
+      assert.match(await page.textContent(sw), /처음 보는 적 안내/);
+      // v0.40 공격 안내는 따로 끈다: 예전에 적 카드를 꺼 둔 사람에게도 보스 공격은 알려 준다
+      const atk = '[data-toggle="guide"]';
+      assert.match(await page.textContent(atk), /처음 보는 공격 안내/);
+      await page.click(atk);
+      assert.deepEqual([await page.getAttribute(atk, 'aria-checked'), await page.getAttribute(sw, 'aria-checked'), await page.evaluate(() => JSON.parse(localStorage.getItem('afterlight-guide-v1')).on)], ['false', 'true', false]);
+      await page.click(atk);
+      assert.deepEqual(await overflowX(page), [], '설정 가로 넘침');
       const swRect = (await rects(page, [sw]))[0];
       assert.ok(swRect.h >= 44, `스위치 ${JSON.stringify(swRect)}`);
       await page.click(sw);

@@ -123,7 +123,8 @@ export function createGuide({ store, allowed, held, onOpen, onSettle, onClose })
       data = { seen: { ...seen }, owed: {}, on: true };
       write();
     },
-    // 설정의 "처음 보는 것 설명"과 함께 켜지고 꺼진다
+    // 설정의 "처음 보는 공격 안내". 적 카드("처음 보는 적 안내")와 따로다: 카드는 판을 멈추고, 이 안내는 멈추지 않는다
+    on: () => data.on,
     setOn(on) {
       data.on = on;
       write();

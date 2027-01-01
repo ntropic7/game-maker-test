@@ -90564,10 +90564,18 @@ function guideWatch(state, seen = {}) {
   return null;
 }
 
+// 그 공격을 하는 보스. 과수원 5단계의 마지막 싸움에는 장수풍뎅이와 왕밤송이가 함께 있다
+const GD_BEETLE = new Set(GUIDE_BOOK.beetle);
+function gdOwner(state, id, event) {
+  const mb = gdMid(state);
+  const boss = gdLast(state);
+  if (!mb || !boss) return mb || boss;
+  if (event && event.type === 'bossLeap') return event.id === mb.id ? mb : boss;
+  return GD_BEETLE.has(id) ? boss : mb;
+}
 function guideOpen(state, id, event = null) {
   const { tail } = GUIDE[id];
-  const mb = gdMid(state);
-  return { id, at: state.t, until: state.t + ((event && event.dur) || 0) + tail, boss: mb || gdLast(state), spot: null, found: -1, side: 0 };
+  return { id, at: state.t, until: state.t + ((event && event.dur) || 0) + tail, boss: gdOwner(state, id, event), spot: null, found: -1, side: 0 };
 }
 
 const gdParts = g => (g.boss && g.boss.part ? g.boss.part.filter(part => !part.dead) : []);
@@ -91858,7 +91866,7 @@ function uiCodexView(profile, opts = {}) {
   }).join('');
   // 처음 보는 것 설명 켜기/끄기(판 밖에서도 바꿀 수 있게. 멈춤 설정과 같은 값)
   const toggle = typeof opts.meetOn === 'boolean'
-    ? `<button class="switch cx-meet-switch" id="codex-meet-toggle" type="button" role="switch" data-meet-toggle="1" aria-checked="${opts.meetOn}"><span>처음 보는 것 안내</span><i class="knob" aria-hidden="true"></i></button>`
+    ? `<button class="switch cx-meet-switch" id="codex-meet-toggle" type="button" role="switch" data-meet-toggle="1" aria-checked="${opts.meetOn}"><span>처음 보는 적 안내</span><i class="knob" aria-hidden="true"></i></button>`
     : '';
   return `<section class="cx-block" data-codex="records"><h3 class="cx-head">기록</h3>
       <div class="records" aria-label="기록">
@@ -99279,9 +99287,9 @@ function createUI(root, handlers) {
   }
 
   // ── 소리 설정 스위치 ──
-  // v0.23 처음 보는 것 설명(카드) 켜기/끄기: main.js가 settings.meet을 줄 때만(하네스는 옛 네 칸)
+  // v0.23 처음 보는 적 카드, v0.40 처음 보는 공격의 안내: main.js가 settings.meet · guide를 줄 때만(하네스는 옛 네 칸)
   function switchesBlock(settings) {
-    const list = [['music', '음악'], ['sfx', '효과음'], ['shake', '화면 흔들림'], ['vibrate', '진동'], ...('numbers' in settings ? [['numbers', '피해 숫자']] : []), ...('meet' in settings ? [['meet', '처음 보는 것 안내']] : [])];
+    const list = [['music', '음악'], ['sfx', '효과음'], ['shake', '화면 흔들림'], ['vibrate', '진동'], ...('numbers' in settings ? [['numbers', '피해 숫자']] : []), ...('meet' in settings ? [['meet', '처음 보는 적 안내']] : []), ...('guide' in settings ? [['guide', '처음 보는 공격 안내']] : [])];
     return `<div class="switches">
       ${list.map(([key, label]) => `
         <button class="switch" type="button" role="switch" data-toggle="${key}" aria-checked="${Boolean(settings[key])}">
@@ -100549,7 +100557,8 @@ function createGuide({ store, allowed, held, onOpen, onSettle, onClose }) {
       data = { seen: { ...seen }, owed: {}, on: true };
       write();
     },
-    // 설정의 "처음 보는 것 설명"과 함께 켜지고 꺼진다
+    // 설정의 "처음 보는 공격 안내". 적 카드("처음 보는 적 안내")와 따로다: 카드는 판을 멈추고, 이 안내는 멈추지 않는다
+    on: () => data.on,
     setOn(on) {
       data.on = on;
       write();
@@ -100804,6 +100813,10 @@ const ui = createUI(root, {
       meetSetOn(Boolean(value));
       return;
     }
+    if (key === 'guide') { // v0.40 처음 겪는 공격의 안내(guidePlay.js가 저장한다)
+      guide.setOn(Boolean(value));
+      return;
+    }
     profile.settings[key] = value;
     if (key === 'music') audio.setMusic(value);
     if (key === 'sfx') audio.setSfx(value);
@@ -101034,8 +101047,8 @@ function pause(value) {
   root.classList.toggle('paused', paused);
   // 일시정지 중에는 음악을 끄지 않고 낮게 걸러 들려준다(탭 숨김일 때만 오디오 전체를 멈춘다).
   if (paused) {
-    // v0.23 설정에 "처음 보는 것 설명"(카드 저장의 켜짐)
-    ui.showPause({ ...profile.settings, meet: meetData.on });
+    // v0.23 설정에 "처음 보는 적 안내"(카드 저장의 켜짐), v0.40 "처음 보는 공격 안내"
+    ui.showPause({ ...profile.settings, meet: meetData.on, guide: guide.on() });
     audio.setFocus(true);
   } else {
     ui.clearScreen();
@@ -101168,7 +101181,6 @@ function meetReset() {
 function meetSetOn(on) {
   meetData.on = on;
   uiMeetWrite(store, meetData);
-  guide.setOn(on); // v0.40 공격 안내도 함께
   if (!on) {
     meet.queue = [];
     if (meet.open) meetClose();
@@ -101751,7 +101763,7 @@ globalThis.__afterlight = {
   },
   // v0.23 처음 보는 것: { on, seen, queue, open, index, total } · 켜기/끄기(설정과 같은 길) · 판 기록 저장 목록 [{ at, bytes }]
   meet: () => ({ on: meetData.on, seen: Object.keys(meetData.seen), queue: meet.queue.map(ev => ev.key), open: meet.open ? meet.open.key : null, index: meet.index, total: meet.batch.length, lastAt: meet.lastAt }),
-  setMeet: on => { meetSetOn(Boolean(on)); return meetData.on; },
+  setMeet: on => { meetSetOn(Boolean(on)); guide.setOn(Boolean(on)); return meetData.on; }, // 시험에서는 공격 안내까지 한 번에
   // 테스트용: 이야기 자동 열림을 끈다(false = 모두 본 것으로 적고 열린 창을 닫는다) · 켠다(true = 하나도 안 본 것으로). 이야기를 보는 테스트만 켠다
   setStory: on => { ui.closeStory(); storySeen = on ? {} : uiStoryAll(); uiStoryWrite(store, storySeen); return !storySeen.intro; },
   story: (chapters = ['intro'], mode = 'replay') => { ui.showStory(chapters, mode); return ui.storyOpen(); },

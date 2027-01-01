@@ -339,3 +339,27 @@ test('첫 보스가 곁에 오면 금색 테두리가 무엇인지 한 번 알�
   Object.assign(mb, { state: 'walk', x: state.player.x + 900 });
   assert.equal(guideWatch(state), null, '멀리 있으면 아직 알리지 않는다');
 });
+
+// 과수원 5단계의 마지막 싸움: 장수풍뎅이 곁에 왕밤송이가 함께 선다(boss.js enterPhase2)
+test('두 보스가 함께 있으면 안내는 그 공격을 하는 보스에게 붙는다', () => {
+  const state = quietNight({ seed: 3, firstNight: false, night: 'orchard', step: 5, difficulty: 'deep', experiment: 'bullets' });
+  spawnBoss(state);
+  const beetle = state.boss;
+  const burr = spawnMidboss(state, 'kingBurr', { guest: true, hpScale: 0.5 });
+  Object.assign(beetle, { state: 'stun', timer: 2 });
+  Object.assign(burr, { state: 'walk', timer: 0 });
+  const stun = guideOpen(state, 'stun', { type: 'bossStun', dur: 2 });
+  assert.equal(stun.boss, beetle, '기절한 것은 장수풍뎅이다');
+  assert.ok(guideLive(state, stun));
+  guideSpot(state, stun);
+  assert.deepEqual(stun.spot.spots.map(spot => spot.x), [beetle.x], '때릴 곳도 장수풍뎅이다');
+  for (const id of GUIDE_BOOK.beetle) assert.equal(guideOpen(state, id).boss, beetle, id);
+  for (const id of ['roll', 'nova', 'spiral', 'thorns']) assert.equal(guideOpen(state, id).boss, burr, id);
+  // 내리찍기는 둘 다 한다: 사건의 id로 가른다
+  assert.equal(guideOpen(state, 'leap', { type: 'bossLeap', id: burr.id, dur: 1 }).boss, burr);
+  assert.equal(guideOpen(state, 'leap', { type: 'bossLeap', id: beetle.id, dur: 1 }).boss, beetle);
+  // 함께 온 왕밤송이가 쓰러져도 장수풍뎅이의 안내는 이어진다
+  burr.dead = true;
+  assert.ok(guideLive(state, stun));
+  assert.equal(guideOpen(state, 'roll').boss, beetle, '하나만 남으면 남은 보스');
+});

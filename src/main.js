@@ -242,6 +242,10 @@ const ui = createUI(root, {
       meetSetOn(Boolean(value));
       return;
     }
+    if (key === 'guide') { // v0.40 처음 겪는 공격의 안내(guidePlay.js가 저장한다)
+      guide.setOn(Boolean(value));
+      return;
+    }
     profile.settings[key] = value;
     if (key === 'music') audio.setMusic(value);
     if (key === 'sfx') audio.setSfx(value);
@@ -472,8 +476,8 @@ function pause(value) {
   root.classList.toggle('paused', paused);
   // 일시정지 중에는 음악을 끄지 않고 낮게 걸러 들려준다(탭 숨김일 때만 오디오 전체를 멈춘다).
   if (paused) {
-    // v0.23 설정에 "처음 보는 것 설명"(카드 저장의 켜짐)
-    ui.showPause({ ...profile.settings, meet: meetData.on });
+    // v0.23 설정에 "처음 보는 적 안내"(카드 저장의 켜짐), v0.40 "처음 보는 공격 안내"
+    ui.showPause({ ...profile.settings, meet: meetData.on, guide: guide.on() });
     audio.setFocus(true);
   } else {
     ui.clearScreen();
@@ -606,7 +610,6 @@ function meetReset() {
 function meetSetOn(on) {
   meetData.on = on;
   uiMeetWrite(store, meetData);
-  guide.setOn(on); // v0.40 공격 안내도 함께
   if (!on) {
     meet.queue = [];
     if (meet.open) meetClose();
@@ -1189,7 +1192,7 @@ globalThis.__afterlight = {
   },
   // v0.23 처음 보는 것: { on, seen, queue, open, index, total } · 켜기/끄기(설정과 같은 길) · 판 기록 저장 목록 [{ at, bytes }]
   meet: () => ({ on: meetData.on, seen: Object.keys(meetData.seen), queue: meet.queue.map(ev => ev.key), open: meet.open ? meet.open.key : null, index: meet.index, total: meet.batch.length, lastAt: meet.lastAt }),
-  setMeet: on => { meetSetOn(Boolean(on)); return meetData.on; },
+  setMeet: on => { meetSetOn(Boolean(on)); guide.setOn(Boolean(on)); return meetData.on; }, // 시험에서는 공격 안내까지 한 번에
   // 테스트용: 이야기 자동 열림을 끈다(false = 모두 본 것으로 적고 열린 창을 닫는다) · 켠다(true = 하나도 안 본 것으로). 이야기를 보는 테스트만 켠다
   setStory: on => { ui.closeStory(); storySeen = on ? {} : uiStoryAll(); uiStoryWrite(store, storySeen); return !storySeen.intro; },
   story: (chapters = ['intro'], mode = 'replay') => { ui.showStory(chapters, mode); return ui.storyOpen(); },

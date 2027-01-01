@@ -148,10 +148,18 @@ export function guideWatch(state, seen = {}) {
   return null;
 }
 
+// 그 공격을 하는 보스. 과수원 5단계의 마지막 싸움에는 장수풍뎅이와 왕밤송이가 함께 있다
+const GD_BEETLE = new Set(GUIDE_BOOK.beetle);
+function gdOwner(state, id, event) {
+  const mb = gdMid(state);
+  const boss = gdLast(state);
+  if (!mb || !boss) return mb || boss;
+  if (event && event.type === 'bossLeap') return event.id === mb.id ? mb : boss;
+  return GD_BEETLE.has(id) ? boss : mb;
+}
 export function guideOpen(state, id, event = null) {
   const { tail } = GUIDE[id];
-  const mb = gdMid(state);
-  return { id, at: state.t, until: state.t + ((event && event.dur) || 0) + tail, boss: mb || gdLast(state), spot: null, found: -1, side: 0 };
+  return { id, at: state.t, until: state.t + ((event && event.dur) || 0) + tail, boss: gdOwner(state, id, event), spot: null, found: -1, side: 0 };
 }
 
 const gdParts = g => (g.boss && g.boss.part ? g.boss.part.filter(part => !part.dead) : []);
