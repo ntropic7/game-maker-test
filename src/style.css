@@ -2196,6 +2196,8 @@ button.stb-row:active { transform: translateY(2px); }
 .kb.empty.e { width: 24px; height: 24px; border-radius: 50%; }
 .kb.empty.shut { display: grid; place-items: center; width: 17px; height: 24px; color: #8b97d8; }
 .kb.empty.shut svg { width: 13px; height: 13px; }
+.kb.empty.new { animation: kb-new 0.8s ease-in-out 6; } /* v0.39 보스를 잡아 방금 열린 칸 */
+@keyframes kb-new { 50% { transform: scale(1.24); box-shadow: inset 0 0 0 2px #fff3c4, 0 0 12px 3px rgba(255, 220, 140, 0.9); } }
 @media (max-width: 380px) {
   .bs-slot.kb { width: 26px; height: 26px; }
 

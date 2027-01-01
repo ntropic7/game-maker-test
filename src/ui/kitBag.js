@@ -33,7 +33,7 @@ const uiKbVillage = items => [...(items.lighthouse || []), ...(items.caravan || 
 
 // ── HUD 줄: 기본 무기 + 네 칸 | 속성 두 칸 | 불씨 능력. 빈 칸은 앞으로 채울 자리, 자물쇠 칸은 보스를 잡으면 열리는 자리(v0.39) ──
 const uiKbOpen = slots => Math.min(slots.weapon, slots.open ?? slots.weapon); // 지금 열린 무기 칸
-export function uiKitStrip(items, { powers = [], title = '보스 능력' } = {}) {
+export function uiKitStrip(items, { powers = [], title = '보스 능력', opened = false } = {}) {
   const trialId = items.trial ? items.trial.id : null;
   const mini = item => {
     const pips = item.fused ? '' : `<span class="bs-pips${item.max >= 5 ? ' p5' : ''}">${Array.from({ length: Math.min(5, item.max) }, (_, i) => `<i${i < item.level ? ' class="on"' : ''}></i>`).join('')}</span>`;
@@ -46,7 +46,7 @@ export function uiKitStrip(items, { powers = [], title = '보스 능력' } = {})
   const free = Math.max(0, uiKbOpen(items.slots) - used);
   const shut = Math.max(0, items.slots.weapon - Math.max(used, uiKbOpen(items.slots)));
   const freeEl = Math.max(0, items.slots.element - items.elements.length);
-  const hole = (n, cls) => Array.from({ length: n }, () => `<i class="kb empty ${cls}"></i>`).join('');
+  const hole = (n, cls) => Array.from({ length: n }, (_, i) => `<i class="kb empty ${cls}${opened && cls === 'w' && i === n - 1 ? ' new' : ''}"></i>`).join(''); // opened = 방금 열린 칸이 반짝인다
   const embers = powers.length ? `<i class="bs-sep"></i><span class="bs-group bs-embers">${powers.map(p => `<i class="bs-slot em" data-ember="${uiEsc(p.id)}">${icon(`em-${p.id}`)}</i>`).join('')}</span>` : '';
   const html = `<span class="bs-group kb-weapons">${[...own, ...rest].map(mini).join('')}${hole(free, 'w')}${Array.from({ length: shut }, () => `<i class="kb empty shut">${icon('lock')}</i>`).join('')}</span><i class="bs-sep"></i><span class="bs-group kb-elements">${items.elements.map(mini).join('')}${hole(freeEl, 'e')}</span>${embers}`;
   const words = [...items.weapons, ...items.elements].map(item => `${item.name} ${uiKbWord(item)}`);

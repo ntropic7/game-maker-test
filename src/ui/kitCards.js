@@ -74,7 +74,7 @@ export function uiKitWindow(offer) {
   if (offer.some(card => card.start)) return 'start';
   return offer.some(card => card.gold) ? 'gold' : 'level';
 }
-const UI_KIT_TITLE = { start: '무기를 고르세요', fuse: '무기 진화', gold: '황금 카드', level: '레벨 업' };
+const UI_KIT_TITLE = { start: '하나를 고르세요', fuse: '무기 진화', gold: '황금 카드', level: '레벨 업' };
 // evo = kitHud().evo { used, max }: 한 판에 진화할 수 있는 수가 정해져 있으면 몇 번째를 고르는 중인지 제목 옆에 적는다
 export function uiKitMarkup(offer, { mode, level = 0, order = '', reroll = '', later = false, evo = null }) {
   const title = mode === 'level' && level ? `레벨 ${level}` : UI_KIT_TITLE[mode];
