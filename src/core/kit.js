@@ -8,8 +8,8 @@ import { PIO_WEAPONS, DAOL_WEAPONS, BUILDER, THREAD, PLAYER } from './config.js'
 export const KIT_WEAPON_SLOTS = 4; // 기본 무기 말고 네 칸(v0.39 처음에는 KIT_SLOT_FROM칸만 열려 있다)
 export const KIT_SLOT_FROM = 2; // 처음 열린 무기 칸. 보스를 쓰러뜨릴 때마다 하나씩 열린다(오너 테스트 #15 "거의 첫보스전에 다모아서 의미가없는듯")
 export const KIT_ELEMENT_SLOTS = 2;
-export const KIT_GEAR_SLOTS = 3;
-export const KIT_VILLAGE_SLOTS = 3;
+export const KIT_GEAR_SLOTS = 4; // v0.39 세 장의 종류가 늘 달라서 장비와 마을이 전보다 자주 나온다: 칸을 하나씩 늘려 고를 것이 바닥나지 않게 한다
+export const KIT_VILLAGE_SLOTS = 4;
 export const KIT_WEAPON_MAX = 5;
 export const KIT_ELEMENT_MAX = 3;
 

@@ -30,7 +30,7 @@ import { shellsInReach, breakShell, noteCaptivesBanked, v22Text, shellKind } fro
 import { startFlare, flareDamageScale, flarePullRadius } from './flare.js';
 import { FLARE } from './config.js';
 import { hpCurveScale } from './enemies.js';
-import { drawEmbers, emberPending, gainPower } from './embers.js';
+import { drawEmbers, emberKindName, emberPending, gainPower } from './embers.js';
 import { kitChest, kitFuseCard, kitGoldWindow, kitHud, kitLevelUp, kitStartWindow, kitWindow } from './kitDraft.js';
 import { applyFuse, fuseChoices, fusePending, noteFuseReady, skipFuse, updateFuse } from './fuse.js';
 
@@ -778,7 +778,7 @@ function offerPlaceCard(offer, card) {
 const EMBER_OPEN = 0.9; // 판이 시작되고 이만큼 뒤 첫 창(마을을 한 번 보고 나서)
 const EMBER_OPEN_STEP = 1.8; // 2단계부터는 단계 이름표가 스치는 동안(자세한 소개는 출동 앞의 ui/stepIntro.js)
 function emberCards(state, exclude = null) {
-  return drawEmbers(state, exclude).map(item => offerCardShape({ id: `ember:${item.id}`, cat: 'ember', kind: 'ember', name: item.name, line: item.line, desc: item.tip, icon: item.id, isNew: true, from: item.boss }));
+  return drawEmbers(state, exclude).map(item => offerCardShape({ id: `ember:${item.id}`, cat: 'ember', kind: 'ember', name: item.name, line: item.line, desc: item.tip, icon: item.id, isNew: true, from: item.boss, tag: emberKindName(item.kind, Boolean(state.voyage)) }));
 }
 function offerEmber(state) {
   const cards = state.cards;

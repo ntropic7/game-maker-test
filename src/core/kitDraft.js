@@ -124,8 +124,10 @@ function kdPool(state, exclude = null) {
       if (elements.length < Math.min(KIT_ELEMENT_SLOTS, evos)) add(def.id, 'newElement', (waiting && !elements.length ? 2 : 1) * (elements.length ? 0.5 : 1));
     } else if (level < def.max) add(def.id, 'ownElement', waiting ? 1.5 : evos ? 1 : 0.4);
   }
-  const gearFull = gearCount(state) >= KIT_GEAR_SLOTS;
-  const villageFull = villageCount(state) >= KIT_VILLAGE_SLOTS;
+  // 칸이 다 찼어도 가진 것을 모두 키웠으면 하나가 더 들어간다: 세 장의 종류가 늘 달라야 해서 이 두 종류가 먼저 바닥나면 한 번 쓰는 카드만 남는다(오너 테스트 #8)
+  const rest = test => ITEMS.some(item => test(item) && kitLevelOf(state, item.id) > 0 && kitLevelOf(state, item.id) < kitMaxOf(state, item.id));
+  const gearFull = gearCount(state) >= KIT_GEAR_SLOTS && rest(item => item.cat === 'gear');
+  const villageFull = villageCount(state) >= KIT_VILLAGE_SLOTS && rest(isVillageItem);
   for (const item of ITEMS) {
     if (item.cat !== 'gear' && !isVillageItem(item)) continue;
     const level = kitLevelOf(state, item.id);

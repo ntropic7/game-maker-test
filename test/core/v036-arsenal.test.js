@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { ACHIEVEMENT_BY_ID } from '../../src/achievements.js';
 import { drainEvents, runSummary, startArena, startNight, stepNight, STEP } from '../../src/core/sim.js';
 import { ARENA, ENEMIES, META, PIO_WEAPONS } from '../../src/core/config.js';
-import { EVO_AWAKE, EVO_SPEC, FUSE_SPEC, KIT_AWAKE, KIT_ELEMENTS, KIT_EVOLVED, KIT_FIREFLY, KIT_METEOR, KIT_NIGHT, KIT_ORBIT, KIT_WEAPONS, KIT_WEAPON_MAX, TOOL_SPEC, evoLeft, evoSpec, isAwake, isElement } from '../../src/core/kit.js';
+import { EVO_AWAKE, EVO_SPEC, FUSE_SPEC, KIT_AWAKE, KIT_ELEMENTS, KIT_EVOLVED, KIT_FIREFLY, KIT_METEOR, KIT_NIGHT, KIT_OFFER, KIT_ORBIT, KIT_WEAPONS, KIT_WEAPON_MAX, TOOL_SPEC, evoLeft, evoSpec, isAwake, isElement } from '../../src/core/kit.js';
 import { applyFuse, fuseChoices, fusePairs } from '../../src/core/fuse.js';
 import { kitAura, kitCard, kitHud, kitLevelUp, kitStartWindow, kitWindow } from '../../src/core/kitDraft.js';
 import { deepScale, draftGuests } from '../../src/core/difficulty.js';
@@ -31,6 +31,7 @@ function quiet(options = {}) {
   drainEvents(state);
   return state;
 }
+const DAOL = { experiment: 'weaver' }; // v0.39 일섬 · 태엽 · 백호는 다올의 무기다
 // 원을 그리며 걷다가 멈추다가 한다(봇이 아니다: 무기만 본다)
 const stroll = (state, i) => (i % 170 < 90 ? { x: Math.cos(state.t * 1.2), y: Math.sin(state.t * 1.2) } : { x: 0, y: 0 });
 
@@ -38,7 +39,7 @@ const stroll = (state, i) => (i % 170 < 90 ? { x: Math.cos(state.t * 1.2), y: Ma
 test('한 판에 진화는 산 만큼만: 다 쓰면 진화도, 새 속성 카드도 나오지 않는다. 제한을 없애면 끝이 없다', () => {
   const ready = ['swatter', 'coil', 'gong', 'spray'];
   const run = evoMax => {
-    const state = quiet({ draft: { open: null, evoMax } });
+    const state = quiet({ ...DAOL, draft: { open: null, evoMax } });
     let done = 0;
     for (const [i, id] of ready.entries()) {
       const el = KIT_ELEMENTS[i].id;
@@ -67,10 +68,10 @@ test('한 판에 진화는 산 만큼만: 다 쓰면 진화도, 새 속성 카�
 test('도전 과제 "진화 전문가"는 정말 세 번 진화해야 받는다: 한 번의 진화가 두 번으로 세이지 않는다', () => {
   const evo3 = ACHIEVEMENT_BY_ID.evo3;
   assert.match(evo3.line, /3번/);
-  const state = quiet();
+  const state = quiet(DAOL);
   state.draft.evoMax = 3;
   const got = [];
-  for (const [weapon, el] of [['swatter', 'flame'], ['coil', 'frost'], ['boomerang', 'thunder']]) {
+  for (const [weapon, el] of [['swatter', 'flame'], ['coil', 'frost'], ['gong', 'thunder']]) {
     state.cards.owned[weapon] = 5;
     state.cards.owned[el] = 5;
     assert.ok(applyFuse(state, weapon, el), `${weapon}:${el}`);
@@ -97,7 +98,7 @@ test('밤의 세기는 둘로 나뉜다: 떼의 벌레는 뒤로 갈수록 무�
   for (const key of ['mothHp', 'hp', 'bossHp', 'mothRate', 'guests']) for (let i = 1; i < KIT_NIGHT[key].length; i++) assert.ok(KIT_NIGHT[key][i][0] > KIT_NIGHT[key][i - 1][0], `${key}: 시각 차례`);
 });
 
-test('진화한 무기에 맞은 벌레는 0.5초 안에 쓰러진다: 스물여덟 무기 평균 열에 일곱 넘게(1단계 밤 5분째 나방)', () => {
+test('진화한 무기에 맞은 벌레는 0.5초 안에 쓰러진다: 서른일곱 무기 평균 열에 일곱 넘게(1단계 밤 5분째 나방)', () => {
   const HP = 130 / 1.15; // 1단계 5분째 나방 130, 공격력 훈련 두 단계쯤
   const shares = KIT_WEAPONS.map(def => {
     const state = startArena({ char: charOf(def), weapon: def.id, el: KIT_EVOLVED[def.id].show });
@@ -129,7 +130,7 @@ test('진화한 무기에 맞은 벌레는 0.5초 안에 쓰러진다: 스물여
 
 test('진화하는 순간 화면의 적이 모두 쓰러진다: 어느 단계 · 어느 시각이든 덩치와 거미까지(대장은 제 체력의 몫만)', () => {
   for (const [step, t] of [[1, 180], [3, 250], [5, 480]]) {
-    const state = quiet({ step });
+    const state = quiet({ ...DAOL, step });
     state.t = t;
     const mobs = ['moth', 'biter', 'spider', 'lump'].map((kind, i) => spawnEnemy(state, kind, 700 + Math.cos(i) * 260, 1250 + Math.sin(i) * 260, FROZEN));
     Object.assign(state.cards.owned, { swatter: 5, flame: 3 });
@@ -142,7 +143,7 @@ test('진화하는 순간 화면의 적이 모두 쓰러진다: 어느 단계 ·
 
 // ───────── 대장간 ★ ─────────
 test('★마다 하나씩: ★1 피해 · ★2 크기 · ★3 하나 더(은빛) · ★4 쿨타임 · ★5 필살(흑금). 산 것만 바뀐다', () => {
-  const at = star => { const state = quiet({ meta: { forge: { swatter: star } } }); state.cards.owned.swatter = 5; return state; };
+  const at = star => { const state = quiet({ ...DAOL, meta: { forge: { swatter: star } } }); state.cards.owned.swatter = 5; return state; };
   const base = weaponPower(at(0), 'swatter');
   const row = star => { const s = at(star); return [Math.round((weaponPower(s, 'swatter') / base) * 100) / 100, forgeSize(s, 'swatter'), forgeMore(s, 'swatter'), forgePace(s, 'swatter'), forgeLook(star)]; };
   const { hit, size, pace } = META.forge;
@@ -151,7 +152,7 @@ test('★마다 하나씩: ★1 피해 · ★2 크기 · ★3 하나 더(은빛)
 
 test('★5 필살: 그 무기로 정한 수만큼 잡으면 거대한 무기가 떼 위로 떨어진다. 센 적도 쓰러지고, 필살이 잡은 수는 세지 않는다', () => {
   const scene = star => {
-    const state = quiet({ meta: { forge: { swatter: star } } });
+    const state = quiet({ ...DAOL, meta: { forge: { swatter: star } } });
     state.t = 460;
     const spot = i => [state.player.x + 150 + Math.cos(i) * 60, state.player.y + Math.sin(i) * 60];
     for (let i = 0; i < META.forge.finish.every; i++) { const e = spawnEnemy(state, 'moth', ...spot(i), { ...FROZEN, hp: 1, maxHp: 1 }); damageEnemy(state, e, 10, 'swatter', 0, 0, 0); }
@@ -177,7 +178,7 @@ test('깨무는 벌레의 자(toughUnit)는 지금 나오는 깨무는 벌레의
 });
 
 // ───────── 시험장 ─────────
-test('시험장: 무기 28 × (진화 전 + 속성 여섯)을 모두 들어 본다. 다치지 않고, 창이 뜨지 않고, 주워 쌓이는 것이 없다. 다 쓰러뜨려도 떼는 곧 다시 찬다', () => {
+test('시험장: 무기 37 × (진화 전 + 속성 여섯)을 모두 들어 본다. 다치지 않고, 창이 뜨지 않고, 주워 쌓이는 것이 없다. 다 쓰러뜨려도 떼는 곧 다시 찬다', () => {
   let prev = null;
   for (const def of KIT_WEAPONS) {
     const char = charOf(def);
@@ -240,7 +241,7 @@ test('시험장: 손을 놓고 있어도 2초(철갑병은 3초) 안에 맞히�
 });
 
 // ───────── 첫 진화를 앞당긴다 ─────────
-test('첫 진화까지의 길잡이: 가장 많이 키운 무기의 다음 단계는 창마다, 속성은 둘째 창부터 나온다. 여덟 창 안에 진화 준비가 끝나고, 진화한 뒤에는 보통 규칙으로 돌아간다', () => {
+test('첫 진화까지의 길잡이: 가장 많이 키운 무기의 다음 단계는 늦어도 세 창에 한 번, 속성은 창마다 나온다. 열네 창 안에 진화 준비가 끝나고, 진화한 뒤에는 보통 규칙으로 돌아간다', () => {
   for (const seed of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]) {
     const state = quiet({ seed });
     const { owned } = state.cards;
@@ -248,6 +249,7 @@ test('첫 진화까지의 길잡이: 가장 많이 키운 무기의 다음 단�
     const best = list => Object.keys(owned).filter(id => owned[id] > 0 && list.some(def => def.id === id)).reduce((top, id) => (top && owned[top] >= owned[id] ? top : id), null);
     kitLevelUp(state, kitStartWindow(state)[0].id);
     let windows = 0;
+    let dry = 0; // 키우던 무기가 안 나온 창이 잇달아 몇 번
     while (!fusePairs(state).length && windows < 20) {
       windows++;
       const lead = best(KIT_WEAPONS);
@@ -255,15 +257,19 @@ test('첫 진화까지의 길잡이: 가장 많이 키운 무기의 다음 단�
       const offer = kitWindow(state);
       const own = offer.find(card => card.id === lead);
       const spark = offer.find(card => (el ? card.id === el : isElement(card.id)));
-      if (owned[lead] < KIT_WEAPON_MAX) assert.ok(own, `판 ${seed} ${windows}번째 창에 ${lead}의 다음 단계가 없다`);
-      if (windows >= 2 && !el) assert.ok(spark, `판 ${seed} ${windows}번째 창에 속성이 없다`);
-      kitLevelUp(state, (spark || own).id); // 속성이 보이면 속성을, 아니면 무기를 키운다
+      if (owned[lead] < KIT_WEAPON_MAX) {
+        dry = own ? 0 : dry + 1;
+        assert.ok(dry <= KIT_OFFER.dryMax, `판 ${seed} ${windows}번째 창까지 ${dry}번 잇달아 ${lead}의 다음 단계가 없다`);
+      }
+      if (!el) assert.ok(spark, `판 ${seed} ${windows}번째 창에 속성이 없다`);
+      const pick = own || spark; // 키우던 무기가 보이면 무기를, 아니면 속성을 키운다
+      if (pick) kitLevelUp(state, pick.id);
     }
-    assert.ok(windows <= 8, `판 ${seed}: ${windows}창`);
+    assert.ok(windows <= 14, `판 ${seed}: ${windows}창`);
     const [{ weapon, el }] = fusePairs(state);
     assert.ok(applyFuse(state, weapon, el));
-    Object.assign(owned, { gong: 2, spray: 2, bubble: 2 });
-    const seen = { gong: 0, spray: 0, bubble: 0 };
+    Object.assign(owned, { grenade: 2, boomerang: 2, bubble: 2 });
+    const seen = { grenade: 0, boomerang: 0, bubble: 0 };
     for (let i = 0; i < 16; i++) for (const card of kitWindow(state)) if (card.id in seen) seen[card.id]++;
     assert.ok(Math.max(...Object.values(seen)) < 16, '첫 진화 뒤에는 어느 무기도 창마다 붙박이로 나오지 않는다');
   }
@@ -290,7 +296,7 @@ test('속성을 품은 상자는 잠시 뒤 스스로 날아온다: 떼 한가�
 
 // ───────── 각성 ─────────
 test('각성: 진화한 무기를 세 번 더 키우는 순간 한 번 더 바뀐다. 카드가 무엇이 달라지는지 말하고, 창이 닫히면 장면과 함께 둘레를 쓸어 버린다', () => {
-  const state = quiet();
+  const state = quiet(DAOL);
   Object.assign(state.cards.owned, { swatter: 5, flame: 3 });
   assert.ok(applyFuse(state, 'swatter', 'flame'));
   for (let i = 0; i < 4 / STEP; i++) stepNight(state, STEP, { x: 0, y: 0 });
@@ -319,7 +325,7 @@ test('각성: 진화한 무기를 세 번 더 키우는 순간 한 번 더 바�
   assert.deepEqual(seen, [0, 0, 1, 0], '한 번만');
 });
 
-test('각성하면 스물여덟 무기 모두 숫자가 아니라 개수나 모양이 달라지고, 여섯 속성 어느 것으로 진화했든 그렇다', () => {
+test('각성하면 서른일곱 무기 모두 숫자가 아니라 개수나 모양이 달라지고, 여섯 속성 어느 것으로 진화했든 그렇다', () => {
   assert.deepEqual(Object.keys(EVO_AWAKE).sort(), Object.keys(EVO_SPEC).sort());
   for (const def of KIT_WEAPONS) {
     const change = EVO_AWAKE[def.id];
@@ -388,7 +394,7 @@ function ring(char, weapon, level) {
   const own = state.stats.byWeapon[weapon];
   return own ? own.dmg / 10 : 0;
 }
-test('과수원에서도 진화하기 전 1단계 무기 스물여덟이 모두 140 밖의 떼에 닿는다: 첫 카드로 고른 무기가 헛돌지 않게', () => {
+test('과수원에서도 진화하기 전 1단계 무기 서른일곱이 모두 140 밖의 떼에 닿는다: 첫 카드로 고른 무기가 헛돌지 않게', () => {
   const rows = KIT_WEAPONS.map(def => [def.id, ring(charOf(def), def.id, 1), ring(charOf(def), def.id, 5)]);
   const text = rows.map(([id, ...n]) => `${id} ${n.map(Math.round).join('/')}`).join(' · ');
   for (const [id, first, last] of rows) {
@@ -408,7 +414,7 @@ test('카드의 쿨타임은 단계가 올라도 늘지 않고, 피해 · 크기
 
 // ───────── 갯마을 바다의 무기 ─────────
 // 무기 하나만 1단계로 들고 봇이 앞바다를 45초 돈다. 적은 등대로 몰려가고 나는 그 둘레를 도니, 뭍에서와 닿는 자리가 다르다
-test('바다에서도 1단계 무기 스물여덟이 모두 제 몫을 한다: 첫 카드로 고른 무기가 노는 것처럼 보이지 않게', () => {
+test('바다에서도 1단계 무기 서른일곱이 모두 제 몫을 한다: 첫 카드로 고른 무기가 노는 것처럼 보이지 않게', () => {
   const rows = KIT_WEAPONS.map(def => {
     const state = startNight({ seed: 2, night: 'shore', step: 1, firstNight: false, experiment: EXP[charOf(def)], draft: { open: null } });
     const bot = createBot(STRATEGIES.balanced);
@@ -427,6 +433,6 @@ test('바다에서도 1단계 무기 스물여덟이 모두 제 몫을 한다: �
     return [def.id, own ? own.dmg / 45 : 0];
   });
   const text = rows.map(([id, n]) => `${id} ${Math.round(n)}`).join(' · ');
-  assert.equal(rows.length, 28);
+  assert.equal(rows.length, 37);
   for (const [id, first] of rows) assert.ok(first > 6, `${id}: 초당 ${first.toFixed(1)} (${text})`);
 });

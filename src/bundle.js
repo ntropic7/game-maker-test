@@ -2128,8 +2128,8 @@ function infusionSummary(state) {
 const KIT_WEAPON_SLOTS = 4; // 기본 무기 말고 네 칸(v0.39 처음에는 KIT_SLOT_FROM칸만 열려 있다)
 const KIT_SLOT_FROM = 2; // 처음 열린 무기 칸. 보스를 쓰러뜨릴 때마다 하나씩 열린다(오너 테스트 #15 "거의 첫보스전에 다모아서 의미가없는듯")
 const KIT_ELEMENT_SLOTS = 2;
-const KIT_GEAR_SLOTS = 3;
-const KIT_VILLAGE_SLOTS = 3;
+const KIT_GEAR_SLOTS = 4; // v0.39 세 장의 종류가 늘 달라서 장비와 마을이 전보다 자주 나온다: 칸을 하나씩 늘려 고를 것이 바닥나지 않게 한다
+const KIT_VILLAGE_SLOTS = 4;
 const KIT_WEAPON_MAX = 5;
 const KIT_ELEMENT_MAX = 3;
 
@@ -3923,44 +3923,47 @@ function openGoldWindows(state, { kind, k, windows, x, y }) {
 
 
 
-// 이름 · 효과 한 줄 · 어떻게 쓰나 한 줄. boss = 그 보스를 쓰러뜨린 뒤에만 나온다, step = 그 단계를 깨면 열린다(0 = 처음부터)
-const ebDef = (id, name, line, tip, extra = {}) => Object.freeze({ id, name, line, tip, boss: null, step: 0, ...extra });
+// 종류 · 이름 · 효과 한 줄 · 어떻게 쓰나 한 줄. boss = 그 보스를 쓰러뜨린 뒤에만 나온다, step = 그 단계를 깨면 열린다(0 = 처음부터)
+// 종류(v0.39): hit 공격 · self 나(바다에서는 배) · home 마을(바다에서는 등대). 한 창의 세 장은 종류가 모두 다르다(오너 테스트 #15 "한종류씩 세종류만")
+const ebDef = (id, kind, name, line, tip, extra = {}) => Object.freeze({ id, kind, name, line, tip, boss: null, step: 0, ...extra });
+const EB_KINDS = Object.freeze(['hit', 'self', 'home']);
+const emberKindName = (kind, sea = false) => (sea ? { hit: '공격', self: '배', home: '등대' } : { hit: '공격', self: '몸', home: '마을' })[kind] || '';
 const EMBER_LIST = Object.freeze([
-  ebDef('trail', '불 발자국', '지나간 자리가 불탑니다', ''),
-  ebDef('crowd', '응원단', '따라오는 주민 1명당 공격력 +3%', '최대 +60%'),
-  ebDef('solo', '나 홀로', '따라오는 주민이 없으면 공격력 +40%, 이동 속도 +15%', ''),
-  ebDef('chain', '연쇄 폭발', '쓰러진 적이 가끔 폭발합니다', ''),
-  ebDef('posts', '가로등 대포', '켜진 가로등이 적을 쏩니다', '가로등이 2배 오래 켜져 있습니다'),
-  ebDef('walker', '걸어 다니는 등대', '주민을 구출하면 몇 초 동안 내 주변에서도 빛이 터집니다', '많이 구출할수록 오래갑니다'),
-  ebDef('popup', '레벨업 폭죽', '레벨이 오를 때마다 주변이 폭발합니다', ''),
-  ebDef('friend', '빛 구슬', '잡은 적이 가끔 빛 구슬로 변합니다', '내 주위를 돌다가 적에게 날아갑니다', { step: 1 }),
-  ebDef('glass', '유리 대포', '공격력 +60%, 대신 최대 하트가 3개로 줄어듭니다', '', { step: 1 }),
-  ebDef('greed', '욕심쟁이', '경험치 +60%, 엽전 +50%, 대신 적도 12% 많아집니다', '', { step: 2 }),
-  ebDef('stand', '모닥불', '가만히 서 있으면 주변에 불이 번집니다', '오래 서 있을수록 넓어집니다', { step: 3 }),
-  ebDef('quick', '고속 충전', '등대 충전 속도 2배', '', { step: 4 }),
-  ebDef('spikes', '빛 화살', '6초마다 사방으로 화살을 쏩니다', '맞았을 때도 쏩니다', { boss: 'kingBurr' }),
-  ebDef('roller', '불덩이', '불덩이가 화면 안을 튕겨 다닙니다', '', { boss: 'kingBurr' }),
-  ebDef('webs', '끈끈이', '지나간 자리에 끈끈이가 남습니다', '밟은 적은 느려지고 피해를 30% 더 받습니다', { boss: 'queenSpider' }),
-  ebDef('brood', '종이비행기', '종이비행기 세 대가 적을 들이받습니다', '', { boss: 'queenSpider' }),
+  ebDef('trail', 'self', '불 발자국', '지나간 자리가 불탑니다', ''),
+  ebDef('crowd', 'home', '응원단', '따라오는 주민 1명당 공격력 +3%', '최대 +60%'),
+  ebDef('solo', 'self', '나 홀로', '따라오는 주민이 없으면 공격력 +40%, 이동 속도 +15%', ''),
+  ebDef('chain', 'hit', '연쇄 폭발', '쓰러진 적이 가끔 폭발합니다', ''),
+  ebDef('posts', 'home', '가로등 대포', '켜진 가로등이 적을 쏩니다', '가로등이 2배 오래 켜져 있습니다'),
+  ebDef('walker', 'home', '걸어 다니는 등대', '주민을 구출하면 몇 초 동안 내 주변에서도 빛이 터집니다', '많이 구출할수록 오래갑니다'),
+  ebDef('popup', 'hit', '레벨업 폭죽', '레벨이 오를 때마다 주변이 폭발합니다', ''),
+  ebDef('friend', 'hit', '빛 구슬', '잡은 적이 가끔 빛 구슬로 변합니다', '내 주위를 돌다가 적에게 날아갑니다', { step: 1 }),
+  ebDef('glass', 'self', '유리 대포', '공격력 +60%, 대신 최대 하트가 3개로 줄어듭니다', '', { step: 1 }),
+  ebDef('greed', 'self', '욕심쟁이', '경험치 +60%, 엽전 +50%, 대신 적도 12% 많아집니다', '', { step: 2 }),
+  ebDef('stand', 'self', '모닥불', '가만히 서 있으면 주변에 불이 번집니다', '오래 서 있을수록 넓어집니다', { step: 3 }),
+  ebDef('quick', 'home', '고속 충전', '등대 충전 속도 2배', '', { step: 4 }),
+  ebDef('spikes', 'hit', '빛 화살', '6초마다 사방으로 화살을 쏩니다', '맞았을 때도 쏩니다', { boss: 'kingBurr' }),
+  ebDef('roller', 'hit', '불덩이', '불덩이가 화면 안을 튕겨 다닙니다', '', { boss: 'kingBurr' }),
+  ebDef('webs', 'self', '끈끈이', '지나간 자리에 끈끈이가 남습니다', '밟은 적은 느려지고 피해를 30% 더 받습니다', { boss: 'queenSpider' }),
+  ebDef('brood', 'hit', '종이비행기', '종이비행기 세 대가 적을 들이받습니다', '', { boss: 'queenSpider' }),
   // v0.33에 갯마을 보스가 주던 것. v0.35부터 바다에서는 배 장비를 고르므로 단계를 깨면 열린다
-  ebDef('surf', '파도타기', '쉬지 않고 달리면 점점 빨라집니다', '멈추면 물결이 터져 적을 밀어냅니다', { step: 2 }),
-  ebDef('guard', '물방울 방패', '공격을 한 번 막아 줍니다', '20초마다 다시 생깁니다', { step: 3 }),
-  ebDef('swirl', '물 소용돌이', '6초마다 적을 한곳으로 끌어모읍니다', '', { step: 4 }),
+  ebDef('surf', 'self', '파도타기', '쉬지 않고 달리면 점점 빨라집니다', '멈추면 물결이 터져 적을 밀어냅니다', { step: 2 }),
+  ebDef('guard', 'self', '물방울 방패', '공격을 한 번 막아 줍니다', '20초마다 다시 생깁니다', { step: 3 }),
+  ebDef('swirl', 'hit', '물 소용돌이', '6초마다 적을 한곳으로 끌어모읍니다', '', { step: 4 }),
 ]);
 // v0.38 거북에 다는 장비(갯마을): 거북이 자랄 때와 막 보스를 잡은 뒤에 고른다. 창 · 가방 · 결과 화면은 보스 능력의 것을 함께 쓴다.
 // 처음부터 모두 나온다(단계로 열지 않는다). 규칙은 voyageParts.js, 숫자는 voyageTable.js SHIP_GEAR
 const SHIP_PARTS = Object.freeze([
-  ebDef('cannon', '천자총통', '거북이 거대한 포탄을 쏩니다', '가장 큰 적을 노리고, 맞은 적을 꿰뚫고 날아갑니다'),
-  ebDef('rockets', '신기전', '로켓 화살 12발이 적을 찾아갑니다', '5초마다 쏩니다'),
-  ebDef('thorns', '철갑 가시', '등딱지에 달라붙은 적을 찌릅니다', ''),
-  ebDef('dragon', '용머리', '거북이 가까운 적에게 불을 뿜습니다', ''),
-  ebDef('mirror', '뒷거울', '등대 불빛이 반대쪽도 비춥니다', ''),
-  ebDef('lens', '큰 유리', '등대 불빛이 훨씬 굵어집니다', ''),
-  ebDef('net', '구명줄', '멀리 있는 주민도 건져 올립니다', '주민을 4명 더 데리고 다닙니다'),
-  ebDef('drum', '북', '등대가 터지면 7초 동안 모든 무기가 빨라집니다', ''),
-  ebDef('bombs', '비격진천뢰', '등대가 터질 때 폭탄 7개가 날아갑니다', ''),
-  ebDef('plates', '방패판', '등대 체력 +25, 등대가 받는 피해 -35%', ''),
-  ebDef('sails', '쌍돛', '배가 18% 빨라지고 최대 하트 +1', ''),
+  ebDef('cannon', 'hit', '천자총통', '거북이 거대한 포탄을 쏩니다', '가장 큰 적을 노리고, 맞은 적을 꿰뚫고 날아갑니다'),
+  ebDef('rockets', 'hit', '신기전', '로켓 화살 12발이 적을 찾아갑니다', '5초마다 쏩니다'),
+  ebDef('thorns', 'home', '철갑 가시', '등딱지에 달라붙은 적을 찌릅니다', ''),
+  ebDef('dragon', 'hit', '용머리', '거북이 가까운 적에게 불을 뿜습니다', ''),
+  ebDef('mirror', 'home', '뒷거울', '등대 불빛이 반대쪽도 비춥니다', ''),
+  ebDef('lens', 'home', '큰 유리', '등대 불빛이 훨씬 굵어집니다', ''),
+  ebDef('net', 'self', '구명줄', '멀리 있는 주민도 건져 올립니다', '주민을 4명 더 데리고 다닙니다'),
+  ebDef('drum', 'self', '북', '등대가 터지면 7초 동안 모든 무기가 빨라집니다', ''),
+  ebDef('bombs', 'hit', '비격진천뢰', '등대가 터질 때 폭탄 7개가 날아갑니다', ''),
+  ebDef('plates', 'home', '방패판', '등대 체력 +25, 등대가 받는 피해 -35%', ''),
+  ebDef('sails', 'self', '쌍돛', '배가 18% 빨라지고 최대 하트 +1', ''),
 ]);
 const EMBER_BY_ID = Object.freeze(Object.fromEntries([...EMBER_LIST, ...SHIP_PARTS].map(item => [item.id, item])));
 
@@ -3998,45 +4001,41 @@ function queueEmber(state, from) {
   return true;
 }
 
-// 셋 뽑기: 보스 창이면 그 보스 능력 하나를 꼭 넣는다. 가진 것 · 앞 창에서 지나친 것 · (첫 창은) 지난 판에 본 것은 뒤로 미룬다
+// 셋 뽑기: 종류마다 한 장씩(ebSpread). 보스 창이면 그 보스 능력 하나를 꼭 넣고 나머지 두 종류를 채운다.
+// 가진 것 · 앞 창에서 지나친 것 · (첫 창은) 지난 판에 본 것은 뒤로 미룬다
 function drawEmbers(state, exclude = null) {
   const embers = state.embers;
   const head = embers.queue[0] || { from: null };
   const owned = new Set(embers.powers);
-  if (state.voyage) return ebDrawParts(state, owned, exclude);
+  const late = new Set([...embers.offers.flat(), ...(embers.offers.length || state.voyage ? [] : embers.avoid), ...(exclude || [])]);
+  if (state.voyage) return ebSpread(state, SHIP_PARTS.filter(item => !owned.has(item.id)), late);
   const fits = item => !owned.has(item.id) && embers.open.includes(item.id) && (!item.boss || embers.kinds.includes(item.boss) || item.boss === head.from);
-  const late = new Set([...embers.offers.flat(), ...(embers.offers.length ? [] : embers.avoid), ...(exclude || [])]);
-  const pick = list => {
-    if (!list.length) return null;
-    const fresh = list.filter(item => !late.has(item.id));
-    const from = fresh.length ? fresh : list;
-    return from[state.rng.int(0, from.length - 1)];
-  };
-  const out = [];
-  if (head.from) {
-    const own = pick(EMBER_LIST.filter(item => item.boss === head.from && fits(item)));
-    if (own) out.push(own);
+  const list = EMBER_LIST.filter(fits);
+  const own = head.from ? ebPick(state, list.filter(item => item.boss === head.from), late) : null;
+  return ebSpread(state, own ? list.filter(item => item.boss !== head.from) : list, late, own);
+}
+// 아직 안 보인 것이 먼저, 없으면 지나친 것에서
+function ebPick(state, list, late) {
+  const fresh = list.filter(item => !late.has(item.id));
+  const from = fresh.length ? fresh : list;
+  return from.length ? from[state.rng.int(0, from.length - 1)] : null;
+}
+// 종류마다 한 장. 어느 종류가 바닥났을 때만 다른 종류로 채운다. 같은 종류가 늘 같은 자리에 오지 않게 섞는다
+function ebSpread(state, list, late, first = null) {
+  const out = first ? [first] : [];
+  for (const kind of EB_KINDS) {
+    if (out.some(item => item.kind === kind)) continue;
+    const next = ebPick(state, list.filter(item => item.kind === kind), late);
+    if (next) out.push(next);
   }
   while (out.length < 3) {
-    const next = pick(EMBER_LIST.filter(item => fits(item) && !out.includes(item) && (!item.boss || item.boss !== head.from || !out.some(o => o.boss === item.boss))));
+    const next = ebPick(state, list.filter(item => !out.includes(item)), late);
     if (!next) break;
     out.push(next);
   }
-  // 보스 능력이 늘 첫 칸에 오지 않게 자리를 섞는다
   for (let i = out.length - 1; i > 0; i--) {
     const j = state.rng.int(0, i);
     [out[i], out[j]] = [out[j], out[i]];
-  }
-  return out;
-}
-
-// 거북에 달 장비 셋: 이번 판에 아직 안 보인 것을 먼저 보여 준다
-function ebDrawParts(state, owned, exclude) {
-  const seen = new Set([...state.embers.offers.flat(), ...(exclude || [])]);
-  const left = SHIP_PARTS.filter(item => !owned.has(item.id));
-  const out = [];
-  for (const list of [left.filter(item => !seen.has(item.id)), left.filter(item => seen.has(item.id))]) {
-    while (out.length < 3 && list.length) out.push(list.splice(state.rng.int(0, list.length - 1), 1)[0]);
   }
   return out;
 }
@@ -13378,8 +13377,10 @@ function kdPool(state, exclude = null) {
       if (elements.length < Math.min(KIT_ELEMENT_SLOTS, evos)) add(def.id, 'newElement', (waiting && !elements.length ? 2 : 1) * (elements.length ? 0.5 : 1));
     } else if (level < def.max) add(def.id, 'ownElement', waiting ? 1.5 : evos ? 1 : 0.4);
   }
-  const gearFull = gearCount(state) >= KIT_GEAR_SLOTS;
-  const villageFull = villageCount(state) >= KIT_VILLAGE_SLOTS;
+  // 칸이 다 찼어도 가진 것을 모두 키웠으면 하나가 더 들어간다: 세 장의 종류가 늘 달라야 해서 이 두 종류가 먼저 바닥나면 한 번 쓰는 카드만 남는다(오너 테스트 #8)
+  const rest = test => ITEMS.some(item => test(item) && kitLevelOf(state, item.id) > 0 && kitLevelOf(state, item.id) < kitMaxOf(state, item.id));
+  const gearFull = gearCount(state) >= KIT_GEAR_SLOTS && rest(item => item.cat === 'gear');
+  const villageFull = villageCount(state) >= KIT_VILLAGE_SLOTS && rest(isVillageItem);
   for (const item of ITEMS) {
     if (item.cat !== 'gear' && !isVillageItem(item)) continue;
     const level = kitLevelOf(state, item.id);
@@ -14424,7 +14425,7 @@ function offerPlaceCard(offer, card) {
 const EMBER_OPEN = 0.9; // 판이 시작되고 이만큼 뒤 첫 창(마을을 한 번 보고 나서)
 const EMBER_OPEN_STEP = 1.8; // 2단계부터는 단계 이름표가 스치는 동안(자세한 소개는 출동 앞의 ui/stepIntro.js)
 function emberCards(state, exclude = null) {
-  return drawEmbers(state, exclude).map(item => offerCardShape({ id: `ember:${item.id}`, cat: 'ember', kind: 'ember', name: item.name, line: item.line, desc: item.tip, icon: item.id, isNew: true, from: item.boss }));
+  return drawEmbers(state, exclude).map(item => offerCardShape({ id: `ember:${item.id}`, cat: 'ember', kind: 'ember', name: item.name, line: item.line, desc: item.tip, icon: item.id, isNew: true, from: item.boss, tag: emberKindName(item.kind, Boolean(state.voyage)) }));
 }
 function offerEmber(state) {
   const cards = state.cards;
@@ -70896,10 +70897,6 @@ function createNewArmsFx({ ctx, camera, particles, strikes }) {
         if (!near(rig.x, rig.y, 110) || state.t < rig.up) continue;
         if (NX_SHADE[id]) shade(rig.x, rig.y - 1, NX_SHADE[id] * (sizeOf(state, id) / NX_SIZE[id]), 0.34);
         if (id === 'top') hvDraw(ctx, rig.x, rig.y, (rig.r || 76) * 1.12, clock * 1.5, color, 0.7 * clamp((state.t - rig.up) / 0.3, 0, 1) * clamp((rig.until - state.t) / 0.5, 0, 1));
-        if (id === 'lamp') { // 비추는 바닥
-          const len = rig.len || 236;
-          nvCone(ctx, rig.x, rig.y, rig.a, len, 26, color, 0.3);
-        }
       }
     }
     for (const it of tools.casts) {
@@ -88330,7 +88327,7 @@ function vcDraw(g, id, size, t, opt) {
 // ── src/ui/emberCards.js ──
 // v0.27 불씨 능력 고르기 창(설계 docs/design/afterlight-v027-embers.md §4): 판에 세 번 여는 큰 카드 셋.
 // 글을 다 읽지 않아도 고를 수 있게 카드마다 능력이 움직이는 작은 그림(render/emberArt.js)을 크게 건다.
-// 글은 셋뿐: 이름 · 무엇이 일어나나 · 어떻게 쓰면 좋나(core/embers.js).
+// 글은 이름 · 무엇이 일어나나 · 어떻게 쓰면 좋나(core/embers.js)와 종류 이름표(v0.39 세 장의 종류가 늘 다르다).
 
 
 
@@ -88353,11 +88350,11 @@ const uiEmberIcon = id => icon(`em-${id}`);
 // card = 카드 계약 그대로 { id: 'ember:trail', icon: 'trail', name, line, desc, from }
 function uiEmberCard(card, index) {
   const from = UI_EMBER_FROM[card.from];
-  const label = `${index + 1}번, ${from ? `${from.name} 능력, ` : ''}${card.name}. ${card.line}. ${card.desc || ''}`;
+  const label = `${index + 1}번, ${card.tag ? `${card.tag}, ` : ''}${from ? `${from.name} 능력, ` : ''}${card.name}. ${card.line}. ${card.desc || ''}`;
   return `<button class="ember-card${from ? ' from-boss' : ''}" type="button" style="--i:${index}" data-card="${uiEmEsc(card.id)}" data-cat="ember" aria-label="${uiEmEsc(label)}">
       <canvas class="em-art" data-ember="${uiEmEsc(card.icon)}" aria-hidden="true"></canvas>
       <span class="em-body" aria-hidden="true">
-        ${from ? `<span class="em-from"><i>${icon(from.icon)}</i>${from.name} 능력</span>` : ''}
+        ${card.tag || from ? `<span class="em-top">${card.tag ? `<em class="em-kind" data-kind="${uiEmEsc(card.tag)}">${uiEmEsc(card.tag)}</em>` : ''}${from ? `<span class="em-from"><i>${icon(from.icon)}</i>${from.name} 능력</span>` : ''}</span>` : ''}
         <b class="em-name">${uiEmEsc(card.name)}</b>
         <span class="em-line">${uiEmEsc(card.line)}</span>
         ${card.desc ? `<span class="em-tip">${uiEmEsc(card.desc)}</span>` : ''}
@@ -89933,7 +89930,8 @@ const uiKbTileName = item => {
 };
 const uiKbVillage = items => [...(items.lighthouse || []), ...(items.caravan || [])];
 
-// ── HUD 줄: 기본 무기 + 네 칸 | 속성 두 칸 | 불씨 능력. 빈 칸은 점선(앞으로 채울 자리) ──
+// ── HUD 줄: 기본 무기 + 네 칸 | 속성 두 칸 | 불씨 능력. 빈 칸은 앞으로 채울 자리, 자물쇠 칸은 보스를 잡으면 열리는 자리(v0.39) ──
+const uiKbOpen = slots => Math.min(slots.weapon, slots.open ?? slots.weapon); // 지금 열린 무기 칸
 function uiKitStrip(items, { powers = [], title = '보스 능력' } = {}) {
   const trialId = items.trial ? items.trial.id : null;
   const mini = item => {
@@ -89943,19 +89941,21 @@ function uiKitStrip(items, { powers = [], title = '보스 능력' } = {}) {
   };
   const own = items.weapons.filter(item => item.signature);
   const rest = items.weapons.filter(item => !item.signature);
-  const free = Math.max(0, items.slots.weapon - rest.filter(item => item.id !== trialId).length);
+  const used = rest.filter(item => item.id !== trialId).length;
+  const free = Math.max(0, uiKbOpen(items.slots) - used);
+  const shut = Math.max(0, items.slots.weapon - Math.max(used, uiKbOpen(items.slots)));
   const freeEl = Math.max(0, items.slots.element - items.elements.length);
   const hole = (n, cls) => Array.from({ length: n }, () => `<i class="kb empty ${cls}"></i>`).join('');
   const embers = powers.length ? `<i class="bs-sep"></i><span class="bs-group bs-embers">${powers.map(p => `<i class="bs-slot em" data-ember="${uiEsc(p.id)}">${icon(`em-${p.id}`)}</i>`).join('')}</span>` : '';
-  const html = `<span class="bs-group kb-weapons">${[...own, ...rest].map(mini).join('')}${hole(free, 'w')}</span><i class="bs-sep"></i><span class="bs-group kb-elements">${items.elements.map(mini).join('')}${hole(freeEl, 'e')}</span>${embers}`;
+  const html = `<span class="bs-group kb-weapons">${[...own, ...rest].map(mini).join('')}${hole(free, 'w')}${Array.from({ length: shut }, () => `<i class="kb empty shut">${icon('lock')}</i>`).join('')}</span><i class="bs-sep"></i><span class="bs-group kb-elements">${items.elements.map(mini).join('')}${hole(freeEl, 'e')}</span>${embers}`;
   const words = [...items.weapons, ...items.elements].map(item => `${item.name} ${uiKbWord(item)}`);
   const ready = items.fuse.length > 0;
-  return { html, ready, wide: items.weapons.length > 5, label: `가방 열기. ${words.join(', ')}${powers.length ? `. ${title} ${powers.map(p => p.name).join(', ')}` : ''}${ready ? '. 진화 가능' : ''}` };
+  return { html, ready, wide: items.weapons.length > 5, label: `가방 열기. ${words.join(', ')}${shut ? `. 잠긴 무기 칸 ${shut}개, 보스를 잡으면 열립니다` : ''}${powers.length ? `. ${title} ${powers.map(p => p.name).join(', ')}` : ''}${ready ? '. 진화 가능' : ''}` };
 }
 function uiKitBagKey(items) {
   let key = 'k';
   for (const item of [...items.weapons, ...items.elements]) key += `${item.id}${item.level}${item.fused ? item.el : ''}${item.awake ? 'a' : ''}${item.evoReady ? 'r' : ''}|`;
-  return key + (items.trial ? items.trial.id : '');
+  return `${key}${items.trial ? items.trial.id : ''}o${uiKbOpen(items.slots)}`;
 }
 
 // ── 멈춤 가방: 종류마다 아이콘 칸. 누르면 설명 ──
@@ -89964,8 +89964,8 @@ function uiKbTile(item) {
   return `<div class="${cls}" role="button" tabindex="0" data-info="${uiEsc(item.id)}" data-item="${uiEsc(item.id)}"${uiKbTint(item.el)} aria-label="${uiEsc(`${item.name} ${uiKbWord(item)}, 설명 보기`)}">
       <span class="kb-ic" aria-hidden="true">${uiKbIcon(item)}</span><b aria-hidden="true">${uiKbTileName(item)}</b><span class="kb-lv" aria-hidden="true">${uiKbLevel(item)}</span></div>`;
 }
-const uiKbGroup = (id, title, list, slots, note = '') => `<section class="kb-group" data-group="${id}"><h3 class="bag-head">${title}${note}<small class="bag-count">${list.length}/${slots}</small></h3>
-    <div class="kb-grid">${list.map(uiKbTile).join('')}${Array.from({ length: Math.max(0, slots - list.length) }, () => '<span class="kb-tile none" aria-hidden="true"></span>').join('')}</div></section>`;
+const uiKbGroup = (id, title, list, slots, note = '', shut = 0) => `<section class="kb-group" data-group="${id}"><h3 class="bag-head">${title}${note}<small class="bag-count">${list.length}/${Math.max(slots, list.length)}</small></h3>
+    <div class="kb-grid">${list.map(uiKbTile).join('')}${Array.from({ length: Math.max(0, slots - list.length) }, () => '<span class="kb-tile none" aria-hidden="true"></span>').join('')}${Array.from({ length: shut }, () => `<span class="kb-tile none shut">${icon('lock')}<small>보스를 잡으면 열립니다</small></span>`).join('')}</div></section>`;
 function uiKitBagView(hud) {
   const items = hud.items;
   const powers = hud.embers && Array.isArray(hud.embers.powers) ? hud.embers.powers : [];
@@ -89975,10 +89975,12 @@ function uiKitBagView(hud) {
   const line = (glyph, name, text) => `<li class="kb-line"><span class="kb-face" aria-hidden="true">${glyph}</span><b>${uiEsc(name)}</b><span>${uiEsc(text)}</span></li>`;
   const { evo } = items;
   const evos = evo && evo.max ? `<small class="kb-evo">${uiEsc(uiFill(GROWTH_COPY.evo.left, evo))}</small>` : ''; // 한 판에 진화할 수 있는 수
-  return `${uiKbGroup('weapon', '무기', items.weapons, items.slots.weapon + own + trial, evos)}
+  const open = uiKbOpen(items.slots);
+  const shut = Math.max(0, items.slots.weapon - Math.max(open, items.weapons.length - own - trial));
+  return `${uiKbGroup('weapon', '무기', items.weapons, open + own + trial, evos, shut)}
     <div class="kb-pair">${uiKbGroup('element', '속성', items.elements, items.slots.element)}
     ${uiKbGroup('gear', '장비', items.gear, items.slots.gear)}</div>
-    ${hud.voyage ? '' : uiKbGroup('village', '마을', uiKbVillage(items), items.slots.village)}
+    ${uiKbGroup('village', hud.voyage ? '등대와 주민' : '마을', uiKbVillage(items), items.slots.village)}
     ${powers.length ? `<section class="kb-group" data-group="ember"><h3 class="bag-head">${uiEsc(hud.embers.title || '보스 능력')}</h3><ul class="kb-lines">${powers.map(p => line(icon(`em-${p.id}`), p.name, p.line)).join('')}</ul></section>` : ''}
     ${gifts.length ? `<section class="kb-group" data-group="gift"><h3 class="bag-head">받은 선물</h3><ul class="kb-lines">${gifts.map(gift => line(gift.from ? faceSvg(gift.from) : '', gift.name, gift.line || '')).join('')}</ul></section>` : ''}
     ${uiKitShare(hud.byWeapon, { id: 'bag-share', fused: Object.fromEntries(items.weapons.filter(item => item.fused).map(item => [item.id, item.el])) })}`;

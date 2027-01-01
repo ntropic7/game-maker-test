@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { stepNight, drainEvents, chooseCard, declineFuse, hudSnapshot, runSummary, STEP } from '../../src/core/sim.js';
-import { FUSE_SPEC, TOOL_SPEC, KIT_ELEMENTS, KIT_EVOLVED, KIT_SHARED, KIT_WEAPONS, kitFor, draftPower, fusedName } from '../../src/core/kit.js';
+import { FUSE_SPEC, TOOL_SPEC, KIT_ELEMENTS, KIT_EVOLVED, KIT_WEAPONS, kitFor, draftPower, fusedName } from '../../src/core/kit.js';
 import { applyFuse, fuseChoices, fusePairs, nextFuse } from '../../src/core/fuse.js';
 import { kitCard, kitFuseCard, kitLevelOf, kitLevelUp } from '../../src/core/kitDraft.js';
 import { objectiveFor } from '../../src/core/objective.js';
@@ -16,7 +16,8 @@ import { uiKitItemInfo } from '../../src/ui/kitBag.js';
 const EXP = { pio: null, daol: 'weaver', dodam: 'builder' };
 const HP = 1e6;
 const OPEN = { x: 700, y: 1250 };
-function quiet(char = 'pio', { at = OPEN, ...options } = {}) {
+// v0.39 무기마다 주인이 있다: 일섬 · 태엽 · 백호는 다올의 것이라 다올이 기본이다
+function quiet(char = 'daol', { at = OPEN, ...options } = {}) {
   const state = quietNight({ seed: 5, experiment: EXP[char], draft: { open: null }, ...options });
   state.director.openingDone = 99;
   state.draft.start = false;
@@ -43,7 +44,7 @@ const ring = (state, n, r) => Array.from({ length: n }, (_, i) => dummy(state, s
 const has = (events, type) => events.some(e => e.type === type);
 
 // ───────── 진화 ─────────
-test('짝이 정해져 있지 않다: 5단계 무기면 어떤 것이든 3단계 속성 어떤 것과도 합칠 수 있다(세 캐릭터, 무기 28 × 속성 6 = 168)', () => {
+test('짝이 정해져 있지 않다: 5단계 무기면 어떤 것이든 3단계 속성 어떤 것과도 합칠 수 있다(세 캐릭터, 무기 37 × 속성 6 = 222)', () => {
   let pairs = 0;
   const names = new Set();
   for (const def of KIT_WEAPONS) {
@@ -59,8 +60,8 @@ test('짝이 정해져 있지 않다: 5단계 무기면 어떤 것이든 3단계
       pairs++;
     }
   }
-  assert.equal(pairs, 168);
-  assert.equal(names.size, 168, 'v0.33 속성마다 이름이 다르다(벼락 토네이도 · 얼음 토네이도)');
+  assert.equal(pairs, 222);
+  assert.equal(names.size, 222, 'v0.33 속성마다 이름이 다르다(벼락 토네이도 · 얼음 토네이도)');
   const state = quiet();
   Object.assign(state.cards.owned, { swatter: 4, flame: 3 });
   assert.deepEqual(fusePairs(state), [], '무기 4단계는 아직');
@@ -96,7 +97,7 @@ test('준비되면 한 번 알리고(fuseReady · 목표 줄), 등대 원에 들
 });
 
 test('"나중에": 원 밖으로 나갔다 다시 들어올 때까지 묻지 않는다', () => {
-  const state = quiet('pio', { at: { x: LH.x, y: LH.y + 60 } });
+  const state = quiet('daol', { at: { x: LH.x, y: LH.y + 60 } });
   Object.assign(state.cards.owned, { swatter: 5, flame: 3 });
   state.draft.readyAt = state.t;
   step(state, 1);
@@ -114,15 +115,15 @@ test('"나중에": 원 밖으로 나갔다 다시 들어올 때까지 묻지 않
 
 test('한 판에 여러 번: 속성 칸이 비어 다음 무기를 진화시킨다. 창에는 셋까지, 무기와 속성이 되도록 안 겹치게', () => {
   const state = quiet();
-  Object.assign(state.cards.owned, { swatter: 5, gong: 5, split: 5, flame: 3, frost: 3 });
+  Object.assign(state.cards.owned, { swatter: 5, gong: 5, silk: 5, flame: 3, frost: 3 });
   const picks = fuseChoices(state);
   assert.equal(picks.length, 3);
   assert.equal(new Set(picks.map(pair => pair.weapon)).size, 3, '무기 셋이 다 다르다');
   assert.equal(new Set(picks.map(pair => pair.el)).size, 2);
   for (const [weapon, el] of [['swatter', 'flame'], ['gong', 'frost']]) assert.equal(applyFuse(state, weapon, el), true);
   state.cards.owned.thunder = 3;
-  assert.equal(applyFuse(state, 'split', 'thunder'), true, '셋째');
-  assert.deepEqual(state.draft.fusions.map(item => `${item.weapon}:${item.el}`), ['swatter:flame', 'gong:frost', 'split:thunder']);
+  assert.equal(applyFuse(state, 'silk', 'thunder'), true, '셋째');
+  assert.deepEqual(state.draft.fusions.map(item => `${item.weapon}:${item.el}`), ['swatter:flame', 'gong:frost', 'silk:thunder']);
   assert.deepEqual(fusePairs(state), []);
 });
 
@@ -193,10 +194,13 @@ test('진화한 무기는 계속 오른다: 한 단계마다 +12%, 이름 · 5�
 });
 
 // ───────── 무기 ─────────
-test('함께 쓰는 무기 열셋: 1단계부터 스스로 적을 치고, 단계가 오르면 더 센다', () => {
-  for (const id of KIT_SHARED) {
+test('기본 무기 말고 서른셋 모두 1단계부터 스스로 적을 치고, 단계가 오르면 더 세다', () => {
+  // 과녁이 멈춰 서 있어 설치물과 지뢰는 첫 단계부터 거의 다 맞힌다: 단계마다의 세기는 v028-bench가 재고, 여기서는 줄지 않는지만 본다
+  for (const { id, chars, signature } of KIT_WEAPONS) {
+    if (signature) continue;
     const total = level => {
-      const state = quiet('pio', { seed: 9 });
+      const state = quiet(chars[0], { seed: 9 });
+      for (const own of KIT_WEAPONS) if (own.signature) state.cards.owned[own.id] = 0;
       state.cards.owned[id] = level;
       state.cards.owned.split = 0;
       const targets = [...ring(state, 8, 70), ...ring(state, 10, 150), ...ring(state, 10, 230)];
@@ -207,36 +211,36 @@ test('함께 쓰는 무기 열셋: 1단계부터 스스로 적을 치고, 단계
     const one = total(1);
     const five = total(5);
     assert.ok(one > 0, `${id}: 1단계가 맞힌다`);
-    assert.ok(five > one * 2, `${id}: 1단계 ${Math.round(one)} → 5단계 ${Math.round(five)}`);
+    assert.ok(five > one * 1.3, `${id}: 1단계 ${Math.round(one)} → 5단계 ${Math.round(five)}`);
   }
 });
 
-test('팽이는 화면 밖의 적을 노리다 화면 끝에 붙지 않는다', () => {
-  const state = quiet();
-  state.cards.owned.top = 5;
-  const spec = TOOL_SPEC.top;
-  // 상자 네 변 바로 바깥에 멈춘 적
-  for (const [dx, dy] of [[-spec.halfW - 60, 0], [spec.halfW + 60, 0], [0, -spec.halfH - 60], [0, spec.halfH + 60]]) {
-    dummy(state, OPEN.x + dx, OPEN.y + dy);
+test('도담의 설치물 일곱: 세운 자리에 그대로 서 있고, 정한 수를 넘지 않고, 내가 멀리 떠나도 혼자 싸운다', () => {
+  for (const id of ['anvil', 'top', 'ballista', 'pylon', 'spikes', 'flamer', 'lamp']) {
+    const state = quiet('dodam', { seed: 4 });
+    state.cards.owned.turret = 0;
+    state.cards.owned[id] = 3;
+    step(state, 3);
+    const rigs = () => state.tools[id].list;
+    const max = TOOL_SPEC[id].max[2];
+    assert.ok(rigs().length >= 1 && rigs().length <= max, `${id}: ${rigs().length} / ${max}`);
+    const first = rigs().at(-1);
+    const spot = [first.id, first.x, first.y];
+    // 뒤로 물러나 새로 세우지 않게 하고, 세워 둔 것 곁에 적을 둔다
+    state.tools[id].cd = 1e9;
+    placePlayer(state, OPEN.x, OPEN.y + 330);
+    const mobs = Array.from({ length: 8 }, (_, i) => dummy(state, first.x + Math.cos(i / 8 * Math.PI * 2) * 50, first.y + Math.sin(i / 8 * Math.PI * 2) * 50));
+    step(state, 2.5);
+    assert.deepEqual([first.id, first.x, first.y], spot, `${id}: 제자리`);
+    assert.ok(mobs.some(enemy => lost(enemy) > 0), `${id}: 혼자 싸운다`);
   }
-  let stuck = 0;
-  let seen = 0;
-  step(state, 6, { x: 0, y: 0 }, () => {
-    for (const top of (state.tools ? state.tools.top.list : [])) {
-      const edge = Math.min(spec.halfW - Math.abs(top.x - state.player.x), spec.halfH - Math.abs(top.y - state.player.y));
-      seen += 1;
-      if (edge < 3) stuck += 1;
-    }
-  });
-  assert.ok(seen > 500, `팽이가 있다(${seen})`);
-  assert.ok(stuck / seen < 0.06, `화면 끝에 붙어 있는 몫 ${(stuck / seen * 100).toFixed(1)}%`);
 });
 
-test('캐릭터 무기는 그 캐릭터만, 함께 쓰는 무기는 셋 다 쓴다', () => {
+test('무기마다 주인은 하나다: 함께 쓰는 무기는 없다(오너 테스트 #15 "일반무기가 다 의미없어지는듯")', () => {
   for (const char of ['pio', 'daol', 'dodam']) {
     const own = KIT_WEAPONS.filter(def => kitFor(def, char));
-    for (const id of KIT_SHARED) assert.ok(own.some(def => def.id === id));
-    assert.ok(own.filter(def => def.chars).every(def => def.chars.includes(char)));
+    assert.ok(own.length >= 12, `${char}: ${own.length}`);
+    assert.ok(own.every(def => def.chars.length === 1 && def.chars[0] === char));
   }
 });
 
@@ -329,7 +333,7 @@ test('속성이 준 피해는 그 무기 몫으로 세고, 다시 속성을 부�
 });
 
 test('주민을 데려간 채 준비돼 있으면 맡기기가 먼저, 진화 창은 그다음', () => {
-  const state = quiet('pio', { at: { x: LH.x, y: LH.y + 60 } });
+  const state = quiet('daol', { at: { x: LH.x, y: LH.y + 60 } });
   addLine(state, 3);
   Object.assign(state.cards.owned, { swatter: 5, flame: 3 });
   state.draft.readyAt = state.t;

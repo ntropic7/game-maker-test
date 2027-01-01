@@ -31,7 +31,8 @@ const uiKbTileName = item => {
 };
 const uiKbVillage = items => [...(items.lighthouse || []), ...(items.caravan || [])];
 
-// ── HUD 줄: 기본 무기 + 네 칸 | 속성 두 칸 | 불씨 능력. 빈 칸은 점선(앞으로 채울 자리) ──
+// ── HUD 줄: 기본 무기 + 네 칸 | 속성 두 칸 | 불씨 능력. 빈 칸은 앞으로 채울 자리, 자물쇠 칸은 보스를 잡으면 열리는 자리(v0.39) ──
+const uiKbOpen = slots => Math.min(slots.weapon, slots.open ?? slots.weapon); // 지금 열린 무기 칸
 export function uiKitStrip(items, { powers = [], title = '보스 능력' } = {}) {
   const trialId = items.trial ? items.trial.id : null;
   const mini = item => {
@@ -41,19 +42,21 @@ export function uiKitStrip(items, { powers = [], title = '보스 능력' } = {})
   };
   const own = items.weapons.filter(item => item.signature);
   const rest = items.weapons.filter(item => !item.signature);
-  const free = Math.max(0, items.slots.weapon - rest.filter(item => item.id !== trialId).length);
+  const used = rest.filter(item => item.id !== trialId).length;
+  const free = Math.max(0, uiKbOpen(items.slots) - used);
+  const shut = Math.max(0, items.slots.weapon - Math.max(used, uiKbOpen(items.slots)));
   const freeEl = Math.max(0, items.slots.element - items.elements.length);
   const hole = (n, cls) => Array.from({ length: n }, () => `<i class="kb empty ${cls}"></i>`).join('');
   const embers = powers.length ? `<i class="bs-sep"></i><span class="bs-group bs-embers">${powers.map(p => `<i class="bs-slot em" data-ember="${uiEsc(p.id)}">${icon(`em-${p.id}`)}</i>`).join('')}</span>` : '';
-  const html = `<span class="bs-group kb-weapons">${[...own, ...rest].map(mini).join('')}${hole(free, 'w')}</span><i class="bs-sep"></i><span class="bs-group kb-elements">${items.elements.map(mini).join('')}${hole(freeEl, 'e')}</span>${embers}`;
+  const html = `<span class="bs-group kb-weapons">${[...own, ...rest].map(mini).join('')}${hole(free, 'w')}${Array.from({ length: shut }, () => `<i class="kb empty shut">${icon('lock')}</i>`).join('')}</span><i class="bs-sep"></i><span class="bs-group kb-elements">${items.elements.map(mini).join('')}${hole(freeEl, 'e')}</span>${embers}`;
   const words = [...items.weapons, ...items.elements].map(item => `${item.name} ${uiKbWord(item)}`);
   const ready = items.fuse.length > 0;
-  return { html, ready, wide: items.weapons.length > 5, label: `가방 열기. ${words.join(', ')}${powers.length ? `. ${title} ${powers.map(p => p.name).join(', ')}` : ''}${ready ? '. 진화 가능' : ''}` };
+  return { html, ready, wide: items.weapons.length > 5, label: `가방 열기. ${words.join(', ')}${shut ? `. 잠긴 무기 칸 ${shut}개, 보스를 잡으면 열립니다` : ''}${powers.length ? `. ${title} ${powers.map(p => p.name).join(', ')}` : ''}${ready ? '. 진화 가능' : ''}` };
 }
 export function uiKitBagKey(items) {
   let key = 'k';
   for (const item of [...items.weapons, ...items.elements]) key += `${item.id}${item.level}${item.fused ? item.el : ''}${item.awake ? 'a' : ''}${item.evoReady ? 'r' : ''}|`;
-  return key + (items.trial ? items.trial.id : '');
+  return `${key}${items.trial ? items.trial.id : ''}o${uiKbOpen(items.slots)}`;
 }
 
 // ── 멈춤 가방: 종류마다 아이콘 칸. 누르면 설명 ──
@@ -62,8 +65,8 @@ function uiKbTile(item) {
   return `<div class="${cls}" role="button" tabindex="0" data-info="${uiEsc(item.id)}" data-item="${uiEsc(item.id)}"${uiKbTint(item.el)} aria-label="${uiEsc(`${item.name} ${uiKbWord(item)}, 설명 보기`)}">
       <span class="kb-ic" aria-hidden="true">${uiKbIcon(item)}</span><b aria-hidden="true">${uiKbTileName(item)}</b><span class="kb-lv" aria-hidden="true">${uiKbLevel(item)}</span></div>`;
 }
-const uiKbGroup = (id, title, list, slots, note = '') => `<section class="kb-group" data-group="${id}"><h3 class="bag-head">${title}${note}<small class="bag-count">${list.length}/${slots}</small></h3>
-    <div class="kb-grid">${list.map(uiKbTile).join('')}${Array.from({ length: Math.max(0, slots - list.length) }, () => '<span class="kb-tile none" aria-hidden="true"></span>').join('')}</div></section>`;
+const uiKbGroup = (id, title, list, slots, note = '', shut = 0) => `<section class="kb-group" data-group="${id}"><h3 class="bag-head">${title}${note}<small class="bag-count">${list.length}/${Math.max(slots, list.length)}</small></h3>
+    <div class="kb-grid">${list.map(uiKbTile).join('')}${Array.from({ length: Math.max(0, slots - list.length) }, () => '<span class="kb-tile none" aria-hidden="true"></span>').join('')}${Array.from({ length: shut }, () => `<span class="kb-tile none shut">${icon('lock')}<small>보스를 잡으면 열립니다</small></span>`).join('')}</div></section>`;
 export function uiKitBagView(hud) {
   const items = hud.items;
   const powers = hud.embers && Array.isArray(hud.embers.powers) ? hud.embers.powers : [];
@@ -73,10 +76,12 @@ export function uiKitBagView(hud) {
   const line = (glyph, name, text) => `<li class="kb-line"><span class="kb-face" aria-hidden="true">${glyph}</span><b>${uiEsc(name)}</b><span>${uiEsc(text)}</span></li>`;
   const { evo } = items;
   const evos = evo && evo.max ? `<small class="kb-evo">${uiEsc(uiFill(GROWTH_COPY.evo.left, evo))}</small>` : ''; // 한 판에 진화할 수 있는 수
-  return `${uiKbGroup('weapon', '무기', items.weapons, items.slots.weapon + own + trial, evos)}
+  const open = uiKbOpen(items.slots);
+  const shut = Math.max(0, items.slots.weapon - Math.max(open, items.weapons.length - own - trial));
+  return `${uiKbGroup('weapon', '무기', items.weapons, open + own + trial, evos, shut)}
     <div class="kb-pair">${uiKbGroup('element', '속성', items.elements, items.slots.element)}
     ${uiKbGroup('gear', '장비', items.gear, items.slots.gear)}</div>
-    ${hud.voyage ? '' : uiKbGroup('village', '마을', uiKbVillage(items), items.slots.village)}
+    ${uiKbGroup('village', hud.voyage ? '등대와 주민' : '마을', uiKbVillage(items), items.slots.village)}
     ${powers.length ? `<section class="kb-group" data-group="ember"><h3 class="bag-head">${uiEsc(hud.embers.title || '보스 능력')}</h3><ul class="kb-lines">${powers.map(p => line(icon(`em-${p.id}`), p.name, p.line)).join('')}</ul></section>` : ''}
     ${gifts.length ? `<section class="kb-group" data-group="gift"><h3 class="bag-head">받은 선물</h3><ul class="kb-lines">${gifts.map(gift => line(gift.from ? faceSvg(gift.from) : '', gift.name, gift.line || '')).join('')}</ul></section>` : ''}
     ${uiKitShare(hud.byWeapon, { id: 'bag-share', fused: Object.fromEntries(items.weapons.filter(item => item.fused).map(item => [item.id, item.el])) })}`;

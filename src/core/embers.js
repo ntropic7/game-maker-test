@@ -7,44 +7,47 @@ import { EMBER_POWERS } from './config.js';
 import { SHIP_GEAR } from './voyageTable.js';
 import { emit } from './run.js';
 
-// 이름 · 효과 한 줄 · 어떻게 쓰나 한 줄. boss = 그 보스를 쓰러뜨린 뒤에만 나온다, step = 그 단계를 깨면 열린다(0 = 처음부터)
-const ebDef = (id, name, line, tip, extra = {}) => Object.freeze({ id, name, line, tip, boss: null, step: 0, ...extra });
+// 종류 · 이름 · 효과 한 줄 · 어떻게 쓰나 한 줄. boss = 그 보스를 쓰러뜨린 뒤에만 나온다, step = 그 단계를 깨면 열린다(0 = 처음부터)
+// 종류(v0.39): hit 공격 · self 나(바다에서는 배) · home 마을(바다에서는 등대). 한 창의 세 장은 종류가 모두 다르다(오너 테스트 #15 "한종류씩 세종류만")
+const ebDef = (id, kind, name, line, tip, extra = {}) => Object.freeze({ id, kind, name, line, tip, boss: null, step: 0, ...extra });
+const EB_KINDS = Object.freeze(['hit', 'self', 'home']);
+export const emberKindName = (kind, sea = false) => (sea ? { hit: '공격', self: '배', home: '등대' } : { hit: '공격', self: '몸', home: '마을' })[kind] || '';
 export const EMBER_LIST = Object.freeze([
-  ebDef('trail', '불 발자국', '지나간 자리가 불탑니다', ''),
-  ebDef('crowd', '응원단', '따라오는 주민 1명당 공격력 +3%', '최대 +60%'),
-  ebDef('solo', '나 홀로', '따라오는 주민이 없으면 공격력 +40%, 이동 속도 +15%', ''),
-  ebDef('chain', '연쇄 폭발', '쓰러진 적이 가끔 폭발합니다', ''),
-  ebDef('posts', '가로등 대포', '켜진 가로등이 적을 쏩니다', '가로등이 2배 오래 켜져 있습니다'),
-  ebDef('walker', '걸어 다니는 등대', '주민을 구출하면 몇 초 동안 내 주변에서도 빛이 터집니다', '많이 구출할수록 오래갑니다'),
-  ebDef('popup', '레벨업 폭죽', '레벨이 오를 때마다 주변이 폭발합니다', ''),
-  ebDef('friend', '빛 구슬', '잡은 적이 가끔 빛 구슬로 변합니다', '내 주위를 돌다가 적에게 날아갑니다', { step: 1 }),
-  ebDef('glass', '유리 대포', '공격력 +60%, 대신 최대 하트가 3개로 줄어듭니다', '', { step: 1 }),
-  ebDef('greed', '욕심쟁이', '경험치 +60%, 엽전 +50%, 대신 적도 12% 많아집니다', '', { step: 2 }),
-  ebDef('stand', '모닥불', '가만히 서 있으면 주변에 불이 번집니다', '오래 서 있을수록 넓어집니다', { step: 3 }),
-  ebDef('quick', '고속 충전', '등대 충전 속도 2배', '', { step: 4 }),
-  ebDef('spikes', '빛 화살', '6초마다 사방으로 화살을 쏩니다', '맞았을 때도 쏩니다', { boss: 'kingBurr' }),
-  ebDef('roller', '불덩이', '불덩이가 화면 안을 튕겨 다닙니다', '', { boss: 'kingBurr' }),
-  ebDef('webs', '끈끈이', '지나간 자리에 끈끈이가 남습니다', '밟은 적은 느려지고 피해를 30% 더 받습니다', { boss: 'queenSpider' }),
-  ebDef('brood', '종이비행기', '종이비행기 세 대가 적을 들이받습니다', '', { boss: 'queenSpider' }),
+  ebDef('trail', 'self', '불 발자국', '지나간 자리가 불탑니다', ''),
+  ebDef('crowd', 'home', '응원단', '따라오는 주민 1명당 공격력 +3%', '최대 +60%'),
+  ebDef('solo', 'self', '나 홀로', '따라오는 주민이 없으면 공격력 +40%, 이동 속도 +15%', ''),
+  ebDef('chain', 'hit', '연쇄 폭발', '쓰러진 적이 가끔 폭발합니다', ''),
+  ebDef('posts', 'home', '가로등 대포', '켜진 가로등이 적을 쏩니다', '가로등이 2배 오래 켜져 있습니다'),
+  ebDef('walker', 'home', '걸어 다니는 등대', '주민을 구출하면 몇 초 동안 내 주변에서도 빛이 터집니다', '많이 구출할수록 오래갑니다'),
+  ebDef('popup', 'hit', '레벨업 폭죽', '레벨이 오를 때마다 주변이 폭발합니다', ''),
+  ebDef('friend', 'hit', '빛 구슬', '잡은 적이 가끔 빛 구슬로 변합니다', '내 주위를 돌다가 적에게 날아갑니다', { step: 1 }),
+  ebDef('glass', 'self', '유리 대포', '공격력 +60%, 대신 최대 하트가 3개로 줄어듭니다', '', { step: 1 }),
+  ebDef('greed', 'self', '욕심쟁이', '경험치 +60%, 엽전 +50%, 대신 적도 12% 많아집니다', '', { step: 2 }),
+  ebDef('stand', 'self', '모닥불', '가만히 서 있으면 주변에 불이 번집니다', '오래 서 있을수록 넓어집니다', { step: 3 }),
+  ebDef('quick', 'home', '고속 충전', '등대 충전 속도 2배', '', { step: 4 }),
+  ebDef('spikes', 'hit', '빛 화살', '6초마다 사방으로 화살을 쏩니다', '맞았을 때도 쏩니다', { boss: 'kingBurr' }),
+  ebDef('roller', 'hit', '불덩이', '불덩이가 화면 안을 튕겨 다닙니다', '', { boss: 'kingBurr' }),
+  ebDef('webs', 'self', '끈끈이', '지나간 자리에 끈끈이가 남습니다', '밟은 적은 느려지고 피해를 30% 더 받습니다', { boss: 'queenSpider' }),
+  ebDef('brood', 'hit', '종이비행기', '종이비행기 세 대가 적을 들이받습니다', '', { boss: 'queenSpider' }),
   // v0.33에 갯마을 보스가 주던 것. v0.35부터 바다에서는 배 장비를 고르므로 단계를 깨면 열린다
-  ebDef('surf', '파도타기', '쉬지 않고 달리면 점점 빨라집니다', '멈추면 물결이 터져 적을 밀어냅니다', { step: 2 }),
-  ebDef('guard', '물방울 방패', '공격을 한 번 막아 줍니다', '20초마다 다시 생깁니다', { step: 3 }),
-  ebDef('swirl', '물 소용돌이', '6초마다 적을 한곳으로 끌어모읍니다', '', { step: 4 }),
+  ebDef('surf', 'self', '파도타기', '쉬지 않고 달리면 점점 빨라집니다', '멈추면 물결이 터져 적을 밀어냅니다', { step: 2 }),
+  ebDef('guard', 'self', '물방울 방패', '공격을 한 번 막아 줍니다', '20초마다 다시 생깁니다', { step: 3 }),
+  ebDef('swirl', 'hit', '물 소용돌이', '6초마다 적을 한곳으로 끌어모읍니다', '', { step: 4 }),
 ]);
 // v0.38 거북에 다는 장비(갯마을): 거북이 자랄 때와 막 보스를 잡은 뒤에 고른다. 창 · 가방 · 결과 화면은 보스 능력의 것을 함께 쓴다.
 // 처음부터 모두 나온다(단계로 열지 않는다). 규칙은 voyageParts.js, 숫자는 voyageTable.js SHIP_GEAR
 export const SHIP_PARTS = Object.freeze([
-  ebDef('cannon', '천자총통', '거북이 거대한 포탄을 쏩니다', '가장 큰 적을 노리고, 맞은 적을 꿰뚫고 날아갑니다'),
-  ebDef('rockets', '신기전', '로켓 화살 12발이 적을 찾아갑니다', '5초마다 쏩니다'),
-  ebDef('thorns', '철갑 가시', '등딱지에 달라붙은 적을 찌릅니다', ''),
-  ebDef('dragon', '용머리', '거북이 가까운 적에게 불을 뿜습니다', ''),
-  ebDef('mirror', '뒷거울', '등대 불빛이 반대쪽도 비춥니다', ''),
-  ebDef('lens', '큰 유리', '등대 불빛이 훨씬 굵어집니다', ''),
-  ebDef('net', '구명줄', '멀리 있는 주민도 건져 올립니다', '주민을 4명 더 데리고 다닙니다'),
-  ebDef('drum', '북', '등대가 터지면 7초 동안 모든 무기가 빨라집니다', ''),
-  ebDef('bombs', '비격진천뢰', '등대가 터질 때 폭탄 7개가 날아갑니다', ''),
-  ebDef('plates', '방패판', '등대 체력 +25, 등대가 받는 피해 -35%', ''),
-  ebDef('sails', '쌍돛', '배가 18% 빨라지고 최대 하트 +1', ''),
+  ebDef('cannon', 'hit', '천자총통', '거북이 거대한 포탄을 쏩니다', '가장 큰 적을 노리고, 맞은 적을 꿰뚫고 날아갑니다'),
+  ebDef('rockets', 'hit', '신기전', '로켓 화살 12발이 적을 찾아갑니다', '5초마다 쏩니다'),
+  ebDef('thorns', 'home', '철갑 가시', '등딱지에 달라붙은 적을 찌릅니다', ''),
+  ebDef('dragon', 'hit', '용머리', '거북이 가까운 적에게 불을 뿜습니다', ''),
+  ebDef('mirror', 'home', '뒷거울', '등대 불빛이 반대쪽도 비춥니다', ''),
+  ebDef('lens', 'home', '큰 유리', '등대 불빛이 훨씬 굵어집니다', ''),
+  ebDef('net', 'self', '구명줄', '멀리 있는 주민도 건져 올립니다', '주민을 4명 더 데리고 다닙니다'),
+  ebDef('drum', 'self', '북', '등대가 터지면 7초 동안 모든 무기가 빨라집니다', ''),
+  ebDef('bombs', 'hit', '비격진천뢰', '등대가 터질 때 폭탄 7개가 날아갑니다', ''),
+  ebDef('plates', 'home', '방패판', '등대 체력 +25, 등대가 받는 피해 -35%', ''),
+  ebDef('sails', 'self', '쌍돛', '배가 18% 빨라지고 최대 하트 +1', ''),
 ]);
 export const EMBER_BY_ID = Object.freeze(Object.fromEntries([...EMBER_LIST, ...SHIP_PARTS].map(item => [item.id, item])));
 
@@ -82,45 +85,41 @@ export function queueEmber(state, from) {
   return true;
 }
 
-// 셋 뽑기: 보스 창이면 그 보스 능력 하나를 꼭 넣는다. 가진 것 · 앞 창에서 지나친 것 · (첫 창은) 지난 판에 본 것은 뒤로 미룬다
+// 셋 뽑기: 종류마다 한 장씩(ebSpread). 보스 창이면 그 보스 능력 하나를 꼭 넣고 나머지 두 종류를 채운다.
+// 가진 것 · 앞 창에서 지나친 것 · (첫 창은) 지난 판에 본 것은 뒤로 미룬다
 export function drawEmbers(state, exclude = null) {
   const embers = state.embers;
   const head = embers.queue[0] || { from: null };
   const owned = new Set(embers.powers);
-  if (state.voyage) return ebDrawParts(state, owned, exclude);
+  const late = new Set([...embers.offers.flat(), ...(embers.offers.length || state.voyage ? [] : embers.avoid), ...(exclude || [])]);
+  if (state.voyage) return ebSpread(state, SHIP_PARTS.filter(item => !owned.has(item.id)), late);
   const fits = item => !owned.has(item.id) && embers.open.includes(item.id) && (!item.boss || embers.kinds.includes(item.boss) || item.boss === head.from);
-  const late = new Set([...embers.offers.flat(), ...(embers.offers.length ? [] : embers.avoid), ...(exclude || [])]);
-  const pick = list => {
-    if (!list.length) return null;
-    const fresh = list.filter(item => !late.has(item.id));
-    const from = fresh.length ? fresh : list;
-    return from[state.rng.int(0, from.length - 1)];
-  };
-  const out = [];
-  if (head.from) {
-    const own = pick(EMBER_LIST.filter(item => item.boss === head.from && fits(item)));
-    if (own) out.push(own);
+  const list = EMBER_LIST.filter(fits);
+  const own = head.from ? ebPick(state, list.filter(item => item.boss === head.from), late) : null;
+  return ebSpread(state, own ? list.filter(item => item.boss !== head.from) : list, late, own);
+}
+// 아직 안 보인 것이 먼저, 없으면 지나친 것에서
+function ebPick(state, list, late) {
+  const fresh = list.filter(item => !late.has(item.id));
+  const from = fresh.length ? fresh : list;
+  return from.length ? from[state.rng.int(0, from.length - 1)] : null;
+}
+// 종류마다 한 장. 어느 종류가 바닥났을 때만 다른 종류로 채운다. 같은 종류가 늘 같은 자리에 오지 않게 섞는다
+function ebSpread(state, list, late, first = null) {
+  const out = first ? [first] : [];
+  for (const kind of EB_KINDS) {
+    if (out.some(item => item.kind === kind)) continue;
+    const next = ebPick(state, list.filter(item => item.kind === kind), late);
+    if (next) out.push(next);
   }
   while (out.length < 3) {
-    const next = pick(EMBER_LIST.filter(item => fits(item) && !out.includes(item) && (!item.boss || item.boss !== head.from || !out.some(o => o.boss === item.boss))));
+    const next = ebPick(state, list.filter(item => !out.includes(item)), late);
     if (!next) break;
     out.push(next);
   }
-  // 보스 능력이 늘 첫 칸에 오지 않게 자리를 섞는다
   for (let i = out.length - 1; i > 0; i--) {
     const j = state.rng.int(0, i);
     [out[i], out[j]] = [out[j], out[i]];
-  }
-  return out;
-}
-
-// 거북에 달 장비 셋: 이번 판에 아직 안 보인 것을 먼저 보여 준다
-function ebDrawParts(state, owned, exclude) {
-  const seen = new Set([...state.embers.offers.flat(), ...(exclude || [])]);
-  const left = SHIP_PARTS.filter(item => !owned.has(item.id));
-  const out = [];
-  for (const list of [left.filter(item => !seen.has(item.id)), left.filter(item => seen.has(item.id))]) {
-    while (out.length < 3 && list.length) out.push(list.splice(state.rng.int(0, list.length - 1), 1)[0]);
   }
   return out;
 }

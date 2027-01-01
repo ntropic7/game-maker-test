@@ -7,7 +7,7 @@ import { spawnEnemy } from '../../src/core/enemies.js';
 import { killEnemy } from '../../src/core/damage.js';
 import { createBot, STRATEGIES } from '../../src/core/bot.js';
 import { gearMult, LIGHT_LEVELS } from '../../src/core/items.js';
-import { EMBER_LIST, EMBER_BY_ID, emberOpenIds, createEmbers, drawEmbers, gainPower, queueEmber } from '../../src/core/embers.js';
+import { EMBER_LIST, EMBER_BY_ID, SHIP_PARTS, emberOpenIds, createEmbers, drawEmbers, gainPower, queueEmber } from '../../src/core/embers.js';
 import { emberMult } from '../../src/core/emberMult.js';
 import { hurtPlayer } from '../../src/core/player.js';
 import { EMBER_POWERS, STAGE_STEPS } from '../../src/core/config.js';
@@ -54,7 +54,7 @@ test('능력 목록: 열아홉. 이름 · 효과 한 줄이 있고(덧붙일 것
 });
 
 test('첫 창: 0.9초 뒤 세 장. 보스 능력은 아직 안 나오고, 지난 판에 본 것은 되도록 빠진다', () => {
-  const avoid = ['trail', 'crowd', 'solo'];
+  const avoid = ['trail', 'crowd', 'chain']; // 지난 판의 첫 창도 종류마다 한 장이었다
   for (let seed = 1; seed <= 12; seed++) {
     const state = quietNight({ seed, embers: { open: emberOpenIds(0), avoid } });
     step(state, 1.2);
@@ -366,5 +366,30 @@ test('봇 한 판(셋 모두 켠 판): 같은 시드면 같은 판이고, 능력
   for (let i = 0; i < ids.length; i += 4) {
     const set = ids.slice(i, i + 4);
     assert.equal(play(set, 21 + i), play(set, 21 + i), set.join());
+  }
+});
+
+test('v0.39 한 창의 세 장은 종류가 모두 다르다: 보스 능력(공격 · 몸 · 마을)도 거북 장비(공격 · 배 · 등대)도(오너 테스트 #15 "한종류씩 세종류만")', () => {
+  for (const item of EMBER_LIST) assert.ok(['hit', 'self', 'home'].includes(item.kind), item.id);
+  const spread = list => new Set(list.map(item => item.kind)).size;
+  for (const [kinds, boss] of [[['kingBurr'], 'kingBurr'], [['kingBurr', 'queenSpider'], 'queenSpider']]) for (const cleared of [0, 2, 4]) for (let seed = 1; seed <= 20; seed++) {
+    const state = quiet([], { seed });
+    state.embers = { ...state.embers, open: emberOpenIds(cleared), queue: [], offers: [], kinds: [...kinds] };
+    queueEmber(state, boss);
+    const offer = drawEmbers(state);
+    assert.equal(spread(offer), 3, offer.map(item => `${item.id}:${item.kind}`).join(' '));
+  }
+  // 바다에서는 다섯 번 고른다. 고른 것은 빠지고, 남은 종류가 셋이면 늘 셋이 나온다
+  for (let seed = 1; seed <= 20; seed++) {
+    const state = quietNight({ seed, night: 'shore', draft: { open: null }, embers: { open: emberOpenIds(0) } });
+    for (let n = 0; n < 5; n++) {
+      state.embers.queue = [{ from: null }];
+      const offer = drawEmbers(state);
+      const left = spread(SHIP_PARTS.filter(item => !state.embers.powers.includes(item.id)));
+      assert.deepEqual([offer.length, spread(offer)], [3, left], offer.map(item => `${item.id}:${item.kind}`).join(' '));
+      if (n < 3) assert.equal(left, 3, '세 번째 창까지는 어느 종류도 바닥나지 않는다');
+      state.embers.offers.push(offer.map(item => item.id));
+      state.embers.powers.push(offer[seed % 3].id);
+    }
   }
 });
