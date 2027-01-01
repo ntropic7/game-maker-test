@@ -12,9 +12,10 @@ import { playBot, thresholds } from './helpers12.js';
 const finite = item => Number.isFinite(item.x) && Number.isFinite(item.y);
 // v0.19(Core-C): 가시(spine)는 밤송이 부풂·왕밤송이 가시 고리·소용돌이 예고 뒤 날아와 닿고, 구르기(kingBurrRoll)는 예고선 뒤다(PSEUDO_TELEGRAPH).
 // v0.21(Core-R): 도깨비불 터짐(wisp)은 심지 고리(wispBlink, 0.9초) 뒤, 멧돼지 돌진(boarCharge)은 예고선(boarAim, 0.9초) 뒤다.
+// v0.40: 왕거미의 실(thread)은 끌어당기는 대신 채찍이 되었다. 예고선(midbossPullAim, 1초) 뒤다.
 // 밤거미·새끼 거미·멧돼지(걷기)·왕거미 몸통은 접촉 피해다.
-const ATTACK_KIND = { biterDash: 'biter', slam: 'slam', ash: 'ash', charge: 'charge', spine: 'spine', kingBurrRoll: 'kingBurrRoll', wisp: 'wisp', boarCharge: 'boarCharge', leap: 'leap', skyStar: 'skyStar' };
-const PSEUDO_TELEGRAPH = { burrCharge: 'spine', midbossNovaCharge: 'spine', midbossSpiralCharge: 'spine', midbossCharge: 'kingBurrRoll', wispBlink: 'wisp', boarAim: 'boarCharge' };
+const ATTACK_KIND = { biterDash: 'biter', slam: 'slam', ash: 'ash', charge: 'charge', spine: 'spine', kingBurrRoll: 'kingBurrRoll', wisp: 'wisp', boarCharge: 'boarCharge', leap: 'leap', skyStar: 'skyStar', thread: 'thread' };
+const PSEUDO_TELEGRAPH = { burrCharge: 'spine', midbossNovaCharge: 'spine', midbossSpiralCharge: 'spine', midbossCharge: 'kingBurrRoll', wispBlink: 'wisp', boarAim: 'boarCharge', midbossPullAim: 'thread' };
 const CONTACT = new Set(['moth', 'biter', 'lump', 'burr', 'apple', 'worm', 'kingBurr', 'spider', 'spiderling', 'boar', 'queenSpider']); // D2 판정: 다가오는 몸통 접촉은 예고 문법 대상이 아니다
 
 // 한 판을 돌리며 불변식을 모은다. 위반은 문자열로 돌려준다(한 번에 모두 보이게).
