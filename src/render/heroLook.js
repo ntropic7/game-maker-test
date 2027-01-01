@@ -20,7 +20,7 @@ const CH_GLOWS = Object.freeze([
   chGlowOf('#ffffff', '#9fe8ff', '#8fe3ff'),
   chGlowOf('#fbffdc', '#a6e84f', '#a6e84f'),
   chGlowOf('#ffffff', '#b4fbe4', '#a8ffe6'),
-  chGlowOf('#fff4fc', '#ff9de0', '#ff9de0'),
+  chGlowOf('#f8f4ff', '#bb8cff', '#bb8cff'),
 ]);
 const chNoGear = Object.freeze({});
 export function chLook(look) {

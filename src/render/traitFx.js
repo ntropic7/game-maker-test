@@ -46,8 +46,8 @@ export function createTraitFx({ ctx, camera, particles, strikes }) {
         return true;
       case 'elBoom':
         if (!near(x, y, r + 40)) return true;
-        push({ kind: 'nova', dur: 0.44, x, y: y - 6, r: r * 0.94, color: '#ff9de0' });
-        if (!event.gen) strikes.strike(x, y, r * 0.6, '#ff9de0', { power: 0.8, dust: 4, rays: false });
+        push({ kind: 'nova', dur: 0.44, x, y: y - 6, r: r * 0.94, color: '#bb8cff' });
+        if (!event.gen) strikes.strike(x, y, r * 0.6, '#bb8cff', { power: 0.8, dust: 4, rays: false });
         else punchCamera(camera, 0, 1, 1.1);
         particles.burst(x, y - 6, event.gen ? 5 : 9, { speed: 260, life: 0.5, size: 2.8, color: '#ffe08a', gravity: 220 });
         return true;
@@ -114,6 +114,7 @@ export function createTraitFx({ ctx, camera, particles, strikes }) {
         const left = enemy.frozenUntil - t;
         afIcePut(ctx, x + (left < 0.25 ? Math.sin(clock * 80) * 1.2 : 0), y, r, age < 0.12 ? 1.34 - 0.34 * (age / 0.12) : 1, enemy.id, 0.94);
       } else if (fused) afFusePut(ctx, x, y, r, clamp((t - enemy.fuseAt) / Math.max(0.05, enemy.fuseEnd - enemy.fuseAt), 0, 1), clock);
+      else if (fire && (enemy.midboss || enemy.kind === 'boss')) bossFire(enemy, clamp((enemy.burnUntil - t) / 0.3, 0.3, 1));
       else if (fire) { // 떼가 한꺼번에 타면 몇만 크게 타고 나머지는 작게: 불기둥이 벽처럼 서지 않게
         burning++;
         afFlamePut(ctx, x, y + (burning > 14 ? r * 0.2 : 0), burning > 14 ? r * 0.66 : r * 0.92, clock, enemy.id, (burning > 14 ? 0.8 : 0.95) * clamp((enemy.burnUntil - t) / 0.3, 0.3, 1));
@@ -121,6 +122,12 @@ export function createTraitFx({ ctx, camera, particles, strikes }) {
       else if (zap) afArcPut(ctx, x, y, r, clock, enemy.id, clamp((enemy.zapUntil - t) / 0.12, 0, 1));
       else if (sick) afSickPut(ctx, x, y, r, clock, enemy.id, 0.95);
     }
+  }
+  // v0.40 보스는 발치와 옆구리에만 불이 붙는다: 전에는 불기둥 하나가 얼굴과 몸짓을 통째로 가려 무엇을 하려는지 보이지 않았다
+  const TX_BOSS_FIRE = [[-0.98, -0.1, 0.34], [0.96, -0.16, 0.36], [-0.62, 0.22, 0.3], [0.58, 0.26, 0.32], [0.02, 0.34, 0.26]];
+  function bossFire(enemy, alpha) {
+    const r = Math.min(92, enemy.radius);
+    TX_BOSS_FIRE.forEach(([dx, dy, s], i) => afFlamePut(ctx, enemy.x + dx * r, enemy.y + dy * r - r * s * 0.9, r * s, clock, enemy.id + i * 7, alpha * 0.9));
   }
   const tossUp = (enemy, t) => {
     const k = clamp((t - enemy.tossAt) / enemy.tossFor, 0, 1);

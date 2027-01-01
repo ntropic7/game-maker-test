@@ -4106,7 +4106,7 @@ export function createAudio(options = {}) {
       hiss({ dur: 0.9, vol: 0.06, type: 'bandpass', freq: 4200, to: 1800, q: 1.4, attack: 0.25, delay: 0.1, pri: 2 });
       skitter(0.2, 1.2, 0.04);
     },
-    // 실 당기기 예고선(1초): 팽팽해지는 실 — 오르는 삐걱임과 가늘게 떨리는 높은 현, 0.3초 전 '틱'.
+    // 실 채찍 예고선(1초): 팽팽해지는 실 — 오르는 삐걱임과 가늘게 떨리는 높은 현, 0.3초 전 '틱'.
     queenPullCharge: (detail, listenerX) => {
       if (!canPlay('queenPullCharge', 400)) return;
       const pan = sidePan(detail, listenerX) * 0.6;
@@ -4115,7 +4115,7 @@ export function createAudio(options = {}) {
       tone({ freq: noteHz(16), to: noteHz(23), type: 'sawtooth', dur, vol: 0.016, attack: dur * 0.8, filter: { type: 'bandpass', freq: 2200, q: 4 }, vib: { rate: 13, depth: 12 }, pan, pri: 2 });
       tone({ freq: 2000, type: 'sine', dur: 0.05, vol: 0.035, delay: Math.max(0, dur - 0.3), pan, pri: 2 });
     },
-    // 실 당기기: '휙!' 잡아채는 바람(왕거미 쪽으로) + 굵은 실이 튕기는 낮은 '팅'.
+    // 실 채찍: '휙!' 뻗는 바람 + 굵은 실이 튕기는 낮은 '팅'.
     queenPull: (detail, listenerX) => {
       if (!canPlay('queenPull', 400)) return;
       const pan = sidePan(detail, listenerX) * 0.6;

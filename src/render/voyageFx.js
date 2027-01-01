@@ -9,7 +9,7 @@ import { stepInfo } from '../core/difficulty.js';
 import { TAU, clamp, lerp } from '../core/math.js';
 import { addFlash, addTrauma, isOnScreen } from './camera.js';
 import { glowSprite } from './particles.js';
-import { vxBlast, vxPuffFrames } from './vfxArt.js';
+import { VX_FOE, vxBlast, vxPuffFrames } from './vfxArt.js';
 import { PEN_INK } from './pen.js';
 import { vmPoint } from './voyageMesh.js';
 import { VS_DECK } from './voyageShipArt.js';
@@ -656,8 +656,11 @@ export function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
     ctx.globalAlpha = 1;
   }
   function drawShots(state) {
+    if (state.voyage) gear.drawShots(state);
+  }
+  // 적의 탄: 우리 이펙트를 다 그린 뒤에(renderer.drawFoeShots). 맞는 자리(x, y)에 그대로 그리고, 모두 빨간 테를 두른다
+  function drawFoeShots(state) {
     if (!state.voyage) return;
-    gear.drawShots(state);
     // 떨어지는 술통(붉은 원을 겨눈 것): 높이 솟았다가 원 안으로
     for (const h of state.hazards) {
       if (h.kind !== 'mortar' || h.resolved || h.fromX === undefined) continue;
@@ -679,16 +682,16 @@ export function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
     for (const shot of state.enemyShots) {
       if (!shot.sea || !isOnScreen(camera, shot.x, shot.y, 60)) continue;
       if (shot.kind === 'surge') ctx.drawImage(vqSurge(Math.floor(clock * 7 + shot.id)), shot.x - 46, shot.y - 44, 92, 84);
-      else if (shot.kind === 'water') { const q = 1 + Math.sin(clock * 12 + shot.id) * 0.06; boxed(vqSpit(), shot.x, shot.y - 4, 54 * q, 54 * q); } else if (shot.kind === 'ink' || shot.kind === 'inkball') {
+      else if (shot.kind === 'water') { const q = 1 + Math.sin(clock * 12 + shot.id) * 0.06; boxed(vqSpit(), shot.x, shot.y, 54 * q, 54 * q); } else if (shot.kind === 'ink' || shot.kind === 'inkball') {
         // 등대로 가는 먹물은 불빛 속에서 말라 간다
         const q = (1 + 0.07 * Math.sin(clock * 16 + shot.id)) * (1 - 0.4 * clamp((shot.heat || 0) / 0.24, 0, 1));
         ctx.save();
-        ctx.translate(shot.x, shot.y - 12);
+        ctx.translate(shot.x, shot.y);
         ctx.rotate(Math.atan2(shot.vy, shot.vx));
         ctx.scale(q, q);
-        ctx.drawImage(vqInk(shot.kind === 'inkball'), -39, -24, 78, 48);
+        ctx.drawImage(vqInk(true), -39, -24, 78, 48); // v0.40 등대로 가는 먹물도 내 몸에 맞으면 다친다: 둘 다 빨간 테
         ctx.restore();
-      } else { const s = shot.r / 6; boxed(vqHotBall(), shot.x, shot.y - 4, 38 * s, 38 * s); }
+      } else { const s = shot.r / 6; boxed(vqHotBall(), shot.x, shot.y, 38 * s, 38 * s); }
     }
     ctx.globalAlpha = 1;
   }
@@ -704,7 +707,7 @@ export function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
         const q = (f.t * 1.5 - i * 0.24 + 3) % 1;
         const u = -8 + i * 17 + q * 7;
         ctx.globalAlpha = k * (0.35 + 0.65 * Math.max(0, Math.sin(q * Math.PI)));
-        for (const [grow, fill] of [[3.2, PEN_INK], [0, '#ffb83e']]) {
+        for (const [grow, fill] of [[3.2, PEN_INK], [0, VX_FOE.line]]) { // v0.40 과수원의 "떼가 온다" 꺾쇠와 같은 빨강
           ctx.fillStyle = fill;
           ctx.beginPath();
           ctx.moveTo(u - 9 - grow, -20 - grow);
@@ -766,7 +769,7 @@ export function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
   }
 
   return {
-    reset, warm, handle, update, dark, drawGhost, drawUnder, drawDawn, collect, drawItem, drawFolk, wade, drawSail, addLights, drawOverDark, drawFx, drawShots, drawTele,
+    reset, warm, handle, update, dark, drawGhost, drawUnder, drawDawn, collect, drawItem, drawFolk, wade, drawSail, addLights, drawOverDark, drawFx, drawShots, drawFoeShots, drawTele,
     bosses, geyser,
     drawLamp: state => { if (!sunrise) turtle.drawLamp(state); },
     drawEnemy: foe => (foe.phase === 'fake' ? (folk.drawFake(foe, clock), true) : mobs.drawEnemy(foe)),

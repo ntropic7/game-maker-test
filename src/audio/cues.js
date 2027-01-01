@@ -304,9 +304,9 @@ const SOUND = {
 };
 
 // v0.21 왕거미(중간 보스 2): 왕밤송이와 같은 사건 이름에 kind 'queenSpider'가 붙는다(설계 §10.2). 패턴마다 소리를 바꾼다.
-// 왕밤송이 사건 → 왕거미 패턴: 돌진 예고선·구르기 → 실 당기기 예고·당김, 가시 고리 예고·발사 → 거미줄 부채(덩이 다섯), 가시 소용돌이 → 새끼 거미 소환.
+// 왕밤송이 사건 → 왕거미 패턴: 돌진 예고선·구르기 → 실 채찍 예고 · 채찍, 가시 고리 예고·발사 → 거미줄 부채(덩이 다섯), 가시 소용돌이 → 새끼 거미 소환.
 // core-r가 패턴에 다른 이름을 쓰면 이 표만 고친다. v0.22: 병합된 코어(queenSpider.js)는 부채 예고·부채를 midbossFanAim·midbossFan,
-// 실 당기기 예고·당김을 midbossPullAim·midbossPull, 소환을 midbossSummon으로 낸다(앞 셋은 v0.21 표에 없어 소리가 나지 않았다).
+// 실 채찍 예고 · 채찍을 midbossPullAim·midbossPull, 소환을 midbossSummon으로 낸다(앞 셋은 v0.21 표에 없어 소리가 나지 않았다).
 const CUE_QUEEN_SOUND = {
   midbossWarning: 'queenWarning',
   midbossSpawn: 'queenSpawn',

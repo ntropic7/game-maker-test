@@ -6,7 +6,7 @@ import { eaBack, eaBackRoll, eaEnemy, eaHero, eaTurn } from './emberArt.js';
 import { taColor } from './toolArt.js';
 import { vxHitFrames } from './vfxArt.js';
 
-const KA_WARM = Object.freeze({ thunder: '#8a6a1c', flame: '#94381a', frost: '#2a6ca0', venom: '#4c7a1e', gust: '#2c8a7c', blast: '#8c3076' });
+const KA_WARM = Object.freeze({ thunder: '#8a6a1c', flame: '#94381a', frost: '#2a6ca0', venom: '#4c7a1e', gust: '#2c8a7c', blast: '#56349a' });
 // run = 달린 거리: 주인공은 그 자리에 두고 땅이 뒤로 흐른다(kaHero에도 같은 거리를 넘긴다)
 export const kaBack = (g, el, run = null) => (run === null ? eaBack : eaBackRoll)(g, KA_WARM[el] || '#4a5a92', run);
 

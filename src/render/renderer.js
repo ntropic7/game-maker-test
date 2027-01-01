@@ -60,6 +60,7 @@ import { windNow } from '../core/stepRules.js';
 import { KIT_CAUSE_WEAPON, KIT_ELEMENT_BY_ID, fusedEl } from '../core/kit.js';
 import { createStepFx } from './stepFx.js';
 import { createMoveFx } from './moveFx.js';
+import { createAimFx } from './aimFx.js';
 import { stepLook } from './stepLook.js';
 import { BA_R, baLeapPose, baPoseFor, baWalk, baWalkCue, drawBossBody, drawBossGlow, bossArtScale, bossArtWarm } from './bossArt.js';
 import { createBossStage } from './bossStage.js';
@@ -152,6 +153,7 @@ export function createRenderer(canvas) {
   const kills = createKillFx({ ctx, particles, camera }); // v0.30 쓰러지는 몸이 튕겨 나간다
   const stepFx = createStepFx({ ctx, camera, particles });
   const moveFx = createMoveFx({ ctx, camera, particles }); // v0.33 보스 특기(단계마다 다르다)
+  const aimFx = createAimFx({ ctx, camera }); // v0.40 금빛 과녁과 하늘빛 점
   let seaBoss = null; // v0.35 바다의 보스 셋(voyageBossFx.js). 항해하는 밤에만 있다
   // v0.22 움직임 줄이기: 기기 설정(prefers-reduced-motion) 또는 게임 설정 "화면 흔들림" 끔(main.js가 흔들림을 0으로 지우는 것을 보고 안다).
   // 절정 카메라 기울이기 폭을 줄이는 데 쓴다(options.reduceMotion을 넘겨 주면 그것도 따른다)
@@ -358,6 +360,7 @@ export function createRenderer(canvas) {
     evoFx.reset();
     stepFx.reset();
     moveFx.reset();
+    aimFx.reset();
     stage.reset();
     cineBase.on = false;
     for (const kind of Object.keys(bossSeen)) bossSeen[kind] = null;
@@ -1831,7 +1834,7 @@ export function createRenderer(canvas) {
       const length = boss.chargeLength;
       const half = BOSS.chargeWidth / 2;
       ctx.save();
-      ctx.translate(boss.x, boss.y - 20);
+      ctx.translate(boss.x, boss.y); // v0.40 부딪히는 자리 그대로(전에는 20 위에 그려 아래쪽에서 억울하게 맞았다)
       ctx.rotate(Math.atan2(boss.dirY, boss.dirX));
       ctx.fillStyle = VX_FOE.area;
       ctx.fillRect(0, -half, length, half * 2);
@@ -1890,6 +1893,14 @@ export function createRenderer(canvas) {
     }
   }
 
+  // v0.40 적의 탄은 우리 이펙트를 다 그린 뒤에, 주인공보다도 위에 그린다: 무기가 여럿이면 내 불길과 폭발이 적 탄을 덮어 맞고서야 알았다(오너 테스트 #16)
+  function drawFoeShots(state) {
+    beasts.drawShots(state); // 거미줄 덩이
+    bestiary.drawShots(state); // 가시
+    moveFx.drawShots(state); // 바람 칼날
+    if (state.voyage) scene.fx.drawFoeShots(state); // 먹물 · 물줄기 · 파도 · 술통
+  }
+
   // v0.35 갑판에 선 주인공: 서 있는 모습으로 그린다. 쓰러졌으면 주저앉는다
   function drawDeckHero(ref, state, px, py, alpha = 0) {
     const down = state.phase === 'fallen' || state.result === 'fallen';
@@ -1912,12 +1923,12 @@ export function createRenderer(canvas) {
     }
     const boss = state.boss;
     if (!hidden && moveFx.hidesPlayer(state)) hidden = true;
-    if (!hidden && beasts.hidesPlayer(state)) hidden = true; // v0.21 심지 고리·돌진 띠·실 당기기 띠·왕거미 몸
+    if (!hidden && beasts.hidesPlayer(state)) hidden = true; // v0.21 심지 고리 · 돌진 띠 · 실 채찍 띠·왕거미 몸
     if (!hidden && boss && !boss.dead && boss.state !== 'dead' && baPoseFor(boss).sink < 0.5 && Math.abs(pl.x - boss.x) < 90 && pl.y < boss.y + 10 && boss.y - pl.y < 120) hidden = true;
     if (!hidden && boss && boss.state === 'telegraph') {
       // 돌진 예고 띠 안쪽인지(띠 좌표계로 변환)
       const dx = pl.x - boss.x;
-      const dy = pl.y - (boss.y - 20);
+      const dy = pl.y - boss.y;
       const along = dx * boss.dirX + dy * boss.dirY;
       const side = Math.abs(-dx * boss.dirY + dy * boss.dirX);
       if (along > 0 && along < boss.chargeLength && side < BOSS.chargeWidth / 2 + 10) hidden = true;
@@ -2473,6 +2484,7 @@ export function createRenderer(canvas) {
       evoFx.update(dt, state);
       stepFx.update(dt, state);
       moveFx.update(dt, state);
+      aimFx.update(dt, state);
       const wind = windNow(state);
       sailAngle = (sailAngle + dt * (0.35 + (wind ? wind.k * 2.4 : 0))) % TAU;
       const look = sig.lookKey(state);
@@ -2645,10 +2657,8 @@ export function createRenderer(canvas) {
       arsenal.drawShots(state);
       t21 = performance.now();
       legend.drawShots(state); // v0.21 불꽃 탄
-      beasts.drawShots(state); // v0.21 거미줄 덩이
       v21Ms += performance.now() - t21;
-      bestiary.drawShots(state); // 적 탄(가시)은 우리 탄 위
-      if (voyaging) scene.fx.drawShots(state); // v0.35 거북의 포탄 · 적의 탄
+      if (voyaging) scene.fx.drawShots(state); // v0.35 거북의 포탄
       if (ashTimer > 0) scene.ambience.ashFall(particles, camera, ashTimer);
     }
     lap('shots');
@@ -2680,6 +2690,7 @@ export function createRenderer(canvas) {
     if (fight) { golden.drawOverParticles(state); numbers.draw(); }
     if (night) {
       if (!bossShot && fight && cine.dark <= 0) drawCaravanTop(state);
+      if (fight && !bossShot) drawFoeShots(state);
       if (!voyaging) { stage.drawOrbit(state, false); stage.drawOrbit(state, true); }
     }
     lap('particles');
@@ -2697,8 +2708,10 @@ export function createRenderer(canvas) {
       beasts.drawTele(state); // v0.21 새 적 예고(피오 반투명 실루엣보다 먼저)
       moveFx.drawTele(state, Math.floor(clock * 16) % 2 === 0);
       v21Ms += performance.now() - t21;
+      if (!bossShot) aimFx.drawTarget(state); // v0.40 금빛 과녁
       drawGuideMarks(state);
       drawPlayerGhost(state);
+      if (!bossShot && cine.dark <= 0) aimFx.drawSelf(state); // v0.40 내가 맞는 자리
       lap('eyesTele');
       // v0.15 엄지 동작 안내(맨 위 월드 레이어): 연습 글자·칭찬 글자, "×N" 배지, 열기 게이지, 엄지 떼기 그림
       thread.drawTop(state);

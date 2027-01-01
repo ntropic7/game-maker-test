@@ -328,7 +328,7 @@ export function afFusePut(g, x, y, r, k, t, alpha = 1) {
   const s = r * (2.2 + 1.5 * k + 0.5 * beat);
   const base = g.globalAlpha;
   g.globalAlpha = base * alpha * (0.35 + 0.5 * k + 0.15 * beat);
-  g.drawImage(afFlash('#ff9de0'), x - s / 2, y - s / 2, s, s);
+  g.drawImage(afFlash('#bb8cff'), x - s / 2, y - s / 2, s, s);
   g.globalAlpha = base;
 }
 
@@ -405,7 +405,7 @@ const AF_WARM = Object.freeze({
   frost: [() => { for (let i = 0; i < 3; i++) { afIce(i); afShard(i); } afFlash('#8fe3ff'); }, () => { for (let i = 0; i < 3; i++) afSpike(i); }],
   venom: [() => { for (let i = 0; i < 4; i++) afSick(i); }, () => afFog(0), () => afFog(1)],
   gust: [() => afWind()],
-  blast: [() => afFlash('#ff9de0')],
+  blast: [() => afFlash('#bb8cff')],
 });
 const afWarmed = {};
 export function afWarm(el) {

@@ -27,7 +27,7 @@ const NX_SHADE = Object.freeze({ anvil: 36, top: 27, ballista: 29, pylon: 18, sp
 const NX_ELEMENTS = Object.freeze(KIT_ELEMENTS.map(el => el.id));
 // 미리 구울 그림: [진화 전, 진화 뒤]
 const NX_ART = Object.freeze({
-  gatling: [['gatgun', 'bullet'], ['pellet']], ringshot: [['ringorb'], []], grenade: [['lob'], ['bigbomb']], scissors: [['shear'], ['judge']],
+  gatling: [['gatgun', 'bullet'], ['pellet']], ringshot: [['ringbead'], []], grenade: [['lob'], ['bigbomb']], scissors: [['shear'], ['judge']],
   anvil: [['catabase', 'cataarm', 'boulder'], []], top: [['millbase', 'millsail'], ['millsail']], ballista: [['bowbase', 'crossbow', 'bolt'], ['skybow', 'arrow']],
   pylon: [['coilpost'], ['coilpost']], spikes: [['stake'], ['rampart']], flamer: [['drum', 'nozzle'], ['furnace']], lamp: [['beacon'], []],
 });
@@ -478,13 +478,14 @@ export function createNewArmsFx({ ctx, camera, particles, strikes }) {
 
   // ── 조명 위 ──
   function shots(list, id, u, color, look, tail) {
+    const soft = 1 - 0.34 * clamp((list.length - 20) / 50, 0, 1); // 내 탄이 화면을 채우면 옅어진다: 적과 적 탄이 그 사이로 보인다
     for (const it of list) {
       if (!near(it.x, it.y, 40)) continue;
       const a = Math.atan2(it.vy, it.vx);
-      const k = clamp(it.left / 40, 0, 1);
+      const k = clamp(it.left / 40, 0, 1) * soft;
       if (tail) avTrail(ctx, it.x, it.y, a, u * tail, u * 0.44, clock + it.id * 0.1, color, k * 0.85);
       ctx.globalAlpha = k;
-      arPut(ctx, id, it.x, it.y, u, id === 'ringorb' ? clock * 9 + it.id : a, color, look);
+      arPut(ctx, id, it.x, it.y, u, id === 'ringbead' ? clock * 5 + it.id : a, color, look);
       ctx.globalAlpha = 1;
     }
   }
@@ -506,7 +507,7 @@ export function createNewArmsFx({ ctx, camera, particles, strikes }) {
         ctx.globalAlpha = 1;
       }
     }
-    if (ringshot && bare(state, 'ringshot')) shots(ringshot.list, 'ringorb', 13, colorOf(state, 'ringshot'), lookOf(state, 'ringshot'), 0);
+    if (ringshot && bare(state, 'ringshot')) shots(ringshot.list, 'ringbead', 13, colorOf(state, 'ringshot'), lookOf(state, 'ringshot'), 0);
     if (gatlingEvo && fusedEl(state, 'gatling')) {
       const color = colorOf(state, 'gatling');
       shots(gatlingEvo.list, 'pellet', evoSpec(state, 'gatling').r * 2, color, 0, 0);

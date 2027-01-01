@@ -81,7 +81,7 @@ const KA_SCENES = {
     kaFoes(g, [[58, 48, boom], [78, 54, boom], [66, 70, boom]], t, time);
     kaHero(g, char, time);
     if (t < boom) taBomb(g, lerp(26, 67, k), lerp(70, 56, k) - Math.sin(k * Math.PI) * 34, time, 1);
-    else ka05(g, 67, 56, () => avNova(g, 0, 0, 76, clamp((t - boom) / 0.5, 0.001, 0.999), '#ff9de0', 0.4));
+    else ka05(g, 67, 56, () => avNova(g, 0, 0, 76, clamp((t - boom) / 0.5, 0.001, 0.999), '#bb8cff', 0.4));
   },
 };
 const KA_STILL = Object.freeze({

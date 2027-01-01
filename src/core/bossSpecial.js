@@ -207,15 +207,11 @@ const SP_STEP = Object.freeze({
     }
     return sp.t >= spec.first + (spec.casts - 1) * spec.gap + spec.warn + 0.15;
   },
-  // 등껍질을 열고 날개를 친다. 나는 뒤로 밀리고, 칼날 부채가 이어서 날아온다(짝수 번은 사이를 메운다)
-  wings(state, b, sp, spec, dt) {
+  // 등껍질을 열고 날개를 친다. 칼날 부채가 이어서 날아온다(짝수 번은 사이를 메운다). v0.40: 전에는 나를 뒤로 밀었다(나를 움직이는 것은 엄지뿐이다)
+  wings(state, b, sp, spec) {
     if (sp.t < spec.warn) return false;
-    const { player, world } = state;
-    const d = Math.hypot(player.x - b.x, player.y - b.y) || 1;
-    const k = clamp((sp.t - spec.warn) / 0.4, 0, 1) * clamp((spec.warn + spec.blow - sp.t) / 0.4, 0, 1);
-    sp.k = k;
-    player.x = clamp(player.x + ((player.x - b.x) / d) * spec.push * k * dt, 20, world.width - 20);
-    player.y = clamp(player.y + ((player.y - b.y) / d) * spec.push * k * dt, 30, world.height - 16);
+    const { player } = state;
+    sp.k = clamp((sp.t - spec.warn) / 0.4, 0, 1) * clamp((spec.warn + spec.blow - sp.t) / 0.4, 0, 1); // 바람의 세기(그림)
     const more = sp.next < spec.warn + spec.blow - 0.3;
     if (sp.aim === null && more && sp.t >= sp.next - spec.lock) {
       sp.aim = bmAim(b, player);

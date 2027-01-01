@@ -31,7 +31,6 @@ const BX_FRAMES = 8;
 const BX_TELE_FLASH = 0.3; // 예고 문법 3: 발동 0.3초 전부터 짙은 빨강으로 깜빡인다
 const BX_BURR_CHARGE = 0.8; // 밤송이 부풀기(예고)
 const BX_BURR_COOL = 3.2; // 밤송이 쿨(쏜 직후 0.55초는 가시가 처진 "쉬기" 자세)
-const BX_SPINE_LIFT = 14; // 가시는 땅 자리(x, y)에서 이만큼 띄워 그린다(몸 높이로 날아 보이게, 피오 몸과 겹칠 때 맞는다)
 const BX_OWL_MARK = 0.9; // 부엉이 맴돌기(예고)
 const BX_KING_NOVA = 1.0; // 왕밤송이 가시 고리 예고
 const BX_KING_CHARGE = 1.1; // 왕밤송이 굴러 돌진 예고
@@ -141,22 +140,38 @@ export function bxCrownSprite() {
 
 // ── 가시(적 탄): 오른쪽을 향한 바늘. 어두운 땅에서도 읽히게 밝은 몸 + 잉크 테 ──
 let bxSpineCache = null;
+// v0.40 적 탄의 공통 모양(설계 afterlight-v040-clear-eyes.md §2): 먹 테 → 빨간 몸 → 밝은 심지. 빨간 테를 두른 것은 모두 피할 것이다.
+// 전에는 길이 26의 가는 분홍 바늘이라 내 탄 · 불똥과 섞였고, 내 이펙트 밑에 깔렸다(오너 테스트 #16 "어느게 적이고 적탄환이고")
+const BX_SPINE_W = 46;
+const BX_SPINE_H = 24;
 function bxSpineSprite() {
   if (bxSpineCache) return bxSpineCache;
-  const { canvas, g } = bxCanvas(22, 10, 4);
-  g.translate(11, 5);
-  // v0.24 가시를 위협 색(빨강 · 분홍)으로: 갈색 · 주황은 과수원 열매와 도담의 불빛에 묻혀 안 보였다(오너 판의 쓰러진 까닭이 가시)
-  const fill = g.createLinearGradient(-9, 0, 10, 0);
-  fill.addColorStop(0, '#9a1430');
-  fill.addColorStop(0.5, '#ff3d63');
-  fill.addColorStop(1, '#fff0f4');
-  bxInk(g, fill, () => { g.moveTo(10.2, 0); g.lineTo(1.4, -2.3); g.lineTo(-9, -0.7); g.lineTo(-9, 0.7); g.lineTo(1.4, 2.3); g.closePath(); }, 1.2);
-  g.strokeStyle = 'rgba(255,250,220,0.95)';
-  g.lineWidth = 0.7;
-  g.beginPath();
-  g.moveTo(-5, 0);
-  g.lineTo(9, 0);
-  g.stroke();
+  const { canvas, g } = bxCanvas(BX_SPINE_W, BX_SPINE_H, 4);
+  g.translate(28, BX_SPINE_H / 2);
+  // 지나온 쪽으로 옅어지는 꼬리
+  const trail = g.createLinearGradient(-28, 0, -4, 0);
+  trail.addColorStop(0, 'rgba(255,50,60,0)');
+  trail.addColorStop(1, 'rgba(255,50,60,0.72)');
+  g.fillStyle = trail;
+  g.beginPath(); g.moveTo(-28, 0); g.lineTo(-4, -4.6); g.lineTo(-4, 4.6); g.closePath(); g.fill();
+  const dart = grow => {
+    g.beginPath();
+    g.moveTo(14 + grow * 1.5, 0);
+    g.quadraticCurveTo(5, -6.2 - grow, -5, -4.8 - grow);
+    g.quadraticCurveTo(-11 - grow, -3, -13 - grow * 1.2, 0);
+    g.quadraticCurveTo(-11 - grow, 3, -5, 4.8 + grow);
+    g.quadraticCurveTo(5, 6.2 + grow, 14 + grow * 1.5, 0);
+    g.closePath();
+    g.fill();
+  };
+  g.fillStyle = '#2a0412';
+  dart(1.9);
+  g.fillStyle = VX_FOE.line;
+  dart(0);
+  g.fillStyle = '#ffd9c8';
+  g.beginPath(); g.moveTo(10, 0); g.quadraticCurveTo(3, -3.1, -4, -2.2); g.quadraticCurveTo(-7, 0, -4, 2.2); g.quadraticCurveTo(3, 3.1, 10, 0); g.closePath(); g.fill();
+  g.fillStyle = '#ffffff';
+  g.beginPath(); g.ellipse(2, 0, 4.6, 1.1, 0, 0, TAU); g.fill();
   bxSpineCache = canvas;
   return canvas;
 }
@@ -549,7 +564,7 @@ export function createBestiaryFx({ ctx, camera, particles, sprites, carried = nu
         p.burst(event.x, event.y - 40, n(4), { kind: 'shard', color: look.puff.feather, speed: 70, life: 1.1, size: 2.4, gravity: 40, spin: 4, drag: 2.5, additive: false });
         return true;
       case 'spineHit':
-        p.burst(event.x, event.y - BX_SPINE_LIFT, n(6), { kind: 'spark', color: '#ffb04a', speed: 160, life: 0.25, size: 2 });
+        p.burst(event.x, event.y, n(6), { kind: 'spark', color: '#ffb04a', speed: 160, life: 0.25, size: 2 });
         return false;
       case 'midbossNova': {
         const x = event.x;
@@ -1374,54 +1389,29 @@ export function createBestiaryFx({ ctx, camera, particles, sprites, carried = nu
     }
   }
 
-  // ── 적 탄(가시): 바늘 + 붉은 후광 + 짧은 꼬리 ──
+  // ── 적 탄(가시) ── 맞는 자리(x, y)에 그대로 그린다: 발밑의 하늘빛 점(aimFx)에 닿으면 다친다. 우리 이펙트를 다 그린 뒤에 그린다(renderer)
   function drawShots(state) {
     const shots = state.enemyShots;
     if (!shots || !shots.length) return;
     const base = ctx.getTransform();
     const a0 = base.a;
     const spine = bxSpineSprite();
-    const halo = glowSprite('#ff2d55');
-    const L = BX_SPINE_LIFT;
-    // 땅 그림자(맞는 자리)
-    ctx.fillStyle = 'rgba(3,6,12,0.35)';
-    ctx.beginPath();
+    const halo = glowSprite('#ff2d45');
+    ctx.globalAlpha = 0.5;
     for (const s of shots) {
-      if (bxWebShot(s) || !isOnScreen(camera, s.x, s.y, 20)) continue;
-      ctx.moveTo(s.x + 3.4, s.y);
-      ctx.ellipse(s.x, s.y, 3.4, 1.3, 0, 0, TAU);
+      if (s.sea || s.kind === 'blade' || bxWebShot(s) || !isOnScreen(camera, s.x, s.y, 30)) continue;
+      ctx.drawImage(halo, s.x - 19, s.y - 19, 38, 38);
     }
-    ctx.fill();
-    ctx.globalCompositeOperation = 'screen';
-    for (const s of shots) {
-      if (bxWebShot(s) || !isOnScreen(camera, s.x, s.y, 20)) continue;
-      const r = s.r || 5;
-      ctx.globalAlpha = 0.95;
-      ctx.drawImage(halo, s.x - r * 3, s.y - L - r * 3, r * 6, r * 6);
-    }
-    ctx.globalAlpha = 0.85;
-    ctx.strokeStyle = '#ff5a7a';
-    ctx.lineWidth = 2.4;
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    for (const s of shots) {
-      if (bxWebShot(s) || !isOnScreen(camera, s.x, s.y, 20)) continue;
-      const sp = Math.hypot(s.vx, s.vy) || 1;
-      ctx.moveTo(s.x - (s.vx / sp) * 4, s.y - L - (s.vy / sp) * 4);
-      ctx.lineTo(s.x - (s.vx / sp) * 18, s.y - L - (s.vy / sp) * 18);
-    }
-    ctx.stroke();
     ctx.globalAlpha = 1;
-    ctx.globalCompositeOperation = 'source-over';
     for (const s of shots) {
-      if (bxWebShot(s) || !isOnScreen(camera, s.x, s.y, 20)) continue;
+      if (s.sea || s.kind === 'blade' || bxWebShot(s) || !isOnScreen(camera, s.x, s.y, 30)) continue;
       const sp = Math.hypot(s.vx, s.vy) || 1;
       const c = s.vx / sp;
       const sn = s.vy / sp;
       const k = (s.r || 5) / 5;
       // 기본 변환(카메라) × 회전: 탄마다 save/restore 없이 setTransform 한 번
-      ctx.setTransform(a0 * c * k, a0 * sn * k, -a0 * sn * k, a0 * c * k, base.e + a0 * s.x, base.f + a0 * (s.y - L));
-      ctx.drawImage(spine, -13, -6, 26, 12);
+      ctx.setTransform(a0 * c * k, a0 * sn * k, -a0 * sn * k, a0 * c * k, base.e + a0 * s.x, base.f + a0 * s.y);
+      ctx.drawImage(spine, -28, -BX_SPINE_H / 2, BX_SPINE_W, BX_SPINE_H);
     }
     ctx.setTransform(base);
   }
@@ -1455,7 +1445,7 @@ export function createBestiaryFx({ ctx, camera, particles, sprites, carried = nu
     const count = e.spines || (e.elite ? 16 : 8);
     const base = e.aim ?? e.fireAngle ?? 0;
     const cx = e.x;
-    const cy = e.y - BX_SPINE_LIFT;
+    const cy = e.y;
     const r0 = 18 * r.s;
     const r1 = r0 + (16 + 34 * k) * (e.elite ? 1.2 : 1);
     ctx.lineCap = 'round';
@@ -1519,8 +1509,7 @@ export function createBestiaryFx({ ctx, camera, particles, sprites, carried = nu
   }
 
   function drawKingTele(e, blinkOn) {
-    const v = vis.get(e);
-    if (!v) return;
+    if (!vis.get(e)) return; // 가시도 구르는 몸도 발밑(x, y)에서 센다: 예고도 그 자리에 그린다
     const scale = (e.radius || BA_R.kingBurr) / BA_R.kingBurr;
     const st = e.state;
     const final = (e.timer || 0) < BX_TELE_FLASH;
@@ -1537,8 +1526,8 @@ export function createBestiaryFx({ ctx, camera, particles, sprites, carried = nu
         ctx.beginPath();
         for (let i = 0; i < count; i++) {
           const a = base + (i / count) * TAU;
-          ctx.moveTo(v.cx + Math.cos(a) * r0, v.cy + Math.sin(a) * r0);
-          ctx.lineTo(v.cx + Math.cos(a) * r1, v.cy + Math.sin(a) * r1);
+          ctx.moveTo(e.x + Math.cos(a) * r0, e.y + Math.sin(a) * r0);
+          ctx.lineTo(e.x + Math.cos(a) * r1, e.y + Math.sin(a) * r1);
         }
         ctx.strokeStyle = 'rgba(30,6,6,0.55)';
         ctx.lineWidth = 6;
@@ -1557,7 +1546,7 @@ export function createBestiaryFx({ ctx, camera, particles, sprites, carried = nu
           ctx.strokeStyle = white ? VX_FOE.hot : VX_FOE.line;
           ctx.lineWidth = 3;
           ctx.beginPath();
-          ctx.arc(v.cx, v.cy, rr, 0, TAU);
+          ctx.arc(e.x, e.y, rr, 0, TAU);
           ctx.stroke();
         }
         ctx.globalAlpha = 1;
@@ -1574,7 +1563,7 @@ export function createBestiaryFx({ ctx, camera, particles, sprites, carried = nu
       const length = (e.rollLength ?? BX_KING_ROLL) + (e.radius || BA_R.kingBurr);
       const half = e.radius || BA_R.kingBurr; // 구르는 몸이 쓸고 가는 폭
       ctx.save();
-      ctx.translate(e.x, e.y - 14);
+      ctx.translate(e.x, e.y);
       ctx.rotate(Math.atan2(dy / d, dx / d));
       ctx.fillStyle = VX_FOE.area;
       ctx.fillRect(0, -half, length, half * 2);
@@ -1605,11 +1594,11 @@ export function createBestiaryFx({ ctx, camera, particles, sprites, carried = nu
       ctx.beginPath();
       for (let i = 0; i < arms; i++) {
         const a = base + (i / arms) * TAU;
-        ctx.moveTo(v.cx + Math.cos(a) * r0, v.cy + Math.sin(a) * r0);
+        ctx.moveTo(e.x + Math.cos(a) * r0, e.y + Math.sin(a) * r0);
         for (let j = 1; j <= 6; j++) {
           const rr = r0 + ((r1 - r0) * j) / 6;
           const aa = a - 0.07 * j; // 바깥으로 갈수록 뒤로 휘어 "돈다"가 읽힌다
-          ctx.lineTo(v.cx + Math.cos(aa) * rr, v.cy + Math.sin(aa) * rr);
+          ctx.lineTo(e.x + Math.cos(aa) * rr, e.y + Math.sin(aa) * rr);
         }
       }
       ctx.strokeStyle = 'rgba(30,6,6,0.55)';

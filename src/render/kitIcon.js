@@ -169,8 +169,8 @@ const KI_DRAW = {
     taWhirl(g, 32, 50, 44, 0.4, 1);
   },
   'el-blast'(g) {
-    eaGlow(g, '#ff9de0', 32, 32, 34, 0.7);
-    kiShape(g, '#ff7ac8', c => {
+    eaGlow(g, '#bb8cff', 32, 32, 34, 0.7);
+    kiShape(g, '#9a5cff', c => {
       for (let i = 0; i < 18; i++) {
         const a = (i / 18) * TAU - 1.5;
         const d = i % 2 ? 17 : 29;
