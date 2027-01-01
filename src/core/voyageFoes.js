@@ -26,7 +26,7 @@ export function vfPace(state, foe, big = true) {
 }
 
 // (tx, ty)로 헤엄친다. 몸을 돌리는 데 시간이 걸린다(rate = 1초에 도는 각도). weave = 좌우로 굽이치는 폭
-function vfSwim(state, foe, tx, ty, speed, dt, rate = 5, weave = 0, beat = 5) {
+export function vfSwim(state, foe, tx, ty, speed, dt, rate = 5, weave = 0, beat = 5) {
   const dx = tx - foe.x;
   const dy = ty - foe.y;
   const d = Math.hypot(dx, dy) || 1;
@@ -39,9 +39,9 @@ function vfSwim(state, foe, tx, ty, speed, dt, rate = 5, weave = 0, beat = 5) {
   foe.facing = Math.sin(foe.turn) > 0 ? 1 : -1;
   return d;
 }
-const vfFace = (foe, x, y) => Math.atan2(x - foe.x, -(y - foe.y));
+export const vfFace = (foe, x, y) => Math.atan2(x - foe.x, -(y - foe.y));
 // 등딱지에서 이 적이 갈 자리
-const vfMark = (foe, pad = 0) => shellPoint(vfAt, foe.mark ?? (foe.mark = Math.atan2((foe.y - SHELL_Y) / VOYAGE.shell.ry, (foe.x - SHELL_X) / VOYAGE.shell.rx)), pad);
+export const vfMark = (foe, pad = 0) => shellPoint(vfAt, foe.mark ?? (foe.mark = Math.atan2((foe.y - SHELL_Y) / VOYAGE.shell.ry, (foe.x - SHELL_X) / VOYAGE.shell.rx)), pad);
 
 // ── 떠오르는 것 ── 물 밑에서 스르르 올라온다. 다 올라오기 전에는 맞지도 해치지도 않는다
 function vfRising(state, foe) {
@@ -392,6 +392,9 @@ SEA_STEER.angler = (state, foe, dt) => {
   emit(state, 'voyKnock', { x: to.x, y: to.y, id: foe.id, kind: 'angler' });
 };
 
+// 쓰러진 것이 남기는 것을 다른 파일이 꽂는 자리(voyageNight.js 별복어)
+export const SEA_SPILL = {};
+
 // 한 틱의 끝에 부른다: 갉힌 몫을 등대에서 깎고, 쓰러진 것이 남기는 것을 놓는다
 export function settleFoes(state, dt) {
   const { voyage } = state;
@@ -411,7 +414,8 @@ export function settleFoes(state, dt) {
   for (const foe of state.enemies) {
     if (!foe.dead || foe.spilled || foe.dissolved) continue;
     foe.spilled = true;
-    if (foe.kind === 'angler') {
+    if (SEA_SPILL[foe.kind]) SEA_SPILL[foe.kind](state, foe);
+    else if (foe.kind === 'angler') {
       const n = (foe.belly || 0) + VOYAGE_FOES.angler.belly;
       voyPeople(state, foe.x, foe.y, n, 46);
       emit(state, 'voyFreed', { x: foe.x, y: foe.y, n });

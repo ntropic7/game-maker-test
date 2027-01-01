@@ -2515,6 +2515,17 @@ export function createAudio(options = {}) {
       hiss({ dur, vol: 0.13, type: 'bandpass', freq: 700, to: 460, q: 0.8, attack: 0.5, pan: from, panTo: -from, wobble: { rate: 0.9, depth: 260 }, pri: 2 });
       hiss({ dur: dur * 0.8, vol: 0.045, type: 'highpass', freq: 2600, delay: 0.2, attack: 0.9, pan: from, panTo: -from, pri: 1 });
     },
+    // v0.39 회오리바람: 붉은 길이 뜨면 낮게 휘감기는 소리가 차오르고, 지나가는 동안 좌우로 돈다
+    twisterAim: (detail, listenerX) => {
+      if (!canPlay('twisterAim', 800)) return;
+      const dur = Math.max(0.6, Math.min(2, Number(detail?.dur) || 1.5));
+      tone({ freq: 190, to: 470, type: 'sawtooth', dur, vol: 0.035, attack: dur * 0.8, vib: { rate: 7, depth: 34 }, filter: { type: 'bandpass', freq: 500, to: 1300, q: 2.4 }, pan: sidePan(detail, listenerX), pri: 2 });
+    },
+    twisterGo: (detail, listenerX) => {
+      if (!canPlay('twisterGo', 1500)) return;
+      hiss({ dur: 3.4, vol: 0.12, type: 'bandpass', freq: 420, to: 760, q: 1.5, attack: 0.3, spin: { rate: 2.2, depth: 0.7 }, wobble: { rate: 5.2, depth: 190 }, pan: sidePan(detail, listenerX), pri: 2 });
+      tone({ freq: 96, to: 132, type: 'sawtooth', dur: 2.6, vol: 0.05, attack: 0.3, vib: { rate: 5.2, depth: 14 }, filter: { freq: 620, to: 380 }, pri: 2 });
+    },
     starFall: (detail, listenerX) => {
       if (!canPlay('starFall', 260)) return;
       const lead = Math.max(0, (Number(detail?.dur) || 1.4) - 0.95);

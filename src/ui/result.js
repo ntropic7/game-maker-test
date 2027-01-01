@@ -13,7 +13,7 @@ import { cdxPicture } from '../render/codexArt.js';
 import { ptBust } from '../render/portraitArt.js';
 import { uiCount, uiEsc, uiGx, uiItemIcon, uiItemIconName, uiShareMarkup, uiFoundCounts, uiFoundLine, uiToward, uiFill, uiIsLegend, uiShardIcon, UI_CAT_ORDER } from './bag.js';
 import { uiStartShopRow } from './startShop.js';
-import { uiAchieveNew, uiNodeName, uiStepPick, uiStepName, uiStepGain, uiStepHard, uiStepUpBlock } from './meta.js';
+import { UI_STEP_ICON, uiAchieveNew, uiNodeName, uiStepOf, uiStepPick, uiStepName, uiStepGain, uiStepHard, uiStepUpBlock } from './meta.js';
 import { EMBER_BY_ID } from '../core/embers.js';
 import { uiV22Text } from './v22copy.js';
 import { KIT_ELEMENT_BY_ID, KIT_WEAPON_BY_ID } from '../core/kit.js';
@@ -118,13 +118,15 @@ export function uiStartBlock(profile, selected, opts = {}) {
   const night = opts.night || 'orchard';
   const step = Math.max(1, Number(opts.step) || 1);
   const sub = step > 1 ? `<small class="sb-sub">${uiEsc(`${uiStepHard(step)} · ${uiStepGain(step)}`)}</small>` : ''; // 단계 이름은 바로 위 칸에 있다
+  // v0.39 단추가 어디로 가는지 말한다: "갯마을 2단계 출동"(오너 테스트 #15 "몰랐는데 내가 2단계더라?"). 누구로 가는지는 위의 고른 칸이 말한다
+  const { id } = uiStepOf(step);
   // 캐릭터 정보(무기 넷 · 진화 · 요령)는 세 캐릭터 모두
   const info = `<button class="icon-button char-info" id="char-info" type="button" aria-label="${uiEsc(`${char.name} 정보 보기`)}">${icon('info')}</button>`;
   return `<p class="char-desc" id="char-desc"><b>${uiEsc(char.name)}</b>${uiEsc(char.desc)}</p>
       ${uiStepPick(profile, { night, step, char: char.id })}
       ${uiStartShopRow(opts.cart)}
       <div class="start-row">
-        <button class="primary start-button start-char${sub ? ' has-sub' : ''}${step === 5 ? ' deep' : ''}" id="start-btn" type="button" ${uiStartData(char.id, profile, 'title', { night, step })}><span class="sb-main">${uiEsc(uiToward(char.name))} 출동<i aria-hidden="true">${icon('arrow')}</i></span>${sub}</button>
+        <button class="primary start-button start-char s-${id}${sub ? ' has-sub' : ''}${step === 5 ? ' deep' : ''}" id="start-btn" type="button" aria-label="${uiEsc(`${uiToward(char.name)} ${uiNodeName(night, step)} 출동`)}" ${uiStartData(char.id, profile, 'title', { night, step })}><i class="sb-sky" aria-hidden="true">${icon(UI_STEP_ICON[id])}</i><span class="sb-words"><span class="sb-main">${uiEsc(uiNodeName(night, step))} 출동<i aria-hidden="true">${icon('arrow')}</i></span>${sub}</span></button>
         ${info}
       </div>`;
 }

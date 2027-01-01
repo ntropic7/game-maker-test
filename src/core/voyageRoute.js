@@ -5,9 +5,10 @@
 //   거북이 가는 길에서 멀리 떨어진 먼바다에는 사람이 많이 모여 있다(vrFar): 등대를 비우고 다녀올 값이 있다.
 // state.voyage.route = { phase: 'leg'|'fork'|'boss'|'calm'|'end', act, step(막 안의 몇째 칸), leg, t, beat, groupAt, fryAt, fronts[], frontAt, next, cells, taken, fork }
 // 사건: voyLeg { id, name, act } · voyFront { a, x, y, dur } · voyFork { x, y, of } · voyTurn { side, id }
-import { SEA_HOME, VOYAGE, VOYAGE_FAR, VOYAGE_FOES, VOYAGE_FRY, VOYAGE_LEGS, VOYAGE_PRESS, VOYAGE_ROUTE } from './voyageTable.js';
+import { SEA_HOME, VOYAGE, VOYAGE_FAR, VOYAGE_FOES, VOYAGE_FRY, VOYAGE_LEGS, VOYAGE_NIGHT, VOYAGE_PRESS, VOYAGE_ROUTE } from './voyageTable.js';
 import { voyNote, voyPeople, voySpawn } from './voyage.js';
 import { seaFar, voyEdge, voyEnter, voyLure, voyRing, voySchool } from './voyageFoes.js';
+import { callLurkers, callMarlins, seaRule } from './voyageNight.js';
 import { voyBossSpawn } from './voyageBoss.js';
 import { SWARM, swarmAt } from './swarmRule.js';
 import { mothRate } from './director.js';
@@ -16,6 +17,7 @@ import { midbossName } from './midboss.js';
 import { infusionHud } from './infusion.js';
 import { kitAura } from './kitDraft.js';
 import { emit, newId } from './run.js';
+import { stepInfo } from './difficulty.js';
 import { queueEmber } from './embers.js';
 import { clamp, damp, wrapAngle } from './math.js';
 
@@ -173,6 +175,7 @@ const VR_BEATS = {
     if (near) { voyPeople(state, SEA_HOME.x + 172, SEA_HOME.y + 62, n, 30); return; }
     const at = vrSpot(state, 138, 330);
     voyPeople(state, at.x, at.y, n, 20 + n * 5);
+    if (seaRule(state, 'dark') && state.rng.chance(0.6)) callLurkers(state, at.x + state.rng.sign() * (34 + n * 5), at.y + state.rng.range(-24, 24), 1); // 사람들 사이에 사람이 아닌 것이 섞여 있다
   },
   cargo: (state, item) => { const at = vrSpot(state, 150, 420); const box = addPickup(state, item, at.x, at.y, item === 'heal' ? 1 : item === 'pouch' ? 12 : 0); box.afloat = true; if (item === 'chest') box.el = null; },
   // 뒤집힌 배에 여럿이 매달려 온다
@@ -193,6 +196,27 @@ const VR_BEATS = {
   },
   whirl: state => { const { x, y } = vrSpot(state, 190, 380); state.voyage.rocks.push({ id: newId(state), kind: 'whirl', soft: true, x, y: y - 60, r: 170, seed: state.rng.int(0, 99) }); },
 };
+
+// ── 단계의 밤에만 오는 것 ── 구간의 적에 더해서 온다(voyageTable.js VOYAGE_NIGHT.calls)
+const VR_NIGHT = {
+  marlins: state => callMarlins(state),
+  lurkers: state => {
+    const at = vrSpot(state, 120, 330);
+    callLurkers(state, at.x, at.y, VOYAGE_NIGHT.lurkers[state.act - 1]);
+    voyPeople(state, at.x + state.rng.sign() * 46, at.y + 30, state.rng.int(1, 2), 18); // 곁에 진짜 사람도 떠 있다
+  },
+};
+function vrNight(state) {
+  const { route } = state.voyage;
+  if (route.phase !== 'leg' && route.phase !== 'boss') return;
+  const calls = VOYAGE_NIGHT.calls[stepInfo(state).id] || [];
+  route.nightAt ||= calls.map(([, first]) => state.t + first);
+  calls.forEach(([who, , gap], i) => {
+    if (state.t < route.nightAt[i]) return;
+    route.nightAt[i] = state.t + state.rng.range(...gap) * (route.phase === 'boss' ? VOYAGE_NIGHT.bossCalls : 1);
+    VR_NIGHT[who](state);
+  });
+}
 
 // ── 먼바다 ── 거북이 갈 길에서 멀리 떨어진 자리에 사람이 많이 모여 있다. 곁을 지키는 것도 있다
 const VR_GUARDS = Object.freeze([Object.freeze(['jelly', 'jelly', 'puffer']), Object.freeze(['jelly', 'puffer', 'jelly']), Object.freeze(['jelly', 'jelly', 'jelly'])]);
@@ -417,6 +441,7 @@ export function updateRoute(state, dt) {
   if (state.swarm) state.swarm.light = Math.min(SWARM.lightBank, state.swarm.light + mothRate(state) * SWARM.light * dt); // 물고기가 주는 빛은 과수원의 떼와 같은 셈이다
   vrHome(state);
   vrFarAway(state);
+  vrNight(state);
   if (route.phase === 'leg') vrStepLeg(state, dt);
   else if (route.phase === 'fork') { route.t += dt; vrStepFork(state); }
   else if (route.phase === 'boss') { route.t += dt; vrStepBoss(state); }

@@ -1,5 +1,5 @@
 // v0.38 갯마을 한 틱. 과수원(sim.stepNight)과 같은 규칙 파일을 쓰되 다섯이 다르다: 막 · 떼 · 사건표 자리에 바닷길(voyageRoute.js),
-// 단계 규칙 자리에 물과 하늘(voyageWater.js)이 돌고, 등대 불빛과 거북(voyage.js) · 거북의 장비(voyageParts.js) · 바다의 보스(voyageBoss.js)가 더 있다.
+// 단계 규칙 자리에 물과 하늘(voyageWater.js)과 바다의 밤(voyageNight.js)이 돌고, 등대 불빛과 거북(voyage.js) · 거북의 장비(voyageParts.js) · 바다의 보스(voyageBoss.js)가 더 있다.
 // 줄 · 맡기기 · 대폭발 · 등대 체력 · 무기와 카드는 과수원의 것을 그대로 부른다.
 import { updatePlayer } from './player.js';
 import { recordTrail, updateLine, updateLost } from './line.js';
@@ -24,6 +24,7 @@ import { settleFoes } from './voyageFoes.js';
 import { setupRoute, updateRoute, voyageOver } from './voyageRoute.js';
 import { settleVoyBoss, updateVoyBoss, voyBossBurst } from './voyageBoss.js';
 import { updateWater } from './voyageWater.js';
+import { updateNight } from './voyageNight.js';
 import { partsOnBank, updateParts } from './voyageParts.js';
 
 // 판을 열 때(sim.startNight)
@@ -57,6 +58,7 @@ export function stepVoyage(state, dt, scaled, input) {
   updateRoute(state, scaled);
   updateEnemies(state, scaled);
   updateWater(state, scaled);
+  updateNight(state, scaled);
   updateVoyage(state, scaled);
   updateParts(state, scaled);
   updateVoyBoss(state, scaled);

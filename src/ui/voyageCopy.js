@@ -10,13 +10,13 @@ export function uvPartHead(from, name) {
   return { title: from === 'turtle' ? `${name} 완성!` : `${GROWTH_COPY.enemies[from] || '보스'} 처치!`, sub: '거북에 달 장비를 하나 고르세요' };
 }
 
-// ── 단계마다 바다에서 달라지는 것(config STAGE_STEPS의 rule · penalty 자리) ──
+// ── 단계마다 바다에서 달라지는 것(config STAGE_STEPS의 rule · penalty · mob 자리) ──
 const UV_STEPS = Object.freeze({
-  1: Object.freeze({ rule: '', penalty: '' }),
-  2: Object.freeze({ rule: '돌풍이 불면 적이 빨라집니다', penalty: '바람이 부는 동안 등대 불빛이 가늘어집니다' }),
-  3: Object.freeze({ rule: '떨어지는 별에 적도 다칩니다', penalty: '별똥별에 맞으면 하트를 잃습니다' }),
-  4: Object.freeze({ rule: '불빛이 닿는 곳만 보입니다', penalty: '등대 체력이 계속 줄어듭니다' }),
-  5: Object.freeze({ rule: '보스가 처음부터 분노한 상태입니다', penalty: '돌풍과 별똥별, 어둠이 함께 옵니다. 등대에서 하트가 회복되지 않습니다' }),
+  1: Object.freeze({ rule: '', penalty: '', mob: null }),
+  2: Object.freeze({ rule: '떼 지어 붉은 길을 따라 바다를 가로지릅니다', penalty: '큰 파도가 바다를 휩쓸고 지나갑니다', mob: 'marlin' }),
+  3: Object.freeze({ rule: '물고기가 떨어진 별을 먹으면 별복어가 됩니다', penalty: '별똥별에 맞으면 하트를 잃습니다', mob: 'nova' }),
+  4: Object.freeze({ rule: '물에 빠진 사람인 척합니다. 불빛을 비추면 드러납니다', penalty: '불빛 밖은 캄캄하고, 등대 체력이 줄어듭니다', mob: 'lurker' }),
+  5: Object.freeze({ rule: '보스가 처음부터 분노한 상태입니다', penalty: '폭풍우와 별똥별, 어둠이 차례로 옵니다. 등대에서 하트가 회복되지 않습니다', mob: null }),
 });
 export const uvStep = n => UV_STEPS[n] || UV_STEPS[1];
 // 시작 화면의 "특징" 칸 · 처음 가는 날의 소개 카드
@@ -36,7 +36,11 @@ export const UV_DEFEAT = Object.freeze({
   eel: '바다뱀은 굽이치며 빠르게 다가옵니다. 가까이 오기 전에 잡으세요.',
   hermit: '소라게는 느리지만 단단합니다. 멀리서부터 때리세요.',
   angler: '초롱아귀는 물기 전에 붉은 원을 보입니다.',
-  chomp: '초롱아귀는 물기 전에 붉은 원을 보입니다.',
+  chomp: '아귀는 물기 전에 붉은 원을 보입니다.',
+  bigWave: '큰 파도는 하얀 물길로 지나가거나 거북 뒤에 숨어서 피하세요.',
+  marlin: '청새치 떼는 붉은 길을 따라 지나갑니다. 길 밖으로 나가세요.',
+  nova: '별복어는 부풀면 크게 터집니다. 등대에 닿기 전에 잡으세요.',
+  lurker: '꼬마아귀는 물에 빠진 사람인 척합니다. 등대 불빛을 비추면 드러납니다.',
   whirl: '소용돌이 한가운데에 들어가면 하트를 잃습니다.',
   surge: '큰 물결에는 끊긴 곳이 하나 있습니다. 거북 뒤에 숨어도 됩니다.',
   bolt: '벼락은 붉은 원 안에 떨어집니다. 멈추지 마세요.',

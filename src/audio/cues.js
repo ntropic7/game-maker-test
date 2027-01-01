@@ -65,6 +65,8 @@ const SOUND = {
   emberSwirl: 'emberSwirl',
   windWarn: 'windWarn',
   windStart: 'windBlow',
+  twisterAim: 'twisterAim',
+  twisterGo: 'twisterGo',
   starFall: 'starFall',
   starHit: 'starHit',
   // v0.32 단계마다 나오는 몹(core/stepPacks.js · stepMobs.js) · 떨어진 별 · 달라진 보스(core/stepBoss.js)

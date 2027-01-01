@@ -41,9 +41,10 @@ export function uiStepHeal(n) {
   const need = STAGE_STEPS[n - 1].healMin;
   return n > 1 && need ? `주민 ${need}명부터 하트 회복` : '';
 }
+// 그 단계에 새로 나오는 몹(바다는 바다의 것: voyageCopy.js)
+export const uiStepMobId = (n, night) => (uiAtSea(night) ? uvStep(n) : uiStepOf(n)).mob || '';
 export function uiStepMob(n, night) {
-  if (uiAtSea(night)) return ''; // 바다의 적은 단계가 아니라 바다마다 다르다
-  const kind = uiStepOf(n).mob;
+  const kind = uiStepMobId(n, night);
   if (!kind) return '';
   const picture = cdxPicture(kind);
   return `<span class="step-mob"><small>새 몬스터</small>${picture ? `<img src="${picture}" alt="" draggable="false">` : ''}<b>${uiEsc(MONSTER_NAMES[kind] || kind)}</b></span>`;

@@ -5,10 +5,14 @@
 import { TAU, clamp, lerp, easeOutCubic } from '../core/math.js';
 import { addTrauma, addFlash, isOnScreen } from './camera.js';
 import { windNow } from '../core/stepRules.js';
+import { twisterAt } from '../core/twister.js';
+import { STEP_TWISTER } from '../core/config.js';
 import { stepInfo } from '../core/difficulty.js';
 import { eaGlow } from './emberArt.js';
 import { VX_BOOM_FIT, vxBoomFrames, vxDrawBolt } from './vfxArt.js';
 import { stepLook } from './stepLook.js';
+import { TW_ART, twFrames } from './twisterArt.js';
+import { VQ_RAIN, vqRain } from './voyageBits.js';
 
 const SF_STREAKS = 30;
 const SF_LEAVES = 40;
@@ -16,7 +20,8 @@ const SF_LEAF = Object.freeze(['#e9a64e', '#b9cf6a', '#d9824a', '#8fbf72']);
 const SF_FALL = 0.95; // 별이 보이기 시작해 땅에 닿기까지(초)
 const SF_STARS = Object.freeze({ skyStar: 1, starRow: 0.72 }); // 떨어지는 별의 크기: 하늘의 별 · 보스가 부른 별 줄
 const SF_SIGHT = Object.freeze([232, 150]); // 깜깜한 밤에 보이는 반지름: 등대가 온전할 때 · 꺼져 갈 때
-const SF_DRIFT = 0.3; // 바람 부는 밤에는 돌풍이 쉬는 동안에도 잎이 이만큼 날린다
+const SF_DRIFT = 0.3; // 폭풍우 치는 밤에는 돌풍이 쉬는 동안에도 잎이 이만큼 날린다
+const SF_DROPS = 26; // 땅에 튀는 빗방울
 
 // ── 장수풍뎅이가 지나간 자리의 불(core/stepBoss.js state.fires): 붉은 불꽃 여섯 장을 구워 돌려 쓴다. 우리 불(주황 · 금빛)과 갈리게 밑이 검고 심이 붉다 ──
 let sfFireCache = null;
@@ -146,6 +151,12 @@ export function createStepFx({ ctx, camera, particles }) {
   const streaks = Array.from({ length: SF_STREAKS }, () => sfStreak());
   const leaves = Array.from({ length: SF_LEAVES }, (_, i) => ({ u: Math.random() - 0.5, v: Math.random() - 0.5, spin: Math.random() * TAU, rate: 3 + Math.random() * 5, speed: 0.7 + Math.random() * 0.6, size: 4.4 + Math.random() * 4.4, color: SF_LEAF[i % SF_LEAF.length] }));
   let scars = []; // 별이 떨어진 자리의 남은 빛
+  // v0.39 폭풍우 치는 밤: 비(0~1) · 번개가 비친 정도 · 다음 번개까지
+  let rain = 0;
+  let bolt = 0;
+  let boltNext = 5;
+  const drops = Array.from({ length: SF_DROPS }, (_, i) => ({ x: 0, y: 0, t: i / SF_DROPS, d: 0.34 + Math.random() * 0.2, r: 4 + Math.random() * 4 }));
+  const spotAt = { x: 0, y: 0 };
 
   function sfStreak() {
     return { u: Math.random() - 0.5, v: Math.random() - 0.5, speed: 0.75 + Math.random() * 0.7, len: 70 + Math.random() * 110, wave: Math.random() * TAU, thick: 1.1 + Math.random() * 1.5 };
@@ -155,6 +166,8 @@ export function createStepFx({ ctx, camera, particles }) {
     warnT = 0;
     glow = 1;
     scars = [];
+    rain = bolt = 0;
+    boltNext = 5;
   }
 
   function handle(event) {
@@ -171,6 +184,8 @@ export function createStepFx({ ctx, camera, particles }) {
         return true;
       case 'windEnd':
       case 'starFall':
+      case 'twisterAim':
+      case 'twisterGo':
         return true;
       case 'starHit':
         scars.push({ x: event.x, y: event.y, r: event.r, t: 0 });
@@ -218,6 +233,20 @@ export function createStepFx({ ctx, camera, particles }) {
     const now = state ? windNow(state) : null;
     leaning = Boolean(state) && stepInfo(state).id === 'wind';
     const drift = leaning ? SF_DRIFT : 0;
+    const wet = leaning && !state.voyage && state.phase !== 'dawn';
+    rain += ((wet ? 1 : 0) - rain) * (1 - Math.exp(-1.4 * dt));
+    bolt = Math.max(0, bolt - dt * 3.2);
+    if (wet) {
+      boltNext -= dt;
+      if (boltNext <= 0) { boltNext = 6 + Math.random() * 8; bolt = 1; addFlash(camera, 0.14, '#dfeaff'); }
+      for (const drop of drops) {
+        drop.t += dt / drop.d;
+        if (drop.t < 1) continue;
+        drop.t %= 1;
+        drop.x = camera.x + (Math.random() - 0.5) * camera.viewW;
+        drop.y = camera.y + (Math.random() - 0.5) * camera.viewH;
+      }
+    }
     const want = now ? (now.warn ? 0.34 : 0.4 + 0.6 * now.k) : drift;
     wind += (want - wind) * (1 - Math.exp(-(want > wind ? 6 : 2.6) * dt));
     if (now) {
@@ -261,6 +290,7 @@ export function createStepFx({ ctx, camera, particles }) {
     out.b = lerp(out.b, look.b, look.k);
     out.dark += look.dark;
     if (stepInfo(state).id === 'dim') out.dark += 0.06 * (1 - glow);
+    if (bolt > 0) out.dark -= 0.3 * bolt; // 번개가 치면 한순간 환하다
   }
   // 등대 빛 세기 배율(깜깜한 밤: 남은 불빛만큼)
   const beaconK = state => (stepInfo(state).id === 'dim' ? 0.28 + 0.72 * glow : 1);
@@ -292,7 +322,9 @@ export function createStepFx({ ctx, camera, particles }) {
     }
     for (const piece of (state.stepRun && state.stepRun.pieces) || []) lighting.add(piece.x, piece.y - 10, 74, 0.85, '#ffe08a', 0.3);
     for (const fire of state.fires || []) lighting.add(fire.x, fire.y - 8, 58, 0.8 * sfFade(state, fire));
+    for (const tw of sfTwisters(state)) if (tw.on) lighting.add(tw.x, tw.y - 50, 120, 0.8, '#ffe6c0', 0.06);
   }
+  const sfTwisters = state => (!state.voyage && state.stepRun && state.stepRun.twisters) || [];
 
   // 남은 시간에 따라: 붙는 0.2초 · 꺼지는 0.6초
   const sfFade = (state, o) => clamp((o.until - state.t) / 0.6, 0, 1);
@@ -302,7 +334,101 @@ export function createStepFx({ ctx, camera, particles }) {
     drawFires(state);
     drawPieces(state);
     drawStars(state);
+    drawTwisters(state);
     drawWind(state);
+    drawRain();
+  }
+
+  // 회오리바람: 지나갈 길(붉은 띠) → 흙먼지 깔때기. 길은 물결치고, 지나간 데는 지워진다
+  function drawTwisters(state) {
+    const list = sfTwisters(state);
+    if (!list.length) return;
+    const frames = twFrames();
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    for (const tw of list) {
+      const from = tw.on ? tw.s : 0;
+      const shown = tw.on ? 1 : clamp(1 - (tw.go - state.t) / 1.5, 0, 1);
+      const until = tw.on ? Math.min(tw.len, tw.s + 460) : tw.len * Math.min(1, shown * 1.9);
+      if (until - from < 12) continue;
+      const line = side => {
+        ctx.beginPath();
+        for (let s = from; s <= until; s += 18) {
+          twisterAt(tw, s, spotAt);
+          ctx.lineTo(spotAt.x - tw.dy * side, spotAt.y + tw.dx * side);
+        }
+      };
+      const edge = STEP_TWISTER.r + 6;
+      ctx.globalAlpha = tw.on ? 0.15 : 0.16 + 0.12 * shown;
+      ctx.strokeStyle = '#ff2f3c';
+      ctx.lineWidth = edge * 2;
+      line(0);
+      ctx.stroke();
+      ctx.globalAlpha = tw.on ? 0.55 : 0.5 + 0.4 * shown;
+      ctx.lineWidth = 1.8;
+      ctx.strokeStyle = '#ff5a5e';
+      line(-edge);
+      ctx.stroke();
+      line(edge);
+      ctx.stroke();
+      // 가는 쪽 갈매기
+      ctx.lineWidth = 3.4;
+      ctx.strokeStyle = '#ff8a86';
+      for (let s = from + 70 + ((clock * 120) % 110); s < until - 20; s += 110) {
+        twisterAt(tw, s, spotAt);
+        if (!isOnScreen(camera, spotAt.x, spotAt.y, 20)) continue;
+        ctx.beginPath();
+        ctx.moveTo(spotAt.x - tw.dx * 8 - tw.dy * 9, spotAt.y - tw.dy * 8 + tw.dx * 9);
+        ctx.lineTo(spotAt.x + tw.dx * 3, spotAt.y + tw.dy * 3);
+        ctx.lineTo(spotAt.x - tw.dx * 8 + tw.dy * 9, spotAt.y - tw.dy * 8 - tw.dx * 9);
+        ctx.stroke();
+      }
+    }
+    for (const tw of list) {
+      if (!tw.on || !isOnScreen(camera, tw.x, tw.y - 80, 130)) continue;
+      const grow = clamp(tw.s / 90, 0, 1) * clamp((tw.len - tw.s) / 90, 0, 1);
+      const r = STEP_TWISTER.r + 7;
+      ctx.globalAlpha = 0.5 * grow;
+      ctx.fillStyle = '#2a0d12';
+      ctx.beginPath();
+      ctx.ellipse(tw.x, tw.y, r * 1.5, r * 0.9, 0, 0, TAU);
+      ctx.fill();
+      ctx.globalAlpha = (0.8 + 0.2 * Math.sin(clock * 14)) * grow;
+      ctx.strokeStyle = '#ff3f46';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.ellipse(tw.x, tw.y, r, r * 0.66, 0, 0, TAU);
+      ctx.stroke();
+      ctx.globalAlpha = grow;
+      const k = 0.55 + 0.45 * grow;
+      const frame = frames[Math.floor(clock * 15 + tw.ph * 3) % TW_ART.frames];
+      ctx.drawImage(frame, tw.x - TW_ART.ox * k, tw.y + 4 - TW_ART.oy * k, TW_ART.w * k, TW_ART.h * k);
+      if (Math.random() < 0.34) particles.spawn({ kind: 'spark', x: tw.x + (Math.random() - 0.5) * 40, y: tw.y - Math.random() * 10, vx: tw.dx * 60 + (Math.random() - 0.5) * 120, vy: -30 - Math.random() * 90, life: 0.5, size: 2.4, color: '#d8bd8c', additive: false });
+    }
+    ctx.restore();
+  }
+  // 비: 빗줄기 한 장을 깔아 흘리고, 땅에는 튀는 물 고리
+  function drawRain() {
+    if (rain < 0.02) return;
+    ctx.save();
+    ctx.strokeStyle = '#d6e6f2';
+    ctx.lineWidth = 1.3;
+    for (const drop of drops) {
+      const r = drop.r * (0.35 + drop.t);
+      ctx.globalAlpha = 0.5 * rain * (1 - drop.t);
+      ctx.beginPath();
+      ctx.ellipse(drop.x, drop.y, r, r * 0.5, 0, 0, TAU);
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 0.62 * rain;
+    const tile = vqRain();
+    const ox = camera.x - ((clock * (228 + 120 * wind)) % VQ_RAIN);
+    const oy = camera.y + ((clock * 760) % VQ_RAIN);
+    const x0 = Math.floor((camera.x - camera.viewW / 2 - ox) / VQ_RAIN) * VQ_RAIN + ox;
+    const y0 = Math.floor((camera.y - camera.viewH / 2 - oy) / VQ_RAIN) * VQ_RAIN + oy;
+    for (let y = y0; y < camera.y + camera.viewH / 2; y += VQ_RAIN) for (let x = x0; x < camera.x + camera.viewW / 2; x += VQ_RAIN) ctx.drawImage(tile, x, y, VQ_RAIN, VQ_RAIN);
+    ctx.restore();
   }
 
   function drawScars() {

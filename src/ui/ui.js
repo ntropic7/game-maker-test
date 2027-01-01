@@ -592,6 +592,7 @@ export function createUI(root, handlers) {
       deepChip.className = `deep-chip s-${info.id}`;
       deepChip.innerHTML = `${icon(UI_STEP_ICON[info.id])}<b aria-hidden="true">${step}단계</b>`;
       deepChip.setAttribute('aria-label', uiStepName(step));
+      hud.dataset.step = info.id; // v0.39 단계마다 HUD 판의 색이 다르다(style.css .hud[data-step])
       hud.classList.toggle('deep-night', step === 5);
       $('#dawn-moon').innerHTML = icon(step === 5 ? 'redMoon' : 'moon');
     });
@@ -1152,7 +1153,7 @@ export function createUI(root, handlers) {
     const info = uiStepOf(step);
     const line = '<i class="nc-line" aria-hidden="true"></i>';
     card.innerHTML = step > 1
-      ? `<span class="nc-top">${line}<span class="nc-icon" aria-hidden="true">${icon(UI_STEP_ICON[info.id])}</span><span class="nc-name">${uiEsc(uiStepName(step))}</span>${line}</span><span class="nc-rule">${uiStepMob(step, night) || uiEsc(uiStepRule(step, night))}</span>${uiStepPenalty(step, night) ? `<span class="nc-penalty"><small>페널티</small>${uiEsc(uiStepPenalty(step, night))}</span>` : ''}<span class="nc-hard">${uiEsc([uiStepHard(step), uiStepHeal(step)].filter(Boolean).join(' · '))}</span>`
+      ? `<span class="nc-top"><b class="nc-big">${step}<small>단계</small></b><span class="nc-icon" aria-hidden="true">${icon(UI_STEP_ICON[info.id])}</span><span class="nc-name">${uiEsc(info.name)}</span></span><span class="nc-rule">${uiStepMob(step, night) || uiEsc(uiStepRule(step, night))}</span>${uiStepPenalty(step, night) ? `<span class="nc-penalty"><small>페널티</small>${uiEsc(uiStepPenalty(step, night))}</span>` : ''}<span class="nc-hard">${uiEsc([uiStepHard(step), uiStepHeal(step)].filter(Boolean).join(' · '))}</span>`
       : `${line}<span class="nc-icon" aria-hidden="true">${icon(UI_NIGHT_ICON[night] || 'tree')}</span><span class="nc-name">${uiEsc(name)}</span>${line}`;
     card.className = `night-card night-${night}${step > 1 ? ` has-step s-${info.id}` : ''}`;
     card.hidden = false;
@@ -1739,7 +1740,7 @@ export function createUI(root, handlers) {
     // 마을이나 줄거리가 덮고 있는 동안은 그림을 쉰다(보이지 않는 그림에 힘을 쓰지 않는다)
     const stage = $('#title-stage');
     ttLogo($('#title-logo-art'));
-    ttMount({ canvas: $('#title-art'), stage, char: () => titleChar, night: () => (profile.tutorialDone ? profile.night : 'orchard'), towns: () => (profile.tutorialDone ? ROAD.filter(id => uiStageOpen(profile, id)) : []), lit: () => lit, asleep: () => Boolean(village || storyClose), reducedMotion: uiReducedMotion() });
+    ttMount({ canvas: $('#title-art'), stage, char: () => titleChar, night: () => (profile.tutorialDone ? titleNight : 'orchard'), step: () => (profile.tutorialDone ? uiStepOf(titleStep).id : 'calm'), towns: () => (profile.tutorialDone ? ROAD.filter(id => uiStageOpen(profile, id)) : []), lit: () => lit, asleep: () => Boolean(village || storyClose), reducedMotion: uiReducedMotion() });
     const say = $('#village-say');
     // 말풍선은 말한 사람 머리 위에 잠깐 떴다가 사라진다(CSS)
     const speak = id => {
@@ -1896,7 +1897,7 @@ export function createUI(root, handlers) {
     hideStepIntro();
     introduced = step;
     const sheet = document.createElement('section');
-    sheet.className = 'step-intro';
+    sheet.className = `step-intro s-${uiStepOf(step).id}`;
     sheet.id = 'step-intro';
     sheet.innerHTML = uiStepIntroHtml(night, step);
     sheet.addEventListener('pointerdown', event => { event.preventDefault(); onTap(); });

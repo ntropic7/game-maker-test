@@ -1,9 +1,10 @@
 // v0.38 갯마을을 모는 봇(재는 틀 · 자동 시험용). 1초 앞을 내다보고 열일곱 방향 가운데 덜 맞고 얻는 것이 많은 쪽으로 민다.
 // 정한 방향은 lag 틱 뒤에 손에 닿는다(사람의 반응 시간). 카드는 부르는 봇이 고른다.
 // 하는 일: 사람을 건진다 → 등대가 차 있으면 태우러 간다 → 그 밖에는 적이 가장 많이 몰려오는 쪽에 서서 불빛을 비춘다.
-import { SEA_HOME, VOYAGE, VOYAGE_FOES, VOYAGE_WATER } from './voyageTable.js';
+import { SEA_HOME, VOYAGE, VOYAGE_FOES, VOYAGE_NIGHT, VOYAGE_WATER } from './voyageTable.js';
 import { SHELL_X, SHELL_Y, shellGap, shellPush } from './voyageHull.js';
 import { boatSpeed } from './voyageHelm.js';
+import { waveSafe } from './voyageNight.js';
 import { inCone } from './bossMoves.js';
 import { lineMax } from './run.js';
 import { wrapAngle } from './math.js';
@@ -54,6 +55,19 @@ export function createVoyageBot({ lag = 12, every = 6, care = 1 } = {}) {
     const gripped = boss && boss.part.some(part => !part.dead);
     const full = line.length >= lineMax(state);
     const hot = hotSide(state);
+    // 큰 파도가 오면 가장 가까운 빈틈이나 거북 뒤로 간다
+    const { wave } = voyage;
+    if (wave) {
+      const eta = Math.max(0, wave.go - state.t) + (player.y - wave.y) / VOYAGE_NIGHT.wave.speed[state.act - 1];
+      if (eta > -0.1 && eta < 2.4) {
+        if (waveSafe(wave, player.x, player.y, 16)) { if (eta < 1.1) return { x: player.x, y: player.y, id: 'hold', must: true }; } else {
+          const spots = wave.holes.map(hole => ({ x: hole.x, y: player.y }));
+          spots.push({ x: SEA_HOME.x, y: Math.max(SEA_HOME.y + 112, Math.min(SEA_HOME.y + 240, player.y)) });
+          spots.sort((p, q) => Math.hypot(p.x - player.x, p.y - player.y) - Math.hypot(q.x - player.x, q.y - player.y));
+          return { ...spots[0], id: 'lee', must: true };
+        }
+      }
+    }
     // 태우러 간다
     if (line.length && ((ready && (people >= 5 || gripped || (dim && people >= 2))) || (full && ready) || line.some(v => v.seal) || (dim && people >= 6))) {
       const a = hot ? hot.a : Math.atan2(player.y - SEA_HOME.y, player.x - SEA_HOME.x);
@@ -76,6 +90,8 @@ export function createVoyageBot({ lag = 12, every = 6, care = 1 } = {}) {
     };
     // 여럿이 모여 있으면 멀어도 간다
     if (!full) for (const v of state.lost) if (v.afloat && v.status !== 'hiding') put(v.x + voyage.flowX * 0.4, v.y + voyage.flowY * 0.4, 1 + 0.2 * Math.min(6, state.lost.reduce((n, o) => n + (o !== v && Math.abs(o.x - v.x) + Math.abs(o.y - v.y) < 110 ? 1 : 0), 0)), v.id);
+    for (const piece of (state.stepRun && state.stepRun.pieces) || []) put(piece.x, piece.y + voyage.flowY * 0.3, 1.15, `star${piece.at}`);
+    for (const foe of state.enemies) if (foe.phase === 'fake' && foe.id % 5 < 2) put(foe.x, foe.y, 1.1, foe.id); // 다섯에 둘은 속는다
     for (const item of state.pickups) if (item.kind !== 'mote') put(item.x, item.y + voyage.flowY * 0.4, item.kind === 'heal' ? (low ? 2.4 : player.hearts < player.maxHearts ? 1.2 : 0.2) : 1.1, item.id);
     // 보스와 싸울 때: 무기가 닿게 보스 옆구리에 붙는다(다올은 실을 두르려고 조금씩 오간다)
     if (boss && !boss.airborne && boss.state !== 'enter' && !low) {
@@ -97,7 +113,13 @@ export function createVoyageBot({ lag = 12, every = 6, care = 1 } = {}) {
 
   function threats(state) {
     const { voyage, player } = state;
-    const T = { shots: [], discs: [], foes: [], bands: [], cones: [], spins: [], rings: [] };
+    const T = { shots: [], discs: [], foes: [], bands: [], cones: [], spins: [], rings: [], wave: null };
+    if (voyage.wave) T.wave = { at: voyage.wave, y: voyage.wave.y, go: Math.max(0, voyage.wave.go - state.t), speed: VOYAGE_NIGHT.wave.speed[state.act - 1] };
+    for (const pod of voyage.pods || []) {
+      if (pod.rest) continue;
+      const { lane, speed: dash, radius } = VOYAGE_FOES.marlin;
+      T.bands.push({ x: pod.x, y: pod.y, dx: Math.cos(pod.angle), dy: Math.sin(pod.angle), len: pod.len, w: lane.side + radius + 14, from: Math.max(0, pod.go - state.t - 0.05), to: pod.go - state.t + 9 * lane.gap + pod.len / dash, k: 2.2 });
+    }
     for (const s of state.enemyShots) if (Math.abs(s.x - player.x) < 330 && Math.abs(s.y - player.y) < 420) T.shots.push({ x: s.x, y: s.y, vx: s.vx, vy: s.vy, r: s.r + 9 });
     for (const h of state.hazards) if (!h.resolved) T.discs.push({ x: h.x, y: h.y, r: h.r + 16, from: h.dur - h.t - 0.08, to: h.dur - h.t + 0.1 });
     const track = foe => {
@@ -114,6 +136,8 @@ export function createVoyageBot({ lag = 12, every = 6, care = 1 } = {}) {
         T.bands.push({ x: foe.x, y: foe.y, dx: Math.cos(foe.aim), dy: Math.sin(foe.aim), len: foe.len, w: foe.radius + 18, from: Math.max(0, left - 0.05), to: left + foe.len / 480 + 0.1, k: 2.4 });
         continue;
       }
+      if (foe.pod) continue;
+      if (foe.kind === 'nova') { T.foes.push({ x: foe.x, y: foe.y, ...track(foe), r: 106, w: foe.phase === 'fuse' ? 2.4 : 0.7 }); continue; }
       if (foe.kind === 'puffer') { T.foes.push({ x: foe.x, y: foe.y, ...track(foe), r: 92, w: foe.phase === 'fuse' ? 2.4 : 0.9 }); continue; }
       if (foe.kind === 'jelly') { const { zap } = VOYAGE_FOES.jelly; const beat = (state.t + foe.ph * 0.5) % zap.every; T.discs.push({ x: foe.x, y: foe.y, vy: voyage.flowY, r: zap.r + 16, from: zap.every - beat - 0.1, to: zap.every - beat + 0.2 }); continue; }
       if (foe.soft || foe.grip !== undefined) continue;
@@ -158,6 +182,7 @@ export function createVoyageBot({ lag = 12, every = 6, care = 1 } = {}) {
       shellPush(at, VOYAGE.boat.r);
       ({ x, y } = at);
       const soon = 1.35 - t * 0.8;
+      if (T.wave && Math.abs(y - T.wave.y - T.wave.speed * Math.max(0, t - T.wave.go)) < 40 && !waveSafe(T.wave.at, x, y, 14)) sum += 3.4 * soon;
       for (let j = 0; j < T.shots.length; j++) {
         if (gone.has(j)) continue;
         const s = T.shots[j];

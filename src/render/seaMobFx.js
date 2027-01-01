@@ -11,6 +11,7 @@ import { PEN_INK } from './pen.js';
 import { VX_FOE, vxHitState } from './vfxArt.js';
 import { mbDrawCrab, mbDrawJelly, mbDrawOcto } from './shoreMobArt.js';
 import { SM_ROD, smAngler, smEel, smHermit, smLure, smPuffer, smShark, smStar } from './seaMobArt.js';
+import { nsLurker, nsMarlin, nsNova } from './nightSeaArt.js';
 import { yardFrame, yardPeek, yardWarm } from './voyageBake.js';
 import { vqLace } from './voyageBits.js';
 
@@ -26,8 +27,13 @@ const SX_ART = Object.freeze({
   angler: Object.freeze({ draw: smAngler, box: sxBox(-80, -100, 146, 130), poses: 2, hz: 0.8, size: 1.14, wade: 56, body: 36 }),
   crab: Object.freeze({ draw: sxLand(mbDrawCrab), box: sxBox(-40, -48, 84, 58), poses: 1, hz: 1.7, size: 1.06, wade: 18, body: 14 }),
   octo: Object.freeze({ draw: sxLand(mbDrawOcto), box: sxBox(-44, -50, 88, 64), poses: 1, hz: 1.1, size: 1.12, wade: 24, body: 20 }),
+  // v0.39 단계의 새 적(core/voyageNight.js)
+  marlin: Object.freeze({ draw: nsMarlin, box: sxBox(-34, -76, 68, 130), poses: 1, top: true, hz: 2.4, size: 0.96, wade: 0, body: 0 }),
+  nova: Object.freeze({ draw: nsNova, box: sxBox(-54, -76, 108, 96), poses: 2, hz: 1, size: 1.04, wade: 20, body: 18 }),
+  lurker: Object.freeze({ draw: nsLurker, box: sxBox(-44, -74, 96, 90), poses: 2, hz: 1.3, size: 1.06, wade: 24, body: 16 }),
   jelly: Object.freeze({ draw: sxLand(mbDrawJelly), box: sxBox(-35, -60, 70, 72), poses: 1, hz: 0.54, size: 1.12, wade: 14, body: 24 }),
 });
+const SX_NIGHT = Object.freeze({ wind: ['marlin'], star: ['nova'], dim: ['lurker'], moon: ['marlin', 'nova', 'lurker'] });
 const SX_BRUSH = 1.4;
 const SX_POP = 0.26; // 떠오른 순간 몸이 부풀었다 돌아오는 시간
 
@@ -70,6 +76,8 @@ export function createSeaMobFx({ ctx, camera, particles, sprites, water }) {
     zaps.length = bites.length = 0;
   }
   const warm = () => sxWarm(['star', 'shark', 'crab', 'jelly', 'eel', 'puffer', 'octo', 'hermit', 'angler']);
+  // 이 단계에만 나오는 것
+  const warmNight = step => sxWarm(SX_NIGHT[step] || []);
   const seen = (foe, pad = 90) => isOnScreen(camera, foe.x, foe.y, pad);
   const isRising = foe => Boolean(foe.riseAt) && foe.riseAt > now;
 
@@ -150,7 +158,21 @@ export function createSeaMobFx({ ctx, camera, particles, sprites, water }) {
         for (let i = 0; i < 7; i++) { const a = (i / 7) * TAU; water.splash(x + Math.cos(a) * 58, y + Math.sin(a) * 42, 1.1, i * 0.02); }
         addTrauma(camera, 0.3);
         return true;
-      case 'voyChomp': case 'voyPuff': case 'voySharkAim': case 'voyLatch': case 'voySchool': case 'voySiege': case 'voyLure':
+      case 'voyUnmask': { // 함지박이 부서지고 정체가 드러난다
+        const foe = state.enemies.find(e => e.id === event.id);
+        if (foe) pops.set(foe, clock);
+        if (!near) return true;
+        water.scatter(x, y, 9, 0.9, { cloth: false });
+        water.splash(x, y, 1.3);
+        water.ring(x, y, 12, 74, 0.45, event.lit ? '#fff0b8' : '#c8ffb0', 7);
+        if (event.lit) particles.burst(x, y - 12, 14, { kind: 'star', color: '#fff2c0', speed: 230, life: 0.5, size: 3 });
+        addTrauma(camera, event.lit ? 0.08 : 0.2);
+        return true;
+      }
+      case 'voyPodGo':
+        if (near) for (let i = 0; i < 3; i++) water.splash(x + (Math.random() - 0.5) * 50, y + (Math.random() - 0.5) * 40, 1, i * 0.04);
+        return true;
+      case 'voyPodAim': case 'voyChomp': case 'voyPuff': case 'voySharkAim': case 'voyLatch': case 'voySchool': case 'voySiege': case 'voyLure':
         return true;
       default:
         return false;
@@ -174,6 +196,7 @@ export function createSeaMobFx({ ctx, camera, particles, sprites, water }) {
         particles.spawn({ kind: 'spark', x: foe.x + (Math.random() - 0.5) * r * 2, y: foe.y - 6 - Math.random() * r, vx: (Math.random() - 0.5) * 40, vy: -70 - Math.random() * 60, size: 1.8 + Math.random() * 1.6, life: 0.34 + Math.random() * 0.2, color: Math.random() < 0.5 ? '#ffc24a' : '#fff0b8' });
       }
       if (foe.burnUntil > now && Math.random() < dt * 14) { room -= 1; particles.spawn({ kind: 'spark', x: foe.x + (Math.random() - 0.5) * foe.radius, y: foe.y - foe.radius * 0.6, vy: -60 - Math.random() * 40, vx: (Math.random() - 0.5) * 30, size: 2.2, life: 0.35, color: '#ffb35c' }); }
+      if (foe.kind === 'marlin' && foe.phase === 'dash' && !foe.dive && foe.z < 5 && Math.random() < dt * 12) water.splash(foe.x, foe.y, 0.42); // 뛰어올랐다 떨어지는 자리
       if (foe.kind === 'shark' && foe.phase === 'dash' && Math.random() < dt * 30) water.splash(foe.x - Math.cos(foe.aim) * 26, foe.y - Math.sin(foe.aim) * 22, 0.5);
     }
   }
@@ -238,6 +261,20 @@ export function createSeaMobFx({ ctx, camera, particles, sprites, water }) {
         ctx.fillStyle = '#04101f';
         continue;
       }
+      if (foe.phase === 'fake') continue;
+      if (foe.kind === 'marlin') { // 뛰어오른 만큼 그늘이 떨어진다
+        if (foe.phase === 'wait') continue;
+        ctx.save();
+        ctx.translate(foe.x + 5 + (foe.z || 0) * 0.2, foe.y + 6 + (foe.z || 0) * 0.3);
+        ctx.scale(1, 0.84);
+        ctx.rotate(foe.turn);
+        ctx.globalAlpha = foe.dive ? 0.42 : 0.3;
+        ctx.beginPath();
+        ctx.ellipse(0, -6, 8, 42, 0, 0, TAU);
+        ctx.fill();
+        ctx.restore();
+        continue;
+      }
       if (foe.z > 4 || foe.phase === 'climb' || foe.phase === 'knock') continue;
       const { up } = lift(foe);
       ctx.globalAlpha = 0.26 * (1 - clamp(up / 160, 0, 0.6));
@@ -266,6 +303,7 @@ export function createSeaMobFx({ ctx, camera, particles, sprites, water }) {
     const art = SX_ART[foe.kind];
     if (!art) return foe.kind === 'claw' || foe.kind === 'arm'; // 보스의 몸은 voyageBossFx.js가 그린다
     if (isRising(foe)) return true;
+    if (foe.kind === 'marlin' && (foe.phase === 'wait' || foe.dive)) return true;
     const hit = vxHitState(foe, clock);
     const cold = foe.frozenUntil > now;
     const id = foe.id || 0;
@@ -286,6 +324,11 @@ export function createSeaMobFx({ ctx, camera, particles, sprites, water }) {
       if (foe.kind === 'shark') {
         if (foe.phase === 'aim') { x += Math.sin(clock * 62) * 1.6; pose = 1; }
         if (foe.phase === 'dash') pose = 1;
+      } else if (foe.kind === 'marlin') {
+        y -= foe.z || 0;
+        const near = 1 + (foe.z || 0) * 0.006; // 뛰어오르면 눈앞으로 다가온다
+        sx *= near;
+        sy *= near;
       } else if (foe.kind === 'eel') pose = foe.grip !== undefined ? 1 : 0;
       else if (foe.kind === 'star') return drawStar(foe, x, y, sx, sy, light);
       ctx.save();
@@ -311,6 +354,29 @@ export function createSeaMobFx({ ctx, camera, particles, sprites, water }) {
         wade = 22;
       }
       y += Math.sin(clock * 1.8 + id) * 2;
+    } else if (foe.kind === 'nova') {
+      if (foe.phase === 'fuse') {
+        pose = 1;
+        const k = clamp((now - foe.at) / VOYAGE_FOES.nova.boom.fuse, 0, 1);
+        const swell = 0.86 + 0.34 * k + Math.sin(clock * 44) * 0.03 * k;
+        sx *= swell;
+        sy *= swell;
+      } else if (foe.calledAt && now - foe.calledAt < 0.6) { // 별을 부를 때 몸이 부푼다
+        const k = Math.sin(((now - foe.calledAt) / 0.6) * Math.PI);
+        sx *= 1 + 0.16 * k;
+        sy *= 1 + 0.2 * k;
+      }
+      y += Math.sin(clock * 1.8 + id) * 2.4;
+    } else if (foe.kind === 'lurker') {
+      dip = 4;
+      pose = foe.phase === 'snap' ? 1 : foe.snapAt && now - foe.snapAt < 0.26 ? 1 : 0;
+      if (foe.phase === 'snap') { // 물러났다가 덥석
+        const k = clamp((now - foe.at) / (VOYAGE_FOES.lurker.snap.warn + 0.1), 0, 1);
+        const go = k < 0.7 ? -9 * (k / 0.7) : -9 + 40 * ((k - 0.7) / 0.3);
+        const d = Math.hypot(foe.biteX - foe.x, foe.biteY - foe.y) || 1;
+        x += ((foe.biteX - foe.x) / d) * go;
+        y += ((foe.biteY - foe.y) / d) * go;
+      } else if (foe.phase === 'daze') x += Math.sin(clock * 46) * 1.8;
     } else if (foe.kind === 'jelly') {
       const pulse = Math.sin(clock * 3.4 + id);
       sx *= 1 + 0.06 * pulse + 0.14 * (foe.warn || 0);
@@ -521,8 +587,8 @@ export function createSeaMobFx({ ctx, camera, particles, sprites, water }) {
       if (foe.dead) continue;
       if (foe.kind === 'jelly' && foe.warn > 0) {
         if (seen(foe, 80)) dangerRing(foe.x, foe.y, VOYAGE_FOES.jelly.zap.r, foe.warn, foe.warn > 0.7 && blinkOn);
-      } else if (foe.kind === 'puffer' && foe.phase === 'fuse') {
-        const { boom } = VOYAGE_FOES.puffer;
+      } else if ((foe.kind === 'puffer' || foe.kind === 'nova') && foe.phase === 'fuse') {
+        const { boom } = VOYAGE_FOES[foe.kind];
         const k = (now - foe.at) / boom.fuse;
         dangerRing(foe.x, foe.y, boom.r, k, k > 0.55 && blinkOn);
       } else if (foe.kind === 'shark' && foe.phase === 'aim') {
@@ -560,7 +626,11 @@ export function createSeaMobFx({ ctx, camera, particles, sprites, water }) {
       if (foe.kind === 'moth') {
         if (room-- > 0) lighting.add(foe.x, foe.y, lit ? 40 : 34, lit ? 0.7 : 0.42);
       } else if (foe.kind === 'jelly') lighting.add(foe.x, foe.y - 16, 72 + 40 * (foe.warn || 0), 0.9, '#d2a0ff', 0.24);
-      else if (foe.kind === 'angler') {
+      else if (foe.kind === 'nova') lighting.add(foe.x, foe.y - 18, 110, 0.95, '#c9a0ff', 0.3);
+      else if (foe.kind === 'lurker') {
+        if (foe.phase === 'fake') lighting.add(foe.x, foe.y - 14, 60, 0.9, '#b6ff8a', 0.22);
+        else lighting.add(foe.x + (foe.facing < 0 ? -20 : 20), foe.y - 46, 70, 0.9, '#a8ff8a', 0.24);
+      } else if (foe.kind === 'angler') {
         lighting.add(foe.x, foe.y - 34, 104, 0.6, '#c0a0ff', 0.1);
         if (foe.lureX !== undefined) lighting.add(foe.lureX, foe.lureY - 34, 96, 1, '#ffc46a', 0.36);
       } else lighting.add(foe.x, foe.y - 14 - (foe.z || 0), foe.radius * 2.4 + 22, lit ? 0.85 : 0.58, lit ? '#ffc060' : '#a8c4ff', lit ? 0.22 : 0.08);
@@ -568,5 +638,5 @@ export function createSeaMobFx({ ctx, camera, particles, sprites, water }) {
     for (const z of zaps) lighting.add(z.x, z.y, z.r * 1.4, 1 - z.t / z.d, z.good ? '#c08aff' : '#ff8a8a', 0.3 * (1 - z.t / z.d));
   }
 
-  return { reset, handle, update, drawUnder, drawEnemy, drawFish, drawOver, drawTele, addLights, warm };
+  return { reset, handle, update, drawUnder, drawEnemy, drawFish, drawOver, drawTele, addLights, warm, warmNight };
 }

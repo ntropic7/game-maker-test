@@ -727,7 +727,7 @@ export const DIFFICULTY = Object.freeze({
 // 글: name · rule(무엇이 새로 나오나, 한 줄) · penalty(내가 손해 보는 것, 한 줄. 오너 "뭔가의 패널티 그리고 컨셉등 단계마다 적용되어야") · mob(그 단계의 새 몹 id). shards = 판 끝 엽전 배율. 단계를 깨면 열리는 불씨 능력은 embers.js EMBER_LIST의 step
 export const STAGE_STEPS = Object.freeze([
   Object.freeze({ n: 1, id: 'calm', healMin: 3, name: '맑은 밤', rule: '', penalty: '', mob: null, shards: 1, scale: null, goalAdd: 0 }),
-  Object.freeze({ n: 2, id: 'wind', healMin: 5, name: '바람 부는 밤', rule: '메뚜기 떼가 나오고, 벌레들이 등대를 습격합니다', penalty: '돌풍이 불면 몸이 밀립니다', mob: 'hopper', shards: 1.3, goalAdd: 5,
+  Object.freeze({ n: 2, id: 'wind', healMin: 5, name: '폭풍우 치는 밤', rule: '메뚜기 떼가 나오고, 벌레들이 등대를 습격합니다', penalty: '회오리바람에 닿으면 하트를 잃습니다', mob: 'hopper', shards: 1.3, goalAdd: 5,
     scale: Object.freeze({ enemyHp: 1.4, mothHp: 1.4, enemySpeed: 1.08, mothRate: 1, bossHp: 1.4 }) }),
   Object.freeze({ n: 3, id: 'star', healMin: 9, name: '별똥별 밤', rule: '떨어진 별을 벌레가 먹으면 별벌레가 됩니다', penalty: '별똥별에 맞으면 하트를 잃습니다', mob: 'starbug', shards: 1.6, goalAdd: 10,
     scale: Object.freeze({ enemyHp: 1.65, mothHp: 1.65, enemySpeed: 1.13, mothRate: 1, bossHp: 1.65 }) }),
@@ -744,8 +744,12 @@ export const EMBER_NIGHT = Object.freeze({
   daol: Object.freeze({ enemyHp: 0.23, mothHp: 0.23, mothRate: 0.15, bossHp: 0.12 }),
   dodam: Object.freeze({ enemyHp: 0.26, mothHp: 0.26, mothRate: 0.17, bossHp: 0.13 }),
 });
-// v0.32 돌풍은 페널티가 된다: 26초마다 가끔 40으로 밀던 것을 더 자주(gap) · 더 세게(나 64, 걷는 속도의 3분의 1) 민다. 맞바람이면 그만큼 느려진다
-export const STEP_WIND = Object.freeze({ first: 22, gap: Object.freeze([9, 14]), warn: 1.6, dur: 6, player: 64, moth: 120, heavy: 40 });
+// v0.39 돌풍은 내 몸을 밀지 않는다(나를 움직이는 것은 엄지뿐이다). 벌레만 바람을 타고, 그때마다 회오리바람이 화면을 가로지른다(twister.js)
+export const STEP_WIND = Object.freeze({ first: 14, gap: Object.freeze([6, 9]), warn: 1.5, dur: 6, moth: 120, heavy: 40 });
+// 회오리바람: count = 막마다 몇 개, r = 닿으면 아픈 밑동, out = 화면 밖까지의 거리(가로 · 세로), sway · wave = 길이 물결치는 너비와 길이.
+// 나방은 reach 안에서 빨려 들어 ring을 돌고(hold마리까지) 끝에서 fling으로 흩어진다
+export const STEP_TWISTER = Object.freeze({ count: Object.freeze([2, 3, 4]), bossCount: 2, r: 22, out: Object.freeze([300, 540]), apart: Object.freeze([135, 215]), speed: 208, sway: 40, wave: 400,
+  reach: 96, hold: 20, ring: 26, flat: 0.6, spin: 6, fling: 260 });
 // 떨어진 자리의 빛 구슬(motes)은 하나만: 셋이던 때는 한 밤에 백오십 번쯤 떨어지는 별만으로 레벨이 4~5 높아, 3단계가 2단계보다 쉬웠다(v0.33에서 잼)
 export const STEP_STAR = Object.freeze({ first: 18, gap: Object.freeze([7.5, 10.5]), warn: 1.45, r: 60, near: 90, far: 230, count: Object.freeze([2, 3, 4]), hit: 5, boss: 0.03, motes: 1, light: 2,
   // v0.32 떨어진 별 조각: life초 남는다. 내가 reach 안에 가면 주워서 둘레 burst의 벌레를 다치게 한다(나방 체력 × power). arm초가 지나면 벌레가 먹고 별벌레가 된다

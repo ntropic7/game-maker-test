@@ -75,6 +75,11 @@ export const VOYAGE_FOES = Object.freeze({
   eel: Object.freeze({ units: 0.6, speed: 128, radius: 13, bite: 1.3, every: 0.9, light: 4, cost: 0.7 }), // 바다뱀: 굽이치며 빠르게 와서 등대를 감는다
   hermit: Object.freeze({ units: 5.5, speed: 27, radius: 32, bite: 5, every: 1.5, light: 16, cost: 3 }), // 소라게: 느리고 단단하다. 등딱지에 닿으면 들이받는다
   angler: Object.freeze({ units: 15, speed: 30, radius: 40, bite: 5, every: 1.6, light: 60, cost: 5, lure: 250, belly: 4 }), // 초롱아귀(우두머리): 가짜 등불로 떠 있는 사람을 꾄다
+  // v0.39 단계의 새 적(voyageNight.js)
+  marlin: Object.freeze({ units: 0.5, speed: 430, radius: 14, bite: 1.5, light: 3, cost: 0.2, // 청새치: 빨간 길을 보이고 줄지어 뛰어 지나간다. 길에 등대가 있으면 들이받는다
+    lane: Object.freeze({ n: Object.freeze([5, 7, 9]), side: 22, gap: 0.13, me: 0.6, warn: 1.25, again: 0.95, rest: 0.8, passes: 3, leap: 150 }) }), // n = 막마다의 마릿수 · me = 나를 겨누는 몫 · passes = 지나가는 횟수
+  nova: Object.freeze({ units: 1.5, speed: 24, radius: 19, bite: 5, light: 9, cost: 1, soft: true, boom: Object.freeze({ r: 92, fuse: 0.75, hurt: 1.8 }), call: Object.freeze({ every: 4.2, warn: 1.25, r: 50 }) }), // 별복어: 떨어진 별을 먹은 물고기. 내 머리 위로 별을 부르고, 등대에 닿으면 터진다
+  lurker: Object.freeze({ units: 1.2, speed: 60, radius: 19, bite: 2, every: 1.1, light: 6, cost: 0.9, snap: Object.freeze({ near: 76, warn: 0.62, r: 46, light: 0.35, daze: 1.2 }) }), // 꼬마아귀: 물에 빠진 사람인 척한다. near 안에 들면 문다. light = 불빛을 이만큼 쬐면 들킨다
   // 보스의 몸 가운데 물 위로 나온 곳(voyageBoss.js)
   claw: Object.freeze({ units: 1, speed: 0, radius: 40, light: 10, soft: true }),
   arm: Object.freeze({ units: 1, speed: 0, radius: 26, light: 8, soft: true }),
@@ -193,11 +198,27 @@ export const VOYAGE_WATER = Object.freeze({
   // 소용돌이: 떠 있는 사람과 적을 빨아들인다. 내 배는 끌려가지 않지만 한가운데(eye)에 들면 다친다
   whirl: Object.freeze({ r: 170, pull: 30, pullIn: 96, spin: 34, spinIn: 100, eye: 38, foe: 1.1, person: 0.5, kill: 30 }),
   storm: Object.freeze({ first: 3, gap: Object.freeze([4.2, 5.8]), n: 3, r: 50, warn: 1.05, apart: 0.14, spread: 190, hitR: 92, hit: 1.6 }),
-  // 돌풍: 2단계의 규칙이자 폭풍 바다의 날씨. 내 배는 밀리지 않는다. 적이 바람을 타고 빨라지고(foe) 등대 불빛이 가늘어진다(beam)
-  wind: Object.freeze({ first: 14, stormFirst: 6, gap: Object.freeze([7, 11]), stormGap: Object.freeze([5, 8]), warn: 1.5, dur: 5.5, foe: 1.45, beam: 0.7 }),
+  // 돌풍: 폭풍 바다의 날씨. 내 배는 밀리지 않는다. 적이 바람을 타고 빨라지고(foe) 등대 불빛이 가늘어진다(beam)
+  wind: Object.freeze({ first: 6, gap: Object.freeze([5, 8]), warn: 1.5, dur: 5.5, foe: 1.45, beam: 0.7 }),
   // 별똥별: 3단계의 규칙. 떨어진 자리의 적도 다친다
-  star: Object.freeze({ first: 12, gap: Object.freeze([6.5, 9.5]), warn: 1.4, r: 56, near: 100, far: 235, n: Object.freeze([2, 3, 4]), hitR: 100, hit: 1.6, light: 2 }),
+  star: Object.freeze({ first: 5, gap: Object.freeze([5.2, 7.6]), warn: 1.4, r: 56, near: 100, far: 235, n: Object.freeze([2, 3, 4]), hitR: 100, hit: 1.6, light: 2 }),
   dim: Object.freeze({ leak: 0.055, beam: 0.85 }), // 깜깜한 밤: 등대 체력이 조금씩 샌다
+});
+
+// ── 단계의 밤(voyageNight.js) ── v0.39 오너 테스트 #15 "몰랐는데 내가2단계더라? 1단계 2단계 차이도 거의 없는것같고" · "단계별차이도 명확해야하고"
+// 단계마다 바다의 빛깔 · 날씨 · 피하는 법 · 새 적이 모두 다르다. rules = 그 밤에 도는 규칙(wave 큰 파도 · star 별똥별 · dark 어둠). 붉은 달은 막마다 다르다
+//   calls = 그 밤의 적이 오는 때 [누구, 처음(초), 사이(초)]. 구간의 적에 더해서 온다
+export const VOYAGE_NIGHT = Object.freeze({
+  rules: Object.freeze({ calm: Object.freeze([]), wind: Object.freeze(['wave']), star: Object.freeze(['star']), dim: Object.freeze(['dark']),
+    moon: voyRows([['wave', 'dark'], ['star', 'dark'], ['wave', 'star', 'dark']]) }),
+  calls: Object.freeze({ calm: Object.freeze([]), wind: voyRows([['marlins', 20, [10, 14]]]), star: Object.freeze([]), dim: voyRows([['lurkers', 11, [8, 11]]]), moon: voyRows([['marlins', 16, [14, 19]], ['lurkers', 24, [14, 19]]]) }),
+  bossCalls: 1.5, // 보스와 싸우는 동안에는 이만큼 뜸하게
+  // 큰 파도: 거북이 가는 쪽(위)에서 와서 바다를 휩쓸고 지나간다. hole = 빈틈의 반폭(막마다) · lee = 거북 뒤의 숨을 자리의 반폭(등대 옆) · leeLong = 그 자리가 뒤로 뻗은 길이
+  //   near = 내 배에서 가장 가까운 빈틈까지 · apart = 빈틈과 빈틈 사이 · off = 빈틈은 등대에서 이만큼 벗어난 데에만 난다 · carry = 물고기를 실어 나르는 거리
+  wave: Object.freeze({ first: 9, gap: Object.freeze([11, 15]), bossGap: Object.freeze([16, 21]), warn: 1.7, speed: Object.freeze([208, 222, 236]), thick: 15, hole: Object.freeze([72, 62, 54]), off: 140, near: Object.freeze([60, 210]), apart: Object.freeze([330, 430]), lee: 100, leeLong: 400, carry: 540 }),
+  // 떨어진 별: 물에 떠 있다. 주우면 r 안의 적이 다친다. arm초가 지나면 pull 안의 물고기가 와서 먹고 별복어가 된다(novas = 함께 살아 있는 수, 막마다)
+  piece: Object.freeze({ life: 11, max: 7, reach: 38, r: 140, hit: 1.8, light: 6, arm: 1.5, pull: 230, eat: 16, novas: Object.freeze([2, 3, 4]) }),
+  lurkers: Object.freeze([1, 2, 2]), // 꼬마아귀가 한 번에 떠내려오는 수(막마다). 떠 있는 사람들 사이에 섞인다
 });
 
 // ── 거북에 다는 장비 ── 거북이 자랄 때마다, 막 보스를 잡을 때마다 셋 가운데 하나를 고른다. 규칙은 voyageParts.js, 이름과 글은 embers.js SHIP_PARTS

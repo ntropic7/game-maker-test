@@ -20,6 +20,32 @@ export const SEA_TONES = Object.freeze({
 
 export const SEA_DRIFT = 46; // 새벽에 물이 흐르는 빠르기(초당)
 
+// v0.39 단계마다 바다의 빛깔이 다르다(오너 테스트 #15 "1단계 2단계 차이도 거의 없는것같고"): 구간의 물빛에 그 밤의 물빛을 크게 섞는다.
+// 물빛의 이름 = 구간('shoal') 또는 구간.단계('shoal.wind'). 바위에도 그 밤의 빛(rock)이 밴다
+const SEA_STEPS = Object.freeze({
+  wind: Object.freeze({ k: 0.8, deep: '#14272b', mid: '#21393c', lite: '#3d5a58', crest: '#a9c4bc', foam: '#f2faf7', glint: '#cfdcd4', rock: '#22343a', stain: 0.34 }), // 폭풍우: 잿빛 청록
+  star: Object.freeze({ k: 0.84, deep: '#1b1250', mid: '#2e2077', lite: '#5038ab', crest: '#b3a2ff', foam: '#f1ecff', glint: '#ffd6f4', rock: '#4a37a0', stain: 0.4 }), // 별똥별: 보랏빛
+  dim: Object.freeze({ k: 0.9, deep: '#03060b', mid: '#080f18', lite: '#101e2b', crest: '#32495a', foam: '#7f9aa8', glint: '#6d93a4', rock: '#05080e', stain: 0.6 }), // 깜깜한 밤: 먹빛
+  moon: Object.freeze({ k: 0.86, deep: '#2b0813', mid: '#48101f', lite: '#74202f', crest: '#d9838a', foam: '#ffe0de', glint: '#ffb3a4', rock: '#5a1626', stain: 0.42 }), // 붉은 달: 검붉은 바다
+});
+const seaHex = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16));
+export const seaMix = (a, b, k) => { const p = seaHex(a); const q = seaHex(b); return `#${p.map((v, i) => Math.round(v + (q[i] - v) * k).toString(16).padStart(2, '0')).join('')}`; };
+const seaMixed = new Map();
+export const seaKey = (leg, step) => (SEA_STEPS[step] && leg !== 'dawn' ? `${leg}.${step}` : leg);
+export const seaLeg = key => key.split('.')[0];
+export function seaTone(key) {
+  const [leg, step] = key.split('.');
+  const base = SEA_TONES[leg] || SEA_TONES.shoal;
+  const night = SEA_STEPS[step];
+  if (!night || leg === 'dawn') return base;
+  let tone = seaMixed.get(key);
+  if (!tone) {
+    tone = Object.freeze({ ...Object.fromEntries(Object.keys(base).map(id => [id, seaMix(base[id], night[id], night.k)])), rock: night.rock, stain: night.stain });
+    seaMixed.set(key, tone);
+  }
+  return tone;
+}
+
 const seaRand = (i, k) => { const v = Math.sin(i * 127.1 + k * 311.7) * 43758.5453; return v - Math.floor(v); };
 const seaCanvas = (size, px) => {
   const canvas = document.createElement('canvas');
@@ -46,7 +72,7 @@ function seaCrest(g, x, y, l, h, fat, tilt = 0) {
 }
 
 function bakeSwell(tone) {
-  const C = SEA_TONES[tone];
+  const C = seaTone(tone);
   const { canvas, g } = seaCanvas(SEA_TILE, SEA_PX);
   g.fillStyle = C.mid;
   g.fillRect(0, 0, SEA_TILE, SEA_TILE);
@@ -94,7 +120,7 @@ function bakeSwell(tone) {
   return canvas;
 }
 function bakeRipples(tone, n, seed) {
-  const C = SEA_TONES[tone];
+  const C = seaTone(tone);
   const { canvas, g } = seaCanvas(SEA_TILE, SEA_PX);
   for (let i = 0; i < n; i++) {
     const x = seaRand(i, seed + 1) * SEA_TILE;
@@ -128,7 +154,7 @@ function bakeRipples(tone, n, seed) {
   return canvas;
 }
 function bakeGlints(tone) {
-  const C = SEA_TONES[tone];
+  const C = seaTone(tone);
   const { canvas, g } = seaCanvas(SEA_TILE, SEA_PX);
   g.fillStyle = C.glint;
   for (let i = 0; i < 46; i++) {
@@ -287,7 +313,7 @@ export function seaRock(seed, tone = 'shoal', layer = 'top') {
   canvas = made.canvas;
   const { g } = made;
   g.translate(80, 100);
-  const C = SEA_TONES[tone] || SEA_TONES.shoal;
+  const C = seaTone(tone);
   const n = 11;
   const foot = [];
   foot.turn = kind * 0.7;
@@ -380,6 +406,12 @@ export function seaRock(seed, tone = 'shoal', layer = 'top') {
   // 젖은 밑단과 앞쪽 거품: 물이 바위를 핥는다
   g.save();
   g.globalCompositeOperation = 'source-atop';
+  if (C.rock) { // 그 밤의 빛이 밴다
+    g.globalAlpha = C.stain;
+    g.fillStyle = C.rock;
+    g.fillRect(-80, -100, 160, 160);
+    g.globalAlpha = 1;
+  }
   const wet = g.createLinearGradient(0, 8, 0, 34);
   wet.addColorStop(0, 'rgba(14,16,34,0)');
   wet.addColorStop(1, 'rgba(14,16,34,0.42)');

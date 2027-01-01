@@ -1,12 +1,13 @@
 // v0.27 스테이지 단계의 규칙(설계 docs/design/afterlight-v027-embers.md §5). 오너 테스트 #7: "같은 스테이지를 클리어하고 난뒤 또 하게되면
 // 어떻게 달라지는 지점이 있어야할까" → 단계마다 판의 규칙이 하나씩 다르다(체력만 올리지 않는다).
-//   1 고요한 밤: 규칙 없음 · 2 바람 부는 밤: 돌풍이 나와 벌레를 함께 민다 · 3 별똥별 밤: 별똥별이 떨어져 나도 적도 맞는다(빛 조각이 남는다)
+//   1 고요한 밤: 규칙 없음 · 2 폭풍우 치는 밤: 돌풍이 벌레를 몰고, 회오리바람이 화면을 가로지른다(twister.js) · 3 별똥별 밤: 별똥별이 떨어져 나도 적도 맞는다(빛 조각이 남는다)
 //   4 꺼져 가는 밤: 등대 불빛이 저절로 준다(어두울수록 나방이 몰린다) · 5 붉은 달 밤: 보스가 처음부터 분노해 있다(director.armActBoss)
 // 목록 · 배율은 config STAGE_STEPS(읽기는 difficulty.js), 여기는 매 틱 움직임만. 상태: state.stepRun = { wind | stars | dim }
-// v0.32 단계마다 새 몹과 페널티가 하나씩 있다: 2 메뚜기 떼 · 돌풍에 밀린다 / 3 별벌레 · 별똥별에 맞는다 / 4 박쥐 떼 · 좁은 시야와 줄어드는 등대 체력 / 5 셋 모두 · 등대에서 회복 없음
+// v0.32 단계마다 새 몹과 페널티가 하나씩 있다: 2 메뚜기 떼 · 회오리바람 / 3 별벌레 · 별똥별에 맞는다 / 4 박쥐 떼 · 좁은 시야와 줄어드는 등대 체력 / 5 셋 모두 · 등대에서 회복 없음
 // (나오는 때는 stepPacks.js, 움직임은 stepMobs.js). 떨어진 별은 조각으로 남는다: 내가 주우면 터져서 벌레를 다치게 하고, 벌레가 먹으면 별벌레가 된다.
 // 사건: windWarn { dx, dy, dur } · windStart { dx, dy, dur } · windEnd · starFall { x, y, r, dur } · starHit { x, y, r, kills } · starPick { x, y, r, kills } · starEat { x, y, id }
 import { STEP_WIND, STEP_STAR, STEP_DIM, ENEMIES } from './config.js';
+import { callTwisters, updateTwisters } from './twister.js';
 import { clamp, dist2 } from './math.js';
 import { emit } from './run.js';
 import { stepInfo } from './difficulty.js';
@@ -23,7 +24,10 @@ export function updateStep(state, dt) {
   const step = stepInfo(state);
   if (!step.rule || (state.phase !== 'playing' && state.phase !== 'cards')) return;
   if (!state.stepRun) state.stepRun = { next: 0, wind: null, stars: [] };
-  if (step.id === 'wind') updateWind(state, state.stepRun, dt);
+  if (step.id === 'wind') {
+    updateWind(state, state.stepRun, dt);
+    updateTwisters(state, state.stepRun, dt);
+  }
   else if (step.id === 'star') {
     updateStars(state, state.stepRun);
     updatePieces(state, state.stepRun);
@@ -34,7 +38,7 @@ export function updateStep(state, dt) {
   updateBossFires(state);
 }
 
-// ── 돌풍: 예고(잎이 날린다) → 부는 동안 나방은 크게, 큰 벌레와 나는 조금 밀린다. 보스는 버틴다
+// ── 돌풍: 예고(잎이 날린다) → 부는 동안 나방은 크게, 큰 벌레는 조금 밀린다. 보스는 버티고, 나는 밀리지 않는다(v0.39)
 function updateWind(state, run, dt) {
   const spec = STEP_WIND;
   const wind = run.wind;
@@ -48,6 +52,7 @@ function updateWind(state, run, dt) {
     const a = (dir / 8) * Math.PI * 2;
     run.wind = { dx: Math.cos(a), dy: Math.sin(a), from: state.t + spec.warn, until: state.t + spec.warn + spec.dur, k: 0, on: false };
     emit(state, 'windWarn', { dx: run.wind.dx, dy: run.wind.dy, dur: spec.warn });
+    if (state.phase === 'playing') callTwisters(state, run, run.wind.dx, run.wind.dy, spec.warn);
     return;
   }
   if (state.t < wind.from) return;
@@ -65,11 +70,8 @@ function updateWind(state, run, dt) {
   wind.k = clamp((state.t - wind.from) / 0.5, 0, 1) * clamp((wind.until - state.t) / 0.6, 0, 1);
   const wx = wind.dx * wind.k * dt;
   const wy = wind.dy * wind.k * dt;
-  const { player, world } = state;
-  player.x = clamp(player.x + wx * spec.player, 20, world.width - 20);
-  player.y = clamp(player.y + wy * spec.player, 30, world.height - 16);
   for (const enemy of state.enemies) {
-    if (enemy.dead || enemy.midboss || enemy.practice || enemy.flare) continue;
+    if (enemy.dead || enemy.midboss || enemy.practice || enemy.flare || enemy.twist) continue;
     const push = enemy.kind === 'moth' && !enemy.elite ? spec.moth : spec.heavy;
     enemy.x += wx * push;
     enemy.y += wy * push;
