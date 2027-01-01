@@ -398,7 +398,7 @@ export function createUI(root, handlers) {
   // v0.21: 막 선물 차례(actGift 사건 뒤 첫 카드 창), 숨 고르기 끝 시각(hud.actBreak가 없을 때 사건의 dur로)
   // sealFound: 이 판 캐릭터의 찾은 봉인 무기 id(판 시작 때 main.js가 setRunSeals로 넣고, 판 안에서 맡기면 더한다) — 가방의 봉인 무기 줄
   // hintQuiet: 경고 띠에 띄운 말 → 이 시각까지 힌트 줄에 같은 말을 다시 띄우지 않는다
-  const run = { firstNight: false, offers: 0, goldChain: null, followAt: -1e9, follow: 0, nightDue: 0, bossNameDue: 0, bossNameT: 0, rerolls: null, chestKey: null, actGift: false, breathUntil: 0, breathAct: 0, sealFound: new Set(), hintQuiet: new Map(), nuriPending: false,
+  const run = { firstNight: false, slotsOpen: 0, slotNewAt: -1e9, offers: 0, goldChain: null, followAt: -1e9, follow: 0, nightDue: 0, bossNameDue: 0, bossNameT: 0, rerolls: null, chestKey: null, actGift: false, breathUntil: 0, breathAct: 0, sealFound: new Set(), hintQuiet: new Map(), nuriPending: false,
     // v0.22: stripLabel · infuseLabel(가방 줄 읽기 도우미) · pendingInfo(가방 줄 아이콘을 눌러 멈췄을 때 열 설명) · trialAt(시험 칸 맡김)
     stripLabel: '', infuseLabel: '', pendingInfo: null, trialAt: null,
     // v0.22 PM 2차: eventSpot(막 막대 안 사건 표식 자리, 사건이 시작되면 그 자리에 머문다)
@@ -670,7 +670,10 @@ export function createUI(root, handlers) {
       const powers = s.embers ? s.embers.powers : [];
       const kit = uiKitOn(items);
       set('bagKey', (kit ? uiKitBagKey(items) : uiBagKey(items)) + powers.map(p => p.id).join(), () => {
-        const model = kit ? uiKitStrip(items, { powers, title: s.embers ? s.embers.title : undefined }) : uiBagStripModel(items, { trialTag: uiV22Text('trial.tag'), powers });
+        const open = kit ? items.slots.open || 0 : 0;
+        if (open > run.slotsOpen && run.slotsOpen) run.slotNewAt = performance.now(); // v0.39 보스를 잡아 칸이 열렸다
+        run.slotsOpen = open;
+        const model = kit ? uiKitStrip(items, { powers, title: s.embers ? s.embers.title : undefined, opened: performance.now() - run.slotNewAt < 15000 }) : uiBagStripModel(items, { trialTag: uiV22Text('trial.tag'), powers });
         bagStrip.classList.toggle('kit', kit);
         bagStrip.dataset.n = String(powers.length); // 배의 장비는 다섯까지 는다: 많아지면 칸을 줄인다(style.css)
         $('#bag-body').innerHTML = model.html;
@@ -2449,6 +2452,8 @@ export function createUI(root, handlers) {
       $('#objective').hidden = true;
       hud.classList.remove('obj-on');
       run.stripLabel = '';
+      run.slotsOpen = 0;
+      run.slotNewAt = -1e9;
       run.infuseLabel = '';
       run.pendingInfo = null;
       run.trialAt = null;

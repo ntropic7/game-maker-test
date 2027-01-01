@@ -1188,6 +1188,7 @@ export function chooseCard(state, id) {
     shown = applyForm(state, card);
   } else if (card.kind === 'ember') {
     gainPower(state, card.icon);
+    if (state.draft && state.act > 1) showRuleTip(state, 'slotOpen', '보스를 잡아 무기 칸이 하나 열렸습니다', 3.6, null, 'gold'); // v0.39 처음 한 번만(kit.kitSlots)
   } else if (card.kind === 'evolve' || card.kind === 'goldGift' || card.kind === 'wick') {
     shown = applyGold(state, card);
   } else if (card.kind === 'xform') {

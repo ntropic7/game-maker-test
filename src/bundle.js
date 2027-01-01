@@ -552,7 +552,7 @@ const SHIP_GEAR = Object.freeze({
 
 // v0.22 게임 판(버전) 하나. 기록 복사(main.js getLog)·판 요약(summary.version)·package.json이 같은 값을 쓴다(설계 v022 §12.5).
 // 판을 올릴 때는 여기와 package.json을 함께 고친다.
-const GAME_VERSION = '0.39.1';
+const GAME_VERSION = '0.39.2';
 
 // v0.31(오너 테스트 #10 "맵은 좀더 크게하면 좋을것같고"): 1000×1400 → 1600×2200. 등대 둘레의 옛 마을은 그대로 두고(모두 +300, +400) 사방으로 넓혔다.
 const WORLD = Object.freeze({
@@ -14908,6 +14908,7 @@ function chooseCard(state, id) {
     shown = applyForm(state, card);
   } else if (card.kind === 'ember') {
     gainPower(state, card.icon);
+    if (state.draft && state.act > 1) showRuleTip(state, 'slotOpen', '보스를 잡아 무기 칸이 하나 열렸습니다', 3.6, null, 'gold'); // v0.39 처음 한 번만(kit.kitSlots)
   } else if (card.kind === 'evolve' || card.kind === 'goldGift' || card.kind === 'wick') {
     shown = applyGold(state, card);
   } else if (card.kind === 'xform') {
@@ -90799,7 +90800,7 @@ function vcDraw(g, id, size, t, opt) {
 }
 
 // ── src/ui/emberCards.js ──
-// v0.27 불씨 능력 고르기 창(설계 docs/design/afterlight-v027-embers.md §4): 판에 세 번 여는 큰 카드 셋.
+// v0.27 불씨 능력 고르기 창(설계 docs/design/afterlight-v027-embers.md §4): 판에 두 번 여는 큰 카드 셋.
 // 글을 다 읽지 않아도 고를 수 있게 카드마다 능력이 움직이는 작은 그림(render/emberArt.js)을 크게 건다.
 // 글은 이름 · 무엇이 일어나나 · 어떻게 쓰면 좋나(core/embers.js)와 종류 이름표(v0.39 세 장의 종류가 늘 다르다).
 
@@ -90816,7 +90817,7 @@ const UI_EMBER_HEAD = Object.freeze({
   queenSpider: Object.freeze({ title: '왕거미 처치!', sub: '능력을 하나 고르세요' }),
 });
 const UI_EMBER_FROM = Object.freeze({ kingBurr: Object.freeze({ name: '왕밤송이', icon: 'burr' }), queenSpider: Object.freeze({ name: '왕거미', icon: 'queenSpider' }) });
-const UI_EMBER_SLOTS = 3;
+const UI_EMBER_SLOTS = 2; // 1막과 2막 보스를 잡은 뒤 한 번씩(v0.28부터 첫 창은 카드 고르기다)
 
 const uiEmEsc = value => String(value ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
 const uiEmberIcon = id => icon(`em-${id}`);
@@ -90836,7 +90837,7 @@ function uiEmberCard(card, index) {
       <kbd class="lc-key" aria-hidden="true">${index + 1}</kbd>
     </button>`;
 }
-// opts = { from, n(몇 번째 창 1~3), reroll(단추 마크업), turtle(갯마을이면 { stage, name, parts }: 능력 대신 거북의 장비를 고른다) }
+// opts = { from, n(몇 번째 창 1~2), reroll(단추 마크업), turtle(갯마을이면 { stage, name, parts }: 능력 대신 거북의 장비를 고른다) }
 function uiEmberMarkup(offer, opts = {}) {
   const { turtle = null } = opts;
   const head = turtle ? uvPartHead(opts.from, turtle.name) : UI_EMBER_HEAD[opts.from] || UI_EMBER_HEAD.start;
@@ -92324,7 +92325,7 @@ function uiKitWindow(offer) {
   if (offer.some(card => card.start)) return 'start';
   return offer.some(card => card.gold) ? 'gold' : 'level';
 }
-const UI_KIT_TITLE = { start: '무기를 고르세요', fuse: '무기 진화', gold: '황금 카드', level: '레벨 업' };
+const UI_KIT_TITLE = { start: '하나를 고르세요', fuse: '무기 진화', gold: '황금 카드', level: '레벨 업' };
 // evo = kitHud().evo { used, max }: 한 판에 진화할 수 있는 수가 정해져 있으면 몇 번째를 고르는 중인지 제목 옆에 적는다
 function uiKitMarkup(offer, { mode, level = 0, order = '', reroll = '', later = false, evo = null }) {
   const title = mode === 'level' && level ? `레벨 ${level}` : UI_KIT_TITLE[mode];
@@ -92406,7 +92407,7 @@ const uiKbVillage = items => [...(items.lighthouse || []), ...(items.caravan || 
 
 // ── HUD 줄: 기본 무기 + 네 칸 | 속성 두 칸 | 불씨 능력. 빈 칸은 앞으로 채울 자리, 자물쇠 칸은 보스를 잡으면 열리는 자리(v0.39) ──
 const uiKbOpen = slots => Math.min(slots.weapon, slots.open ?? slots.weapon); // 지금 열린 무기 칸
-function uiKitStrip(items, { powers = [], title = '보스 능력' } = {}) {
+function uiKitStrip(items, { powers = [], title = '보스 능력', opened = false } = {}) {
   const trialId = items.trial ? items.trial.id : null;
   const mini = item => {
     const pips = item.fused ? '' : `<span class="bs-pips${item.max >= 5 ? ' p5' : ''}">${Array.from({ length: Math.min(5, item.max) }, (_, i) => `<i${i < item.level ? ' class="on"' : ''}></i>`).join('')}</span>`;
@@ -92419,7 +92420,7 @@ function uiKitStrip(items, { powers = [], title = '보스 능력' } = {}) {
   const free = Math.max(0, uiKbOpen(items.slots) - used);
   const shut = Math.max(0, items.slots.weapon - Math.max(used, uiKbOpen(items.slots)));
   const freeEl = Math.max(0, items.slots.element - items.elements.length);
-  const hole = (n, cls) => Array.from({ length: n }, () => `<i class="kb empty ${cls}"></i>`).join('');
+  const hole = (n, cls) => Array.from({ length: n }, (_, i) => `<i class="kb empty ${cls}${opened && cls === 'w' && i === n - 1 ? ' new' : ''}"></i>`).join(''); // opened = 방금 열린 칸이 반짝인다
   const embers = powers.length ? `<i class="bs-sep"></i><span class="bs-group bs-embers">${powers.map(p => `<i class="bs-slot em" data-ember="${uiEsc(p.id)}">${icon(`em-${p.id}`)}</i>`).join('')}</span>` : '';
   const html = `<span class="bs-group kb-weapons">${[...own, ...rest].map(mini).join('')}${hole(free, 'w')}${Array.from({ length: shut }, () => `<i class="kb empty shut">${icon('lock')}</i>`).join('')}</span><i class="bs-sep"></i><span class="bs-group kb-elements">${items.elements.map(mini).join('')}${hole(freeEl, 'e')}</span>${embers}`;
   const words = [...items.weapons, ...items.elements].map(item => `${item.name} ${uiKbWord(item)}`);
@@ -95232,7 +95233,7 @@ const UI_MANUAL_PAGES = Object.freeze([
   // 회복 · 빛 머금기(healMinVillagers · INFUSION.minBank 3) · 금빛 귀환(GOLD.n 6 · k 12, 금빛 창)
   Object.freeze({ title: '한꺼번에 데려가기', lines: Object.freeze(['3명 이상을 한 번에 데려가면 무기가 잠깐 폭주합니다.', '여러 명을 한 번에 데려가면 하트도 찹니다. 단계가 오를수록 사람이 더 필요하고, 몇 명이 모자라는지는 등대 앞에 나옵니다.', '주민 6명 이상을 데리고 적까지 많이 끌고 가면 대폭발! 황금 카드를 받습니다.']) }),
   // 막 셋(ACTS) · 막 보스가 쓰러져야 다음 막(director.updateActs) · 보스 능력(embers) · 성남(ENRAGE)
-  Object.freeze({ title: '보스', lines: Object.freeze(['막마다 보스가 하나씩 있습니다. 잡아야 다음 막으로 넘어갑니다.', '1막과 2막 보스를 잡으면 그 보스의 능력을 하나 골라 가집니다.', '시간을 끌면 보스가 화가 나서 빨라집니다.']) }),
+  Object.freeze({ title: '보스', lines: Object.freeze(['막마다 보스가 하나씩 있습니다. 잡아야 다음 막으로 넘어갑니다.', '1막과 2막 보스를 잡으면 그 보스의 능력을 하나 골라 가지고, 무기 칸도 하나 열립니다.', '시간을 끌면 보스가 화가 나서 빨라집니다.']) }),
   // 칸 수 · 진화 조건(kit.js KIT_WEAPON_MAX 5 · KIT_ELEMENT_MAX 3) · 각성(KIT_AWAKE.at 3) · 한 판에 진화하는 수(META.evo.base 2, v0.36)
   Object.freeze({ title: '무기 진화', lines: Object.freeze(['무기를 5단계, 속성을 3단계까지 올리고 등대로 가면 진화합니다. 속성에 따라 이름과 능력이 달라집니다.', '진화한 무기를 세 번 더 키우면 각성해서 모습이 한 번 더 바뀝니다.', '진화는 한 판에 두 번까지 할 수 있습니다. 대장간에서 횟수를 늘릴 수 있습니다.']) }),
   // 습격(raid.js: 2단계부터, 종 · 등대벌레 떼 · 다 잡으면 등대 앞 상자)
@@ -96378,7 +96379,7 @@ function createUI(root, handlers) {
   // v0.21: 막 선물 차례(actGift 사건 뒤 첫 카드 창), 숨 고르기 끝 시각(hud.actBreak가 없을 때 사건의 dur로)
   // sealFound: 이 판 캐릭터의 찾은 봉인 무기 id(판 시작 때 main.js가 setRunSeals로 넣고, 판 안에서 맡기면 더한다) — 가방의 봉인 무기 줄
   // hintQuiet: 경고 띠에 띄운 말 → 이 시각까지 힌트 줄에 같은 말을 다시 띄우지 않는다
-  const run = { firstNight: false, offers: 0, goldChain: null, followAt: -1e9, follow: 0, nightDue: 0, bossNameDue: 0, bossNameT: 0, rerolls: null, chestKey: null, actGift: false, breathUntil: 0, breathAct: 0, sealFound: new Set(), hintQuiet: new Map(), nuriPending: false,
+  const run = { firstNight: false, slotsOpen: 0, slotNewAt: -1e9, offers: 0, goldChain: null, followAt: -1e9, follow: 0, nightDue: 0, bossNameDue: 0, bossNameT: 0, rerolls: null, chestKey: null, actGift: false, breathUntil: 0, breathAct: 0, sealFound: new Set(), hintQuiet: new Map(), nuriPending: false,
     // v0.22: stripLabel · infuseLabel(가방 줄 읽기 도우미) · pendingInfo(가방 줄 아이콘을 눌러 멈췄을 때 열 설명) · trialAt(시험 칸 맡김)
     stripLabel: '', infuseLabel: '', pendingInfo: null, trialAt: null,
     // v0.22 PM 2차: eventSpot(막 막대 안 사건 표식 자리, 사건이 시작되면 그 자리에 머문다)
@@ -96650,7 +96651,10 @@ function createUI(root, handlers) {
       const powers = s.embers ? s.embers.powers : [];
       const kit = uiKitOn(items);
       set('bagKey', (kit ? uiKitBagKey(items) : uiBagKey(items)) + powers.map(p => p.id).join(), () => {
-        const model = kit ? uiKitStrip(items, { powers, title: s.embers ? s.embers.title : undefined }) : uiBagStripModel(items, { trialTag: uiV22Text('trial.tag'), powers });
+        const open = kit ? items.slots.open || 0 : 0;
+        if (open > run.slotsOpen && run.slotsOpen) run.slotNewAt = performance.now(); // v0.39 보스를 잡아 칸이 열렸다
+        run.slotsOpen = open;
+        const model = kit ? uiKitStrip(items, { powers, title: s.embers ? s.embers.title : undefined, opened: performance.now() - run.slotNewAt < 15000 }) : uiBagStripModel(items, { trialTag: uiV22Text('trial.tag'), powers });
         bagStrip.classList.toggle('kit', kit);
         bagStrip.dataset.n = String(powers.length); // 배의 장비는 다섯까지 는다: 많아지면 칸을 줄인다(style.css)
         $('#bag-body').innerHTML = model.html;
@@ -98429,6 +98433,8 @@ function createUI(root, handlers) {
       $('#objective').hidden = true;
       hud.classList.remove('obj-on');
       run.stripLabel = '';
+      run.slotsOpen = 0;
+      run.slotNewAt = -1e9;
       run.infuseLabel = '';
       run.pendingInfo = null;
       run.trialAt = null;

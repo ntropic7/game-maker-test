@@ -1,4 +1,4 @@
-// v0.27 불씨 능력 고르기 창(설계 docs/design/afterlight-v027-embers.md §4): 판에 세 번 여는 큰 카드 셋.
+// v0.27 불씨 능력 고르기 창(설계 docs/design/afterlight-v027-embers.md §4): 판에 두 번 여는 큰 카드 셋.
 // 글을 다 읽지 않아도 고를 수 있게 카드마다 능력이 움직이는 작은 그림(render/emberArt.js)을 크게 건다.
 // 글은 이름 · 무엇이 일어나나 · 어떻게 쓰면 좋나(core/embers.js)와 종류 이름표(v0.39 세 장의 종류가 늘 다르다).
 import { eaDraw } from '../render/emberArt.js';
@@ -15,7 +15,7 @@ export const UI_EMBER_HEAD = Object.freeze({
   queenSpider: Object.freeze({ title: '왕거미 처치!', sub: '능력을 하나 고르세요' }),
 });
 const UI_EMBER_FROM = Object.freeze({ kingBurr: Object.freeze({ name: '왕밤송이', icon: 'burr' }), queenSpider: Object.freeze({ name: '왕거미', icon: 'queenSpider' }) });
-export const UI_EMBER_SLOTS = 3;
+export const UI_EMBER_SLOTS = 2; // 1막과 2막 보스를 잡은 뒤 한 번씩(v0.28부터 첫 창은 카드 고르기다)
 
 const uiEmEsc = value => String(value ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
 export const uiEmberIcon = id => icon(`em-${id}`);
@@ -35,7 +35,7 @@ function uiEmberCard(card, index) {
       <kbd class="lc-key" aria-hidden="true">${index + 1}</kbd>
     </button>`;
 }
-// opts = { from, n(몇 번째 창 1~3), reroll(단추 마크업), turtle(갯마을이면 { stage, name, parts }: 능력 대신 거북의 장비를 고른다) }
+// opts = { from, n(몇 번째 창 1~2), reroll(단추 마크업), turtle(갯마을이면 { stage, name, parts }: 능력 대신 거북의 장비를 고른다) }
 export function uiEmberMarkup(offer, opts = {}) {
   const { turtle = null } = opts;
   const head = turtle ? uvPartHead(opts.from, turtle.name) : UI_EMBER_HEAD[opts.from] || UI_EMBER_HEAD.start;

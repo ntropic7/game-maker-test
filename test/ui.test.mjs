@@ -4706,6 +4706,10 @@ for (const [width, height] of [[320, 568], [360, 640], [411, 829], [749, 702]]) 
       await page.waitForFunction(() => window.__afterlight.state.phase === 'playing', null, { timeout: 5000 });
       const got = await page.evaluate(() => window.__afterlight.state.embers.powers);
       assert.deepEqual(got, [cards[1].id.replace('ember:', '')]);
+      // v0.39 보스를 잡으면 무기 칸이 하나 열린다: 그 칸이 반짝이고, 처음 한 번만 글로 알린다
+      await page.waitForSelector('#bag-strip .kb.empty.new', { state: 'attached', timeout: 2000 });
+      assert.equal(await page.locator('#bag-strip .kb.empty.new').count(), 1);
+      assert.equal(await page.evaluate(() => window.__afterlight.state.tip.text), '보스를 잡아 무기 칸이 하나 열렸습니다');
       // 멈춤 창에도 무슨 능력인지 남는다
       await page.evaluate(() => window.__afterlight.pause(true));
       await page.waitForSelector(`#pane-bag [data-ember="${got[0]}"], #pane-bag [data-group="ember"]`, { timeout: 4000 });
@@ -4838,7 +4842,7 @@ for (const [width, height] of [[320, 568], [360, 640], [411, 829], [749, 702]]) 
       // 1) 첫 무기: 판이 시작되면 저절로. 내 새 무기 하나 · 속성 하나 · 장비 하나 가운데 하나(v0.39 세 장은 늘 서로 다른 종류)
       await page.evaluate(() => { const a = window.__afterlight; a.profile.tutorialDone = true; a.start({ seed: 7, firstNight: false, event: null, step: 1 }); });
       await page.waitForSelector('#cards.kit-start .kc-card', { timeout: 8000 });
-      assert.equal(await title(), '무기를 고르세요');
+      assert.equal(await title(), '하나를 고르세요');
       const start = await kitWindow(page, width, height, '첫 무기');
       assert.equal(start.length, 3);
       assert.equal(new Set(start.map(c => c.id)).size, 3);
