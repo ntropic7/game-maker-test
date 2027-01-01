@@ -1322,7 +1322,11 @@ body { color: var(--ink); -webkit-tap-highlight-color: transparent; user-select:
 /* v0.20(M2) 깊은 밤 판: 새벽 바 앞의 보랏빛 칩, 새벽 바의 달도 보랏빛. 좁은 화면은 달 그림만 */
 .deep-chip { flex: none; display: inline-flex; align-items: center; gap: 3px; font-weight: 800; line-height: 1; white-space: nowrap; }
 .deep-chip[hidden] { display: none; }
+.deep-chip b i { font-style: normal; }
 
+@media (max-width: 380px) {
+  .deep-chip b i { display: none; }
+}
 @media (max-width: 340px) {
 
   .deep-chip b { display: none; }

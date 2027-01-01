@@ -6,6 +6,7 @@ import { waveLee } from '../core/voyageNight.js';
 import { TAU, clamp } from '../core/math.js';
 import { addTrauma, isOnScreen } from './camera.js';
 import { NS_WAVE, nsBreaker, nsDropWaves } from './nightSeaArt.js';
+import { seaTone } from './voyageSea.js';
 import { VX_FOE } from './vfxArt.js';
 
 const NF_DROPS = 46; // 물을 때리는 빗방울의 수
@@ -199,6 +200,7 @@ export function createNightSeaFx({ ctx, camera, water }) {
     ctx.globalAlpha = 1;
   }
   const collect = (push, state) => { const { wave } = state.voyage; if (wave && wave.on) push(wave.y + 2, { breaker: wave }); };
+  const swell = x => 0.94 + 0.08 * Math.sin(x * 0.019 + clock * 3); // 물마루가 천천히 오르내린다
   function drawWave(wave, tone) {
     const art = nsBreaker(tone, Math.floor(clock * 7));
     const { w, up, down, px } = NS_WAVE;
@@ -212,12 +214,30 @@ export function createNightSeaFx({ ctx, camera, water }) {
       for (let d = 0; d < NF_STRIP; d += wide) {
         const k = whole ? 1 : rise(wave, x + d + 1);
         if (k < 0.1) continue;
-        const tall = k * (0.94 + 0.08 * Math.sin((x + d) * 0.019 + clock * 3));
+        const tall = k * swell(x + d);
         ctx.globalAlpha = Math.min(1, k * 2.4);
         ctx.drawImage(art, ((((x + slide) % w) + w) % w + d) * px, 0, wide * px, (up + down) * px, x + d, wave.y - up * tall, wide + 0.7, (up + down) * tall);
       }
     }
     ctx.globalAlpha = 1;
+    // 비탈에는 잘게 자른 조각의 층이 계단처럼 보인다: 물마루와 같은 거품(먹선 → 그늘 → 흰 거품)을 이어 덮는다
+    const puffs = [];
+    let last = null;
+    for (let x = x0; x < right; x += 1.5) {
+      const k = rise(wave, x);
+      if (k < 0.13 || k > 0.97) { last = null; continue; }
+      const y = wave.y - 71 * k * swell(x);
+      const r = (2.6 + 5.4 * k) * (0.66 + 0.7 * nfHash(puffs.length, 5)); // 크기가 들쭉날쭉해야 구슬이 아니라 거품으로 보인다
+      if (last && Math.hypot(x - last[0], y - last[1]) < (r + last[2]) * 0.52) continue;
+      puffs.push(last = [x, y, r + Math.sin(x * 1.7 + clock * 5) * 0.6]);
+    }
+    const C = seaTone(tone);
+    for (const [color, grow, dy] of [['#0a1420', 2.2, 0], [C.crest, 0.6, 1], [C.foam, -0.9, -0.7]]) {
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      for (const [x, y, r] of puffs) { ctx.moveTo(x + r + grow, y + dy); ctx.arc(x, y + dy, r + grow, 0, TAU); }
+      ctx.fill();
+    }
   }
 
   // ── 빨간 예고 ──
