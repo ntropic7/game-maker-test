@@ -6,6 +6,7 @@
 // 사건: rigSet { id, x, y }(펼쳐졌다) · rigGone { id, x, y }(접혔다) · rigShot { id, x, y, a }(쐈다) · castHit(때렸다)
 import { TOOL_SPEC, evoSpec } from './kit.js';
 import { clamp, dist2, distToSegment, wrapAngle } from './math.js';
+import { aimFoe } from './aim.js';
 import { emit } from './run.js';
 import { damageBoss, damageEnemy } from './damage.js';
 import { forgeMore, gearMult, metaMult } from './items.js';
@@ -153,7 +154,7 @@ export const RIG_RUN = Object.freeze({
       if (!rigLive(state, rig, 'pylon')) continue;
       rig.cd -= dt;
       if (rig.cd > 0) continue;
-      const near = tlNearest(state, rig.x, rig.y, reach);
+      const near = aimFoe(state, rig.x, rig.y, reach);
       if (!near) { rig.cd = 0.15; continue; }
       rig.cd = spec.fire * tlPace(state, 'pylon');
       rigShot(state, rig, 'pylon');
@@ -209,7 +210,7 @@ export const RIG_RUN = Object.freeze({
       rig.range = range;
       rig.half = half;
       if (!rigLive(state, rig, 'flamer')) { rig.hot = 0; continue; }
-      const near = tlNearest(state, rig.x, rig.y, range + 30);
+      const near = aimFoe(state, rig.x, rig.y, range + 30);
       rig.hot = clamp((rig.hot || 0) + (near ? 5 : -3) * dt, 0, 1);
       if (near) rigTurn(rig, ctAim(rig.x, rig.y - 14, near), spec.turn, dt);
       rig.cd -= dt;

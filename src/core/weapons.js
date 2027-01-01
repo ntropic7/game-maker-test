@@ -6,6 +6,7 @@
 // v0.22 모든 무기 피해 × items.weaponPower(기본 낮춤·대장간 ★·빛 머금기), 무기 대기 × items.weaponHaste(머금은 동안 0.8). afterlight-v022-signature.md §2·§6
 import { PIO_WEAPONS, DAOL_WEAPONS, WEAPON_EVOLVE, WEAPON_FORMS, WEAPON_KILL_CAUSES } from './config.js';
 import { dist2 } from './math.js';
+import { aimBody, aimFoe, aimSpot, aimWho } from './aim.js';
 import { emit } from './run.js';
 import { damageEnemy, damageBoss } from './damage.js';
 import { forgeMore, forgePace, forgeSize, gearMult, isEvolved, isFormB, itemChar, ITEMS, metaMult, metaAdd } from './items.js';
@@ -65,7 +66,7 @@ export function updatePioWeapons(state, dt) {
 function nearestTargets(state, x, y, range, count) {
   const list = [];
   for (const enemy of state.grid.query(x, y, range, weaponQuery)) {
-    if (enemy.dead || enemy.practice) continue;
+    if (enemy.dead || enemy.practice || enemy.airborne) continue;
     const d2 = dist2(enemy.x, enemy.y, x, y);
     if (d2 > range * range) continue;
     list.push({ enemy, d2 });
@@ -84,7 +85,16 @@ function launchFireflies(state, dt, level) {
   const evolved = isEvolved(state, 'firefly');
   // 도깨비 반딧불(진화): 마리 +2. v0.21 피오 특기 부채살 2단계(pioExtra 2): +1마리 · 멀리 쏘기(pioRange): 추적 범위
   const count = byLevel(spec.count, level) + (evolved ? WEAPON_EVOLVE.firefly.extra : 0) + (!state.draft && metaAdd(state, 'pioExtra') >= 2 ? 1 : 0) + 2 * forgeMore(state, 'firefly');
-  const targets = nearestTargets(state, player.x, player.y, spec.seek * metaMult(state, 'pioRange'), count);
+  const seek = spec.seek * metaMult(state, 'pioRange');
+  const targets = nearestTargets(state, player.x, player.y, seek, count);
+  // v0.40 첫 발은 내가 겨누는 것(보스가 닿으면 보스)으로, 나머지는 가까운 적에게 저마다
+  aimWho(state, 'firefly');
+  const main = state.draft ? aimFoe(state, player.x, player.y, seek) : null;
+  if (main && targets[0] !== main) {
+    const at = targets.indexOf(main);
+    if (at > 0) targets.splice(at, 1);
+    targets.unshift(main);
+  }
   if (!targets.length) {
     fx.fireflyCd = 0.3;
     return;
@@ -286,10 +296,12 @@ function updateMeteors(state, dt, level) {
   const r = (evolved ? evo.radius : byLevel(spec.radius, level)) * gearMult(state, 'area') * forgeSize(state, 'meteor');
   // 피해는 고르는(예고) 순간에 정한다: 머금은 동안 예고한 별똥은 머금기가 끝난 뒤 떨어져도 그 피해 그대로
   const damage = (evolved ? evo.damage : spec.damage) * gearMult(state, 'damage') * weaponPower(state, 'meteor');
+  aimWho(state, 'meteor');
+  const big = state.draft ? aimSpot(state, player.x, player.y, range, r) : null; // v0.40 보스가 닿는 곳에 있으면 두 번에 한 번은 첫 운석이 보스에게 떨어진다
   for (let i = 0; i < count && pool.length; i++) {
     // 과녁은 시드 난수로 고른다(같은 적에 두 번 떨어지지 않게 고른 적은 뺀다)
     const k = state.rng.int(0, pool.length - 1);
-    const target = pool[k];
+    const target = big && !i ? { x: big.x, y: aimBody(big) } : pool[k];
     pool[k] = pool[pool.length - 1];
     pool.pop();
     fx.meteorSeq = (fx.meteorSeq || 0) + 1;

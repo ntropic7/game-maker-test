@@ -6,10 +6,11 @@
 import { PIO_WEAPONS, PLAYER } from './config.js';
 import { TOOL_SPEC, KIT_FIREFLY, evoSpec } from './kit.js';
 import { clamp, dist2, lerp, wrapAngle } from './math.js';
+import { aimFoe } from './aim.js';
 import { damageEnemy, damageBoss } from './damage.js';
 import { gearMult, metaAdd, metaMult } from './items.js';
 import { castAdd, castArea, castFire, castHit, castLine, castPatch, castReady, castSpots, castStart, castTurn } from './casts.js';
-import { TL_TAU, tlArea, tlBestLine, tlBig, tlBlast, tlBoss, tlCrowd, tlDamage, tlFront, tlFrontBoss, tlHitBoss, tlLevel, tlLift, tlLive, tlNearest, tlPace, tlPush, tlStun, tlSweepHits, tlToss } from './toolBase.js';
+import { TL_TAU, tlArea, tlBestLine, tlBig, tlBlast, tlBoss, tlCrowd, tlDamage, tlFront, tlFrontBoss, tlHitBoss, tlLevel, tlLift, tlLive, tlPace, tlPush, tlStun, tlSweepHits, tlToss } from './toolBase.js';
 
 const armNear = [];
 const armHit = (state, id, level, hit) => tlDamage(state, id, tlLevel(TOOL_SPEC[id].damage, level)) * hit;
@@ -439,8 +440,8 @@ export const ARM_STEP = Object.freeze({
     item.x = player.x;
     item.y = player.y - 14;
     if (state.phase !== 'playing') return false;
-    if (state.t < item.at) { // 모으는 동안은 떼를 따라 겨눈다
-      const near = tlNearest(state, player.x, player.y, evo.look);
+    if (state.t < item.at) { // 모으는 동안은 과녁을 따라 겨눈다
+      const near = aimFoe(state, player.x, player.y, evo.look);
       if (near) item.a = wrapAngle(item.a + clamp(wrapAngle(Math.atan2(near.y - item.y, near.x - item.x) + item.off - item.a), -1.6 * dt, 1.6 * dt));
       return false;
     }

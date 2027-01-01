@@ -5,6 +5,7 @@
 // 난수는 쓰지 않는다: 자리는 적이 몰린 곳이나 좌표에서 정해 같은 판이 그대로 재현된다. 그림은 render/formFx.js.
 import { WEAPON_FORMS, PIO_WEAPONS } from './config.js';
 import { dist2, distToSegment, clamp } from './math.js';
+import { aimBody, aimSpot, aimWho } from './aim.js';
 import { emit } from './run.js';
 import { damageEnemy, damageBoss } from './damage.js';
 import { forgePace, forgeSize, gearMult, metaMult, metaAdd, isFormB, weaponPower, weaponHaste } from './items.js';
@@ -39,8 +40,11 @@ function evBlast(state, x, y, r, damage, cause, { knock = 0, bossScale = 1, onHi
   return kills;
 }
 
-// (x, y)에서 range 안 적 가운데 둘레 r 안에 다른 적이 가장 많은 적(가까운 순 tries마리만 견준다). 보스는 5마리로 친다. 없으면 null
+// (x, y)에서 range 안 적 가운데 둘레 r 안에 다른 적이 가장 많은 적(가까운 순 tries마리만 견준다). 없으면 null
+// v0.40 보스가 닿는 곳에 있으면 떼와 번갈아 보스를 고른다(aim.aimSpot)
 function evCrowded(state, x, y, range, r, tries) {
+  const foe = state.draft ? aimSpot(state, x, y, range, r) : null;
+  if (foe) return { x: foe.x, y: aimBody(foe), n: 5 };
   evNear.length = 0;
   for (const enemy of state.grid.query(x, y, range, evQuery)) {
     if (!evHits(enemy)) continue;
@@ -340,6 +344,7 @@ export function netFields(state, dt) {
 export function fireShell(state, turret) {
   const spec = WEAPON_FORMS.turret;
   const r = spec.radius * gearMult(state, 'area') * forgeSize(state, 'turret') * elMold(state, 'turret', 'size') * (state.draft ? evoSpec(state, 'turret').size : 1);
+  aimWho(state, 'turret');
   const spot = evCrowded(state, turret.x, turret.y, spec.range * elMold(state, 'turret', 'reach'), r * 0.8, spec.tries);
   if (!spot) return 0;
   const x = Math.round(spot.x);
@@ -403,6 +408,7 @@ export function walkScarecrow(state, crow, dt) {
   const { player } = state;
   if (crow.walkAt === undefined || state.t >= crow.walkAt) {
     crow.walkAt = state.t + spec.retarget;
+    aimWho(state, 'scarecrow');
     const spot = evCrowded(state, crow.x, crow.y, spec.look, 110, 10);
     crow.tx = spot ? spot.x : player.x + 150;
     crow.ty = spot ? spot.y : player.y;

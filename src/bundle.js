@@ -5967,6 +5967,157 @@ function applyHeatXform(state, id) {
   state.stats.exp.xform.push(id);
 }
 
+// ── src/core/aim.js ──
+// v0.40 무엇을 겨눌까. 저절로 나가는 무기는 모두 여기서 과녁을 고른다(설계 docs/design/afterlight-v040-clear-eyes.md §1).
+// 오너 테스트 #16: "타겟팅방식을 모르겠는데 보스는 안때리고 반대쪽 잡몹만 때려서 답답한것도 있음. 강한적만 하기엔 그러면 잡몹처리가힘들거나 …"
+// 전에는 거의 모든 무기가 "가장 가까운 적"이나 "가장 붐비는 곳"이었다. 떼가 늘 나를 에워싸는 게임이라 보스가 화면에 있어도 기본 사격은 세 발에 한 발만 보스 쪽으로 나갔다.
+//
+// 한 곳을 겨누는 무기(기본 사격 · 산탄 · 대검 · 벼락탑 …)의 차례
+//   1. 잠깐만 때릴 수 있는 것: 등대를 움켜쥔 집게 · 감은 다리 · 거미 알
+//   2. 몸에 닿으면 다치는 적이 내 코앞(AIM.hug)까지 왔으면 그 적. 내 자리에서 쏘는 무기만
+//   3. 무기가 닿는 곳에 있는 보스
+//   4. 가장 가까운 적. 노리던 적이 아직 비슷하게 가까우면 바꾸지 않는다
+// 넓게 때리는 무기(장판 · 유탄 · 운석 …)는 가장 붐비는 곳을 고르되, 보스가 닿는 곳에 있으면 보스와 떼를 번갈아 때린다. 한 번에 여러 곳이면 한 곳은 늘 보스다
+// 가장 튼튼한 적을 고르는 무기(저격 · 빛의 창 · 쇠뇌)는 1 → 3 → 체력 순
+// 주민은 늘 가장 가까운 적을 쏜다(combat.nearestEnemy): 잡몹은 주민과 넓은 무기가, 보스는 내가 맡는다
+//
+// state.aim = { who, big, bigAt, foe, foeAt, turn }: 지금 겨눈 것. 그림(render/aimFx.js)이 읽어 과녁 표시를 그린다
+
+
+const AIM = Object.freeze({
+  hug: 62, // 코앞: 적의 몸 가장자리까지의 거리
+  far: 1.4, // 피오의 기본 사격은 보스를 이만큼 더 멀리서도 겨눈다. 화면에 보이는 보스에는 탄이 닿는다
+  keep: 0.72, // 노리던 적보다 이만큼 더 가까운 적이 있어야 갈아탄다
+  swap: 1.15, // 넓은 무기가 보스와 떼를 번갈아 고르는 사이(초). 자리를 계속 고쳐 잡는 무기(용 · 송골매)도 이 동안은 한쪽에 머문다
+  edge: 0.3, // 보스는 몸이 크다: 반지름의 이만큼을 더한 거리까지 닿는다고 친다
+});
+// 몸에 닿아도 다치지 않는 적(enemies.js가 같은 목록으로 접촉 피해를 거른다)
+const AIM_HARMLESS = new Set(['gnawer', 'owl', 'kingBurr', 'wisp', 'queenSpider', 'kingCrab', 'kingOcto', 'spiderEgg']);
+const aimNear = [];
+const AIM_LIFT = 30; // 큰 몸은 발밑이 아니라 몸 가운데로 잰다
+
+const aimLive = enemy => !enemy.dead && !enemy.practice && !enemy.airborne;
+// 지금 몸에 닿으면 다치는가
+const aimTouch = enemy => enemy.state !== 'telegraph' && !AIM_HARMLESS.has(enemy.kind) && !enemy.flare && enemy.phase !== 'air' && enemy.phase !== 'wait' && !enemy.soft && enemy.grip === undefined;
+// 잠깐만 때릴 수 있는 것(때려야 풀린다)
+const aimWeak = enemy => Boolean(enemy.bossPart) || enemy.kind === 'spiderEgg';
+const aimBody = foe => (foe.kind === 'boss' || foe.midboss ? foe.y - AIM_LIFT : foe.y);
+
+function aimOf(state) {
+  return state.aim || (state.aim = { who: 'base', big: null, bigAt: -9, foe: null, foeAt: -9, turn: {} });
+}
+// 지금 과녁을 고르는 무기(번갈아 고르기는 무기마다 따로 센다)
+function aimWho(state, id) {
+  aimOf(state).who = id;
+}
+const aimIsBig = foe => foe.kind === 'boss' || Boolean(foe.midboss) || aimWeak(foe);
+function aimNote(state, foe) {
+  const aim = aimOf(state);
+  if (aimIsBig(foe)) {
+    aim.big = foe;
+    aim.bigAt = state.t;
+  } else {
+    aim.foe = foe;
+    aim.foeAt = state.t;
+  }
+}
+
+const aimFinal = state => {
+  const { boss } = state;
+  return boss && boss.state !== 'dead' && boss.state !== 'enter' && !boss.airborne ? boss : null;
+};
+const aimWithin = (foe, x, y, range) => dist2(foe.x, aimBody(foe), x, y) < (range + foe.radius * AIM.edge) ** 2;
+
+// 무기가 닿는 곳에 있는 보스. 둘이면(장수풍뎅이와 함께 온 왕밤송이) 가까운 쪽. 없으면 null
+function aimBoss(state, x, y, range) {
+  const last = aimFinal(state);
+  const mid = state.director && state.director.midboss;
+  const a = last && aimWithin(last, x, y, range) ? last : null;
+  const b = mid && aimLive(mid) && mid.state !== 'enter' && aimWithin(mid, x, y, range) ? mid : null;
+  if (a && b) return dist2(a.x, aimBody(a), x, y) <= dist2(b.x, aimBody(b), x, y) ? a : b;
+  return a || b;
+}
+// 닿는 곳의 집게 · 다리 · 거미 알 가운데 가까운 것
+function aimPart(state, x, y, range) {
+  let best = null;
+  let bestD = Infinity;
+  for (const enemy of state.grid.query(x, y, range + 40, aimNear)) {
+    if (!aimWeak(enemy) || !aimLive(enemy)) continue;
+    const d = dist2(enemy.x, enemy.y, x, y);
+    if (d < bestD && d < (range + enemy.radius * 0.5) ** 2) {
+      bestD = d;
+      best = enemy;
+    }
+  }
+  return best;
+}
+
+// 한 곳을 겨누는 무기의 과녁. skip(enemy)이면 건너뛴다(여러 발이 저마다 다른 적을 고를 때). far = 보스에게만 늘려 주는 사거리의 배수
+function aimFoe(state, x, y, range, skip = null, far = 1) {
+  const { player } = state;
+  const own = dist2(x, y, player.x, player.y) < 400; // 설치물 · 분신이 고를 때는 내 코앞을 따지지 않는다
+  let near = null;
+  let nearD = range * range;
+  let part = null;
+  let partD = Infinity;
+  let hug = null;
+  let hugD = Infinity;
+  for (const enemy of state.grid.query(x, y, range + 40, aimNear)) {
+    if (!aimLive(enemy) || (skip && skip(enemy))) continue;
+    const d = dist2(enemy.x, enemy.y, x, y);
+    if (aimWeak(enemy)) {
+      if (d < partD && d < (range + enemy.radius * 0.5) ** 2) {
+        partD = d;
+        part = enemy;
+      }
+      continue;
+    }
+    if (d < nearD) {
+      nearD = d;
+      near = enemy;
+    }
+    if (own && !enemy.midboss && d < hugD && d < (AIM.hug + enemy.radius) ** 2 && aimTouch(enemy)) {
+      hugD = d;
+      hug = enemy;
+    }
+  }
+  let boss = part || hug ? null : aimBoss(state, x, y, range * far);
+  if (boss && skip && skip(boss)) boss = null;
+  let best = part || hug || boss || near;
+  if (!best) return null;
+  if (best === near && own && !skip) {
+    const { foe } = aimOf(state);
+    if (foe && foe !== near && aimLive(foe) && !foe.midboss) {
+      const d = dist2(foe.x, foe.y, x, y);
+      if (d < range * range && d * AIM.keep * AIM.keep < nearD) best = foe;
+    }
+  }
+  if (own || aimIsBig(best)) aimNote(state, best);
+  return best;
+}
+
+// 보스 차례인가: 무기마다 한 번은 보스, 한 번은 떼. 못 쏘고 다음 틱에 다시 물어도 swap초 동안은 같은 답이다
+function aimTurn(state) {
+  const aim = aimOf(state);
+  const turn = aim.turn[aim.who] || (aim.turn[aim.who] = { boss: false, at: -9 });
+  if (state.t - turn.at >= AIM.swap) {
+    turn.boss = !turn.boss;
+    turn.at = state.t;
+  }
+  return turn.boss;
+}
+// 넓게 때리는 무기(toolBase.tlCrowd)가 이번에 보스를 때릴 차례면 그 보스. taken = 이번에 이미 고른 자리들
+function aimSpot(state, x, y, range, r, taken = null) {
+  const foe = aimPart(state, x, y, range) || aimBoss(state, x, y, range);
+  if (!foe) return null;
+  if (taken && taken.length) {
+    const reach = (r + foe.radius * 0.5) ** 2;
+    if (taken.some(spot => dist2(spot.x, spot.y, foe.x, aimBody(foe)) < reach)) return null; // 이미 보스에 한 발 떨어진다
+  } else if (!aimTurn(state)) return null;
+  aimNote(state, foe);
+  return foe;
+}
+
 // ── src/core/legend.js ──
 // v0.21 전설 무기 3종(Core-W): 은하수(피오) · 달무리(다올) · 불꽃 요새(도담, id fireTower. 작가가 "불꽃 망루"에서 바꿨다: 마을 건물 망루와 겹친다). 설계: docs/design/afterlight-v021-growth.md §4
 // 전설은 5단계, 진화 없음. "기본 무기보다 확실히 세다"(오너: "더 강력한 무기")가 목표라 화면을 바꾸는 한 방을 하나씩 준다.
@@ -6403,6 +6554,7 @@ function flyShells(state, tower, dt) {
 
 
 
+
 const TL_TAU = Math.PI * 2;
 const tlQuery = [];
 
@@ -6411,7 +6563,7 @@ const tlDamage = (state, id, base) => base * gearMult(state, 'damage') * weaponP
 // id를 주면 그 무기의 대장간 ★ 몫까지(★2 크기 · ★4 쿨타임)
 const tlPace = (state, id = null) => gearMult(state, 'cooldown') * weaponHaste(state) * (id ? forgePace(state, id) : 1);
 const tlArea = (state, id) => gearMult(state, 'area') * forgeSize(state, id);
-const tlLive = enemy => !enemy.dead && !enemy.practice && !enemy.airborne;
+const tlLive = aimLive;
 // 보스와 보스만 한 적(대장). 무기마다 정한 보스 배수가 여기에 붙는다
 const tlBig = enemy => Boolean(enemy.midboss) || enemy.radius >= 40;
 const tlLift = enemy => (enemy.midboss ? 30 : 0);
@@ -6452,7 +6604,7 @@ function tlBlast(state, x, y, r, damage, id, push = 0, fromX = x, fromY = y, aft
   if (tlHitBoss(state, x, y, r, damage * big, id)) hits++;
   return hits;
 }
-// 가장 가까운 과녁(보스 포함). 없으면 null
+// 가장 가까운 과녁(보스 포함). 없으면 null. 튕겨 옮겨 다니는 것 · 곁에 적이 있나 보는 것만 쓴다. 무기가 겨눌 때는 aim.aimFoe
 function tlNearest(state, x, y, range, skip = null) {
   let best = null;
   let bestD = range * range;
@@ -6469,17 +6621,20 @@ function tlNearest(state, x, y, range, skip = null) {
   return best;
 }
 // range 안 적 가운데 둘레(r)가 가장 붐비는 자리 { x, y, n }. 가까운 순으로 고르게 열둘만 견준다. skip = 이미 고른 자리들
-// 보스는 다섯 마리로 친다
+// 보스가 닿는 곳에 있으면 떼와 번갈아 보스 자리를 준다(aim.aimSpot). 전에는 다섯 마리로 쳐서, 떼가 몇십 마리인 판에서는 늘 떼에 밀렸다
 const tlPicks = [];
+const TL_BOSS_WEIGHT = 5;
 function tlCrowd(state, x, y, range, r, skip = null) {
+  const foe = aimSpot(state, x, y, range, r, skip);
+  if (foe) return { x: foe.x, y: aimBody(foe), n: TL_BOSS_WEIGHT, foe };
   tlPicks.length = 0;
   for (const enemy of state.grid.query(x, y, range, tlQuery)) {
     if (!tlLive(enemy)) continue;
     const d2 = dist2(enemy.x, enemy.y, x, y);
-    if (d2 <= range * range && !(skip && skip.some(spot => dist2(spot.x, spot.y, enemy.x, enemy.y) < r * r))) tlPicks.push({ x: enemy.x, y: enemy.y - tlLift(enemy), d2, w: enemy.midboss ? 5 : 1 });
+    if (d2 <= range * range && !(skip && skip.some(spot => dist2(spot.x, spot.y, enemy.x, enemy.y) < r * r))) tlPicks.push({ x: enemy.x, y: enemy.y - tlLift(enemy), d2, w: enemy.midboss ? TL_BOSS_WEIGHT : 1 });
   }
   const boss = tlBoss(state);
-  if (boss && dist2(boss.x, boss.y, x, y) <= range * range) tlPicks.push({ x: boss.x, y: boss.y - 20, d2: 0, w: 5 });
+  if (boss && dist2(boss.x, boss.y, x, y) <= range * range) tlPicks.push({ x: boss.x, y: boss.y - 20, d2: 0, w: TL_BOSS_WEIGHT });
   if (!tlPicks.length) return null;
   tlPicks.sort((a, b) => a.d2 - b.d2);
   const step = Math.max(1, Math.floor(tlPicks.length / 12));
@@ -6495,11 +6650,13 @@ function tlCrowd(state, x, y, range, r, skip = null) {
   }
   return { x: best.x, y: best.y, n: bestN };
 }
-// (x, y)를 지나는 길이 len의 줄 가운데 적이 가장 많이 걸리는 방향. from부터 n가지를 견준다(일섬)
+// (x, y)를 지나는 길이 len의 줄 가운데 적이 가장 많이 걸리는 방향. from부터 n가지를 견준다(일섬). 보스가 걸리는 쪽을 크게 친다
 const tlLined = [];
 function tlBestLine(state, x, y, len, half, n, from = 0) {
   tlLined.length = 0;
   for (const enemy of state.grid.query(x, y, len / 2, tlQuery)) if (tlLive(enemy)) tlLined.push(enemy);
+  const boss = tlBoss(state);
+  if (boss && dist2(boss.x, boss.y, x, y) < (len / 2) ** 2) tlLined.push(boss);
   let best = from;
   let bestN = -1;
   for (let i = 0; i < n; i++) {
@@ -6507,7 +6664,7 @@ function tlBestLine(state, x, y, len, half, n, from = 0) {
     const cos = Math.cos(a);
     const sin = Math.sin(a);
     let sum = 0;
-    for (const enemy of tlLined) if (Math.abs((enemy.y - y) * cos - (enemy.x - x) * sin) < half) sum += enemy.midboss ? 5 : 1;
+    for (const enemy of tlLined) if (Math.abs((enemy.y - y) * cos - (enemy.x - x) * sin) < half) sum += enemy.midboss || enemy === boss || aimWeak(enemy) ? 14 : 1;
     if (sum > bestN) {
       bestN = sum;
       best = a;
@@ -6809,6 +6966,7 @@ function castPatch(state, item, dt, cause, tick, slow = false) {
 
 
 
+
 const evQuery = [];
 const evNear = [];
 const EV_TWO_PI = Math.PI * 2;
@@ -6836,8 +6994,11 @@ function evBlast(state, x, y, r, damage, cause, { knock = 0, bossScale = 1, onHi
   return kills;
 }
 
-// (x, y)에서 range 안 적 가운데 둘레 r 안에 다른 적이 가장 많은 적(가까운 순 tries마리만 견준다). 보스는 5마리로 친다. 없으면 null
+// (x, y)에서 range 안 적 가운데 둘레 r 안에 다른 적이 가장 많은 적(가까운 순 tries마리만 견준다). 없으면 null
+// v0.40 보스가 닿는 곳에 있으면 떼와 번갈아 보스를 고른다(aim.aimSpot)
 function evCrowded(state, x, y, range, r, tries) {
+  const foe = state.draft ? aimSpot(state, x, y, range, r) : null;
+  if (foe) return { x: foe.x, y: aimBody(foe), n: 5 };
   evNear.length = 0;
   for (const enemy of state.grid.query(x, y, range, evQuery)) {
     if (!evHits(enemy)) continue;
@@ -7137,6 +7298,7 @@ function netFields(state, dt) {
 function fireShell(state, turret) {
   const spec = WEAPON_FORMS.turret;
   const r = spec.radius * gearMult(state, 'area') * forgeSize(state, 'turret') * elMold(state, 'turret', 'size') * (state.draft ? evoSpec(state, 'turret').size : 1);
+  aimWho(state, 'turret');
   const spot = evCrowded(state, turret.x, turret.y, spec.range * elMold(state, 'turret', 'reach'), r * 0.8, spec.tries);
   if (!spot) return 0;
   const x = Math.round(spot.x);
@@ -7200,6 +7362,7 @@ function walkScarecrow(state, crow, dt) {
   const { player } = state;
   if (crow.walkAt === undefined || state.t >= crow.walkAt) {
     crow.walkAt = state.t + spec.retarget;
+    aimWho(state, 'scarecrow');
     const spot = evCrowded(state, crow.x, crow.y, spec.look, 110, 10);
     crow.tx = spot ? spot.x : player.x + 150;
     crow.ty = spot ? spot.y : player.y;
@@ -7322,6 +7485,7 @@ function stepCraters(state, dt) {
 
 
 
+
 const weaponQuery = [];
 const TWO_PI = Math.PI * 2;
 
@@ -7373,7 +7537,7 @@ function updatePioWeapons(state, dt) {
 function nearestTargets(state, x, y, range, count) {
   const list = [];
   for (const enemy of state.grid.query(x, y, range, weaponQuery)) {
-    if (enemy.dead || enemy.practice) continue;
+    if (enemy.dead || enemy.practice || enemy.airborne) continue;
     const d2 = dist2(enemy.x, enemy.y, x, y);
     if (d2 > range * range) continue;
     list.push({ enemy, d2 });
@@ -7392,7 +7556,16 @@ function launchFireflies(state, dt, level) {
   const evolved = isEvolved(state, 'firefly');
   // 도깨비 반딧불(진화): 마리 +2. v0.21 피오 특기 부채살 2단계(pioExtra 2): +1마리 · 멀리 쏘기(pioRange): 추적 범위
   const count = byLevel(spec.count, level) + (evolved ? WEAPON_EVOLVE.firefly.extra : 0) + (!state.draft && metaAdd(state, 'pioExtra') >= 2 ? 1 : 0) + 2 * forgeMore(state, 'firefly');
-  const targets = nearestTargets(state, player.x, player.y, spec.seek * metaMult(state, 'pioRange'), count);
+  const seek = spec.seek * metaMult(state, 'pioRange');
+  const targets = nearestTargets(state, player.x, player.y, seek, count);
+  // v0.40 첫 발은 내가 겨누는 것(보스가 닿으면 보스)으로, 나머지는 가까운 적에게 저마다
+  aimWho(state, 'firefly');
+  const main = state.draft ? aimFoe(state, player.x, player.y, seek) : null;
+  if (main && targets[0] !== main) {
+    const at = targets.indexOf(main);
+    if (at > 0) targets.splice(at, 1);
+    targets.unshift(main);
+  }
   if (!targets.length) {
     fx.fireflyCd = 0.3;
     return;
@@ -7594,10 +7767,12 @@ function updateMeteors(state, dt, level) {
   const r = (evolved ? evo.radius : byLevel(spec.radius, level)) * gearMult(state, 'area') * forgeSize(state, 'meteor');
   // 피해는 고르는(예고) 순간에 정한다: 머금은 동안 예고한 별똥은 머금기가 끝난 뒤 떨어져도 그 피해 그대로
   const damage = (evolved ? evo.damage : spec.damage) * gearMult(state, 'damage') * weaponPower(state, 'meteor');
+  aimWho(state, 'meteor');
+  const big = state.draft ? aimSpot(state, player.x, player.y, range, r) : null; // v0.40 보스가 닿는 곳에 있으면 두 번에 한 번은 첫 운석이 보스에게 떨어진다
   for (let i = 0; i < count && pool.length; i++) {
     // 과녁은 시드 난수로 고른다(같은 적에 두 번 떨어지지 않게 고른 적은 뺀다)
     const k = state.rng.int(0, pool.length - 1);
-    const target = pool[k];
+    const target = big && !i ? { x: big.x, y: aimBody(big) } : pool[k];
     pool[k] = pool[pool.length - 1];
     pool.pop();
     fx.meteorSeq = (fx.meteorSeq || 0) + 1;
@@ -7806,6 +7981,7 @@ function weaponKills(state) {
 
 
 
+
 const ctNear = [];
 const ctArea = tlArea;
 const ctMany = (state, id, values, level) => tlLevel(values, level) + forgeMore(state, id); // 대장간 ★3이면 하나 더
@@ -7844,14 +8020,16 @@ function ctFly(state, list, dt, id, push, big = 1) {
   }
 }
 
-// range 안에서 가장 튼튼한 적 n마리(보스가 있으면 먼저)
+// range 안에서 가장 튼튼한 적 n마리. 보스의 금빛 몸(집게 · 다리)과 알 → 보스 → 체력 순
 const ctTough = [];
 function ctStrongest(state, x, y, range, n) {
   ctTough.length = 0;
   for (const enemy of state.grid.query(x, y, range, ctNear)) if (tlLive(enemy) && dist2(enemy.x, enemy.y, x, y) < range * range) ctTough.push(enemy);
-  ctTough.sort((a, b) => b.hp - a.hp || a.id - b.id);
   const boss = tlBoss(state);
-  if (boss && dist2(boss.x, boss.y, x, y) < (range + 60) ** 2) ctTough.unshift(boss);
+  if (boss && dist2(boss.x, boss.y, x, y) < (range + 60) ** 2) ctTough.push(boss);
+  const rank = foe => (aimWeak(foe) ? 2 : foe.midboss || foe === boss ? 1 : 0);
+  ctTough.sort((a, b) => rank(b) - rank(a) || b.hp - a.hp || a.id - b.id);
+  if (ctTough.length) aimNote(state, ctTough[0]);
   return ctTough.slice(0, n);
 }
 const ctAim = (x, y, target) => Math.atan2(target.y - (target.kind === 'boss' || target.midboss ? 30 : 0) - y, target.x - x);
@@ -7877,7 +8055,7 @@ const CHAR_RUN = Object.freeze({
     ctFly(state, fx.list, dt, 'scatter', spec.push, spec.boss);
     if (!castReady(state, fx, dt)) return;
     const { player } = state;
-    const near = tlNearest(state, player.x, player.y, spec.look);
+    const near = aimFoe(state, player.x, player.y, spec.look);
     if (!near) {
       fx.cd = 0.12;
       return;
@@ -7991,7 +8169,7 @@ const CHAR_RUN = Object.freeze({
     const taken = [];
     const { x, y } = player;
     for (let i = 0; i < balls; i++) {
-      const target = tlNearest(state, x, y, spec.look, enemy => taken.includes(enemy)) || taken[0];
+      const target = aimFoe(state, x, y, spec.look, enemy => taken.includes(enemy)) || taken[0];
       if (!target) {
         fx.cd = 0.15;
         return;
@@ -8027,7 +8205,7 @@ const CHAR_RUN = Object.freeze({
       if (state.phase !== 'playing') return;
       twin.cd -= dt;
       if (twin.cd > 0) return;
-      const near = tlNearest(state, nx, ny, spec.range);
+      const near = aimFoe(state, nx, ny, spec.range);
       if (!near) {
         twin.cd = 0.1;
         return;
@@ -8076,7 +8254,7 @@ const CHAR_RUN = Object.freeze({
     const range = tlLevel(spec.range, level) * Math.sqrt(ctArea(state, 'needle'));
     const taken = [];
     for (let i = 0; i < count; i++) {
-      const target = tlNearest(state, player.x, player.y, range, enemy => taken.some(other => other === enemy || dist2(other.x, other.y, enemy.x, enemy.y) < 60 ** 2)) || (i ? null : tlNearest(state, player.x, player.y, range));
+      const target = aimFoe(state, player.x, player.y, range, enemy => taken.some(other => other === enemy || dist2(other.x, other.y, enemy.x, enemy.y) < 60 ** 2)) || (i ? null : aimFoe(state, player.x, player.y, range));
       if (!target) break;
       taken.push(target);
       const a = ctAim(player.x, player.y - 14, target);
@@ -9983,6 +10161,7 @@ function beaconSnapshot(state) {
 
 
 
+
 const buildQuery = [];
 // 멈춰 서서 세우는 설치물(준비 시각이 같으면 이 순서)
 const STAND_KINDS = Object.freeze(['turret', 'totem', 'scarecrow']);
@@ -10167,6 +10346,7 @@ function raiseBuild(state, kind, still = true) {
   else {
     // 멈춰 세운 설치물이 모두 발밑 한 점에 겹치지 않게 종류마다 살짝 비켜 세운다(포탑 뒤, 토템 왼쪽 앞, 허수아비 오른쪽 앞. Art-2 제안)
     const off = BUILD_OFFSET[kind] || BUILD_OFFSET.turret;
+    aimWho(state, kind);
     const dive = kind === 'scarecrow' && crowEager(state) ? tlCrowd(state, player.x, player.y, KIT_CROW.look, crowBlast(state, level)) : null; // 떼 한가운데로 뛰어든다
     const x = Math.round(Math.max(20, Math.min(state.world.width - 20, dive ? dive.x : player.x + off[0])));
     const y = Math.round(Math.max(30, Math.min(state.world.height - 16, dive ? dive.y : player.y + off[1])));
@@ -10334,22 +10514,6 @@ function hammer(state, dt) {
   emit(state, 'hammer', { x: player.x, y: player.y, hits, r: radius });
 }
 
-function buildTarget(state, x, y, range) {
-  let best = null;
-  let bestD2 = range * range;
-  for (const enemy of state.grid.query(x, y, range, buildQuery)) {
-    if (enemy.dead || enemy.practice) continue;
-    const d2 = dist2(enemy.x, enemy.y, x, y);
-    if (d2 < bestD2) {
-      bestD2 = d2;
-      best = enemy;
-    }
-  }
-  const boss = state.boss;
-  if (boss && boss.state !== 'dead' && boss.state !== 'enter' && dist2(boss.x, boss.y - 30, x, y) < bestD2) best = boss;
-  return best;
-}
-
 // 원 안 적(+ 보스) 모두에게 피해. 반환: 쓰러뜨린 수
 function buildBlast(state, x, y, r, damage, cause) {
   let kills = 0;
@@ -10401,7 +10565,7 @@ function updateTurrets(state, dt, live) {
       turret.cd = (fireShell(state, turret) || 0.2) * (turret.boosted ? BUILDER.totem.turretBoost : 1);
       continue;
     }
-    const target = buildTarget(state, turret.x, turret.y - 14, spec.range);
+    const target = aimFoe(state, turret.x, turret.y - 14, spec.range);
     if (!target) {
       turret.cd = 0.15;
       continue;
@@ -11433,6 +11597,7 @@ function updateMoves(state) {
 
 
 
+
 const neighbors = [];
 const litNow = []; // 이번 틱에 켜져 있는 등롱(그 빛 안의 나방은 느려진다)
 
@@ -11440,7 +11605,6 @@ const litNow = []; // 이번 틱에 켜져 있는 등롱(그 빛 안의 나방�
 const ENEMY_START = Object.freeze({ moth: 'chase', biter: 'approach', lump: 'walk', gnawer: 'crawl', burr: 'walk', apple: 'chase', worm: 'chase', owl: 'seek', kingBurr: 'enter', kingCrab: 'enter', kingOcto: 'enter', spider: 'walk', spiderling: 'chase', wisp: 'float', boar: 'walk', queenSpider: 'enter', hopper: 'chase', starbug: 'walk', bat: 'chase', spiderEgg: 'walk' });
 // 몸에 닿아도 아프지 않은 적: 빛갉이는 등대만, 부엉이는 주민만 노린다. 중간 보스 접촉은 midboss.js가 맡는다.
 // v0.21: 도깨비불은 터짐(예고된 고리)만 아프다(몸은 떠다니는 불빛).
-const ENEMY_HARMLESS = new Set(['gnawer', 'owl', 'kingBurr', 'wisp', 'queenSpider', 'kingCrab', 'kingOcto', 'spiderEgg']);
 
 // 장판 느려짐: 얼음 장판(v0.18 다올, ×0.35)이 불 장판·토템(×0.5)보다 세다
 function fieldSlow(enemy, t) {
@@ -11727,7 +11891,7 @@ function updateEnemies(state, dt) {
     // 몸통 접촉 피해: 다가오는 모습이 곧 위협(예고 문법 대상 아님). 돌진 중 꼬리물이는 예고된 공격으로 따로 기록한다.
     // v0.26 등대 불로 날아드는 나방은 닿아도 아프지 않다(불에 끌려가는 중)
     // v0.32 뛰어오른 메뚜기 · 화면 밖에서 기다리는 박쥐도 닿지 않는다(내려앉는 순간 · 날아드는 순간부터 아프다)
-    if (enemy.state !== 'telegraph' && !ENEMY_HARMLESS.has(kind) && !enemy.dead && !enemy.flare && !enemy.airborne && enemy.phase !== 'air' && enemy.phase !== 'wait' && !enemy.soft && enemy.grip === undefined) { // soft · grip = 갯마을: 해치지 않는 것 · 거북에 붙어 버린 것
+    if (enemy.state !== 'telegraph' && !AIM_HARMLESS.has(kind) && !enemy.dead && !enemy.flare && !enemy.airborne && enemy.phase !== 'air' && enemy.phase !== 'wait' && !enemy.soft && enemy.grip === undefined) { // soft · grip = 갯마을: 해치지 않는 것 · 거북에 붙어 버린 것
       const r = enemy.radius + PLAYER.hurtRadius;
       if (dist2(enemy.x, enemy.y, player.x, player.y) < r * r) {
         const cause = kind === 'biter' && enemy.state === 'dash' ? 'biterDash' : kind === 'boar' && enemy.phase === 'charge' ? 'boarCharge' : kind;
@@ -12506,7 +12670,8 @@ function syncMidboss(state) {
 }
 
 // ── src/core/combat.js ──
-// 자동 사격: 피오와 행렬의 주민이 가장 가까운 적을 쏜다. 줄이 길수록 탄이 늘어나는 것이 곧 성장의 모습이다.
+// 자동 사격: 피오는 aim.js의 차례대로(보스가 보이면 보스 먼저), 행렬의 주민은 가장 가까운 적을 쏜다. 줄이 길수록 탄이 늘어나는 것이 곧 성장의 모습이다.
+
 
 
 
@@ -12566,7 +12731,8 @@ function fire(state, x, y, target, damage, from, angleOffset = 0, radius = 0) {
   // 별가루 부채(빛탄 진화): 피오의 탄이 적 1마리를 꿰뚫는다.
   const pierce = from !== 'pio' ? 0 : isEvolved(state, 'split') ? EVOLVE.star.pierce : state.draft ? byLevel(KIT_SPLIT_PIERCE, state.cards.owned.split || 1) + fuseExtra(state, 'split', 'pierce', 0) + (metaAdd(state, 'pioExtra') >= 2 ? 1 : 0) : 0; // v0.28 진화한 탄환은 하나 더 꿰뚫는다
   // v0.21 빛탄 5단계는 굵은 탄(radius). 0이면 예전 크기(피오 5 · 주민 4). 피오 특기 멀리 쏘기(pioRange)는 사거리만큼 탄 수명도 늘린다
-  const life = from === 'pio' ? PLAYER.shotLife * metaMult(state, 'pioRange') : PLAYER.shotLife;
+  // v0.40 멀리 있는 보스를 겨눈 탄은 보스까지 날아간다
+  const life = from === 'pio' ? Math.max(PLAYER.shotLife * metaMult(state, 'pioRange'), (Math.hypot(target.x - x, ty - y) + 24) / speed) : PLAYER.shotLife;
   state.shots.push({ x, y: y - 6, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, life, damage, from, r: radius || (from === 'pio' ? 5 : 4), pierce, hitId: 0 });
 }
 
@@ -12607,7 +12773,9 @@ function updateFiring(state, dt) {
   player.fireCd -= dt;
   if (player.fireCd <= 0) {
     // v0.21 피오 특기 멀리 쏘기: 빛탄 사거리 × pioRange(meta 없으면 1)
-    const target = nearestEnemy(state, player.x, player.y, PLAYER.shotRange * metaMult(state, 'pioRange'));
+    const reach = PLAYER.shotRange * metaMult(state, 'pioRange');
+    aimWho(state, 'base');
+    const target = state.experiment ? nearestEnemy(state, player.x, player.y, reach) : aimFoe(state, player.x, player.y, reach, null, AIM.far);
     if (target) {
       // v0.19 빛탄은 1단계로 시작한다(1 = 한 줄기, 2 = 3갈래, 3 = 5갈래). 옛 카드 값(0~2)도 같게 읽는다(owned 0이면 1단계).
       // v0.21 단계표는 PIO_WEAPONS.split(4단계 7갈래, 5단계 굵은 탄). 1~3단계 값은 예전 그대로다.
@@ -18912,6 +19080,7 @@ function meetTarget(state, ev) {
 
 
 
+
 const ebNear = [];
 const EMBER_TAU = Math.PI * 2;
 // 처치 원인(state.stats.byCause)은 'em-<능력>'으로 적는다: 무기 원인 trail(빛실) · chain(지뢰) 따위와 이름이 겹치지 않게
@@ -19201,7 +19370,7 @@ function ebUpdateFriends(state, embers, spec, dt) {
       f.x += (tx - f.x) * k;
       f.y += (ty - f.y) * k;
       if (f.t > spec.wait && state.phase === 'playing') {
-        const target = nearestEnemy(state, player.x, player.y, spec.range);
+        const target = aimFoe(state, player.x, player.y, spec.range);
         if (target) {
           f.target = 1;
           const ax = target.x;
@@ -20121,6 +20290,7 @@ function raidQuest(state) {
 
 
 
+
 const armNear = [];
 const armHit = (state, id, level, hit) => tlDamage(state, id, tlLevel(TOOL_SPEC[id].damage, level)) * hit;
 // 큰 적(대장 · 덩치)은 덜 끌려온다
@@ -20549,8 +20719,8 @@ const ARM_STEP = Object.freeze({
     item.x = player.x;
     item.y = player.y - 14;
     if (state.phase !== 'playing') return false;
-    if (state.t < item.at) { // 모으는 동안은 떼를 따라 겨눈다
-      const near = tlNearest(state, player.x, player.y, evo.look);
+    if (state.t < item.at) { // 모으는 동안은 과녁을 따라 겨눈다
+      const near = aimFoe(state, player.x, player.y, evo.look);
       if (near) item.a = wrapAngle(item.a + clamp(wrapAngle(Math.atan2(near.y - item.y, near.x - item.x) + item.off - item.a), -1.6 * dt, 1.6 * dt));
       return false;
     }
@@ -21073,6 +21243,7 @@ const EVO_STEP = Object.freeze({
 
 
 
+
 const nwNear = [];
 // 빛탄 한 발
 function nwShot(tools, list, x, y, a, speed, r, run, pierce, damage) {
@@ -21117,7 +21288,7 @@ const NEW_RUN = Object.freeze({
     const { player } = state;
     const live = state.phase === 'playing';
     while (live && fx.left > 0 && state.t >= fx.next) {
-      if (!fx.aim || fx.aim.dead) fx.aim = tlNearest(state, player.x, player.y, spec.look);
+      if (!fx.aim || fx.aim.dead || fx.aim.state === 'dead') fx.aim = aimFoe(state, player.x, player.y, spec.look);
       if (fx.aim) fx.a += clamp(wrapAngle(ctAim(player.x, player.y - 14, fx.aim) - fx.a), -0.12, 0.12); // 쏘면서 과녁을 따라간다
       const k = 1 - fx.left / fx.total;
       fx.to = fx.a + Math.sin(k * TL_TAU) * spec.sweep * fx.dir + state.rng.range(-0.03, 0.03);
@@ -21127,7 +21298,7 @@ const NEW_RUN = Object.freeze({
       fx.shotAt = state.t;
     }
     if (!castReady(state, fx, dt) || fx.left > 0) return;
-    const near = tlNearest(state, player.x, player.y, spec.look);
+    const near = aimFoe(state, player.x, player.y, spec.look);
     if (!near) {
       fx.cd = 0.12;
       return;
@@ -21205,7 +21376,7 @@ const NEW_RUN = Object.freeze({
     }
     if (fx.snips.length && state.t > fx.snips[fx.snips.length - 1].at + 0.22) fx.snips.length = 0;
     if (!castReady(state, fx, dt)) return;
-    const near = tlNearest(state, player.x, player.y, Math.min(spec.look, len + 40));
+    const near = aimFoe(state, player.x, player.y, Math.min(spec.look, len + 40));
     if (!near) {
       fx.cd = 0.12;
       return;
@@ -21235,7 +21406,7 @@ const NEW_EVO = Object.freeze({
       fx.next += evo.gap;
     }
     if (!castReady(state, fx, dt) || state.t < fx.until) return;
-    const near = tlNearest(state, player.x, player.y, evo.look);
+    const near = aimFoe(state, player.x, player.y, evo.look);
     if (!near) {
       fx.cd = 0.15;
       return;
@@ -21415,6 +21586,7 @@ const NEW_STEP = Object.freeze({
 
 
 
+
 const RIG_FLY = 0.3; // 던져서 펼쳐지기까지
 const RIG_NEAR = 54; // 이 안에 아직 쌩쌩한 것이 서 있으면 겹쳐 세우지 않는다
 const RIG_SPOTS = Object.freeze([[-56, -12], [56, -12], [0, 48], [0, -64]]); // 내 몸에 가려지지 않게 옆으로 던져 세운다
@@ -21554,7 +21726,7 @@ const RIG_RUN = Object.freeze({
       if (!rigLive(state, rig, 'pylon')) continue;
       rig.cd -= dt;
       if (rig.cd > 0) continue;
-      const near = tlNearest(state, rig.x, rig.y, reach);
+      const near = aimFoe(state, rig.x, rig.y, reach);
       if (!near) { rig.cd = 0.15; continue; }
       rig.cd = spec.fire * tlPace(state, 'pylon');
       rigShot(state, rig, 'pylon');
@@ -21610,7 +21782,7 @@ const RIG_RUN = Object.freeze({
       rig.range = range;
       rig.half = half;
       if (!rigLive(state, rig, 'flamer')) { rig.hot = 0; continue; }
-      const near = tlNearest(state, rig.x, rig.y, range + 30);
+      const near = aimFoe(state, rig.x, rig.y, range + 30);
       rig.hot = clamp((rig.hot || 0) + (near ? 5 : -3) * dt, 0, 1);
       if (near) rigTurn(rig, ctAim(rig.x, rig.y - 14, near), spec.turn, dt);
       rig.cd -= dt;
@@ -21961,6 +22133,7 @@ const FIN_STEP = Object.freeze({
 
 
 
+
 const tlNear = [];
 const TL_BARE = Object.freeze({ ...CHAR_RUN, ...NEW_RUN, ...RIG_RUN });
 const TL_FUSED = Object.freeze({ ...EVO_RUN, ...ARM_RUN, ...CHAR_EVO, ...NEW_EVO, ...RIG_EVO });
@@ -21991,18 +22164,26 @@ function updateTools(state, dt) {
   const tools = state.tools || (state.tools = setupTools());
   const owned = state.cards.owned;
   tlSparkReset();
-  const bare = id => owned[id] && !fusedEl(state, id); // 가졌고, 아직 진화하지 않았다
-  if (bare('swatter')) tlSwatter(state, tools.swatter, owned.swatter, dt);
-  if (bare('coil')) tlCoil(state, tools.coil, owned.coil, dt);
-  if (bare('spray') || tools.spray.list.length) tlSpray(state, tools, owned.spray || 1, dt);
-  if (bare('boomerang') || tools.boomerang.list.length) tlBoomerang(state, tools, owned.boomerang || 1, dt);
-  if (bare('hoop') || tools.hoop.list.length) tlHoop(state, tools, owned.hoop || 1, dt);
-  if (bare('flail')) tlFlail(state, tools, owned.flail, dt);
-  if (bare('gong') || tools.gong.rings.length) tlGong(state, tools, owned.gong || 1, dt);
-  if (bare('bubble') || tools.bubble.list.length) tlBubble(state, tools, owned.bubble || 1, dt);
-  if (bare('landmine') || tools.landmine.list.length) tlLandmine(state, tools, owned.landmine || 1, dt);
-  for (const id of TL_CHAR) if (bare(id)) TL_BARE[id](state, tools, owned[id], dt);
-  for (const id of TL_EVOLVED) if (owned[id] && fusedEl(state, id)) TL_FUSED[id](state, tools, owned[id], dt);
+  const own = id => { // 가졌고, 아직 진화하지 않았다
+    aimWho(state, id); // 지금 과녁을 고르는 무기(aim.js)
+    return Boolean(owned[id]) && !fusedEl(state, id);
+  };
+  if (own('swatter')) tlSwatter(state, tools.swatter, owned.swatter, dt);
+  if (own('coil')) tlCoil(state, tools.coil, owned.coil, dt);
+  if (own('spray') || tools.spray.list.length) tlSpray(state, tools, owned.spray || 1, dt);
+  if (own('boomerang') || tools.boomerang.list.length) tlBoomerang(state, tools, owned.boomerang || 1, dt);
+  if (own('hoop') || tools.hoop.list.length) tlHoop(state, tools, owned.hoop || 1, dt);
+  if (own('flail')) tlFlail(state, tools, owned.flail, dt);
+  if (own('gong') || tools.gong.rings.length) tlGong(state, tools, owned.gong || 1, dt);
+  if (own('bubble') || tools.bubble.list.length) tlBubble(state, tools, owned.bubble || 1, dt);
+  if (own('landmine') || tools.landmine.list.length) tlLandmine(state, tools, owned.landmine || 1, dt);
+  for (const id of TL_CHAR) if (own(id)) TL_BARE[id](state, tools, owned[id], dt);
+  for (const id of TL_EVOLVED) {
+    if (!owned[id] || !fusedEl(state, id)) continue;
+    aimWho(state, id);
+    TL_FUSED[id](state, tools, owned[id], dt);
+  }
+  aimWho(state, 'finish');
   updateFinish(state, tools); // 대장간 ★5 필살
   const { casts } = tools;
   for (let i = casts.length - 1; i >= 0; i--) if (TL_STEP[casts[i].kind](state, tools, casts[i], dt)) casts.splice(i, 1);
@@ -22026,7 +22207,7 @@ function tlSwatter(state, fx, level, dt) {
   if (fx.swings.length && state.t > fx.swings[fx.swings.length - 1].at + 0.26) fx.swings.length = 0;
   fx.cd -= dt;
   if (fx.cd > 0) return;
-  const near = tlNearest(state, player.x, player.y, Math.min(spec.look, r + 40));
+  const near = aimFoe(state, player.x, player.y, Math.min(spec.look, r + 40));
   if (!near) {
     fx.cd = 0.12;
     return;
@@ -22163,7 +22344,7 @@ function tlBoomerang(state, tools, level, dt) {
   if (fx.cd > 0) return;
   const far = tlLevel(spec.far, level) * Math.sqrt(tlArea(state, 'boomerang'));
   const dur = (far / spec.speed) * 1.15;
-  const near = tlNearest(state, player.x, player.y, spec.look);
+  const near = aimFoe(state, player.x, player.y, spec.look);
   if (!near) {
     fx.cd = 0.2;
     return;
@@ -22203,8 +22384,8 @@ function tlHoop(state, tools, level, dt) {
   if (fx.cd > 0) return;
   // 걷는 쪽에 있는 적을 먼저 고르고, 앞이 비었으면 가까운 적에게 굴린다: 떼를 등지고 걸을 때마다 빈 땅으로 굴러갔다
   let aim = fx.a;
-  const front = aim !== null && player.moving ? tlNearest(state, player.x, player.y, 320, foe => Math.cos(Math.atan2(foe.y - player.y, foe.x - player.x) - fx.a) < 0.3) : null;
-  const near = front || tlNearest(state, player.x, player.y, 320);
+  const front = aim !== null && player.moving ? aimFoe(state, player.x, player.y, 320, foe => Math.cos(Math.atan2(foe.y - player.y, foe.x - player.x) - fx.a) < 0.3) : null;
+  const near = front || aimFoe(state, player.x, player.y, 320);
   if (near) aim = Math.atan2(near.y - player.y, near.x - player.x);
   if (aim === null) {
     fx.cd = 0.2;
@@ -22354,7 +22535,7 @@ function tlBubble(state, tools, level, dt) {
       emit(state, 'toolPop', { x: Math.round(ball.x), y: Math.round(ball.y), r: pop, hits });
       continue;
     }
-    const near = tlNearest(state, ball.x, ball.y, 170);
+    const near = ball.foe && tlLive(ball.foe) && ball.foe.state !== 'dead' ? ball.foe : tlNearest(state, ball.x, ball.y, 170); // 보스를 노려 던진 것은 떼에 홀려 가지 않는다
     if (near) {
       const now = Math.atan2(ball.vy, ball.vx);
       const a = now + clamp(wrapAngle(Math.atan2(near.y - ball.y, near.x - ball.x) - now), -spec.turn * dt, spec.turn * dt);
@@ -22386,7 +22567,7 @@ function tlBubble(state, tools, level, dt) {
     if (!spot) break;
     taken.push(spot);
     const a = Math.atan2(spot.y - player.y + 12, spot.x - player.x) + (i ? state.rng.range(-0.1, 0.1) : 0);
-    fx.list.push({ id: ++tools.seq, x: player.x + Math.cos(a) * 12, y: player.y - 12 + Math.sin(a) * 12, vx: Math.cos(a) * spec.speed, vy: Math.sin(a) * spec.speed, r: tlLevel(spec.r, level) * tlArea(state, 'bubble'), pull: 0, at: state.t, until: state.t + spec.life * gearMult(state, 'duration'), holdAt: 0, popAt: 0 });
+    fx.list.push({ id: ++tools.seq, foe: spot.foe || null, x: player.x + Math.cos(a) * 12, y: player.y - 12 + Math.sin(a) * 12, vx: Math.cos(a) * spec.speed, vy: Math.sin(a) * spec.speed, r: tlLevel(spec.r, level) * tlArea(state, 'bubble'), pull: 0, at: state.t, until: state.t + spec.life * gearMult(state, 'duration'), holdAt: 0, popAt: 0 });
   }
   if (!taken.length) {
     fx.cd = 0.2;
@@ -22935,6 +23116,7 @@ function updateTraits(state, fx, dt) {
 
 
 
+
 const elNear = [];
 const elPicks = [];
 
@@ -22975,7 +23157,10 @@ function updateElements(state, dt) {
   updateTraits(state, fx, dt);
   if (state.phase === 'playing') {
     const unit = elUnit(state);
-    for (const { id, level } of ownedElements(state)) EL_SOLO[id](state, fx, level, dt, unit);
+    for (const { id, level } of ownedElements(state)) {
+      aimWho(state, `el:${id}`);
+      EL_SOLO[id](state, fx, level, dt, unit);
+    }
   }
   if (!state.cards.owned.gust && fx.whirls.length) fx.whirls.length = 0;
   if (fx.patches.length) elPatches(state, fx, dt);
