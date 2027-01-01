@@ -2985,12 +2985,12 @@ for (const [width, height] of [[320, 568], [360, 640]]) {
       await update({ seals: ['orbit'], revives: 1, actBreak: 0 });
       assert.ok(!(await visible(page, '#breath-chip')));
       assert.ok(!(await visible(page, '#wave-banner')), '쉼이 끝날 때 띠가 없다');
-      // 띠에는 이름과 수만: 무기 상자 떨굼 · 맡김(무기 이름) · 잃음, 둥지(무기 상자 금빛 · 주민 위험). 부활은 화면이 보여 주므로 띠가 없다(앞 띠가 그대로)
+      // 띠에는 이름과 수만: 무기 상자 떨굼 · 맡김(무기 이름) · 잃음, 둥지(무기 상자든 주민이든 빼앗긴 것이라 붉은빛). 부활은 화면이 보여 주므로 띠가 없다(앞 띠가 그대로)
       const cases = [
         [{ type: 'sealDrop', weapon: 'meteor', legend: false, x: 100, y: 200 }, { text: '무기 상자 발견!', tone: 'gold', face: false }],
         [{ type: 'sealBanked', weapon: 'orbit', legend: false }, { text: '위성 획득!', tone: 'gold', face: false }],
         [{ type: 'sealDrop', weapon: 'milkyway', legend: true, x: 300, y: 200 }, { text: '전설 상자 발견!', tone: 'gold', face: false }],
-        [{ type: 'nestDrop', x: 10, y: 600, seal: 'meteor' }, { text: '무기 상자를 빼앗겼습니다!', tone: 'gold', face: false }],
+        [{ type: 'nestDrop', x: 10, y: 600, seal: 'meteor' }, { text: '무기 상자를 빼앗겼습니다!', tone: 'danger', face: false }], // v0.40 빼앗긴 것은 금빛이 아니다
         [{ type: 'nestDrop', x: 20, y: 700, seal: null }, { text: '주민이 납치됐습니다!', tone: 'danger', face: false }],
         [{ type: 'sealLost', weapon: 'meteor' }, { text: '무기 상자를 빼앗겼습니다!', tone: 'danger', face: false }],
         [{ type: 'revive', x: 50, y: 60 }, { text: '무기 상자를 빼앗겼습니다!', tone: 'danger', face: false }],
@@ -4411,8 +4411,23 @@ for (const [width, height, sel] of [[411, 829, 2], [320, 568, 4]]) {
       const box = await page.$$eval('.step-intro .si-card, .step-intro .si-name', l => l.map(el => { const r = el.getBoundingClientRect(); return [r.left, r.right, r.top, r.bottom, el.scrollWidth - el.clientWidth]; }));
       for (const [left, right, top, bottom, over] of box) assert.ok(left >= 0 && right <= width && top >= 0 && bottom <= height && over <= 1, JSON.stringify(box));
       await page.waitForTimeout(450);
+      // v0.40 소개가 걷힌 바로 그 프레임의 캔버스 밝기(한 프레임 동안 HUD 아래가 까맣게 번쩍였다)
+      await page.evaluate(() => {
+        const canvas = document.querySelector('canvas');
+        const probe = document.createElement('canvas');
+        probe.width = probe.height = 8;
+        const ink = probe.getContext('2d', { willReadFrequently: true });
+        const look = () => {
+          if (document.querySelector('.step-intro')) { requestAnimationFrame(look); return; }
+          ink.drawImage(canvas, 0, 0, 8, 8);
+          window.__firstLight = Math.max(...ink.getImageData(0, 0, 8, 8).data.filter((v, i) => i % 4 !== 3));
+        };
+        requestAnimationFrame(look);
+      });
       await page.mouse.click(width / 2, height / 2); // 누르면 읽을 틈을 건너뛴다
       await page.waitForFunction(() => window.__afterlight.scene === 'night', null, { timeout: 15000 });
+      await page.waitForFunction(() => window.__firstLight !== undefined, null, { timeout: 15000 });
+      assert.ok(await page.evaluate(() => window.__firstLight) > 30, '소개가 걷히는 순간 첫 그림이 이미 그려져 있다');
       const run = await page.evaluate(() => ({ step: window.__afterlight.state.step, boots: window.__afterlight.state.cards.owned.boots, shards: window.__afterlight.profile.meta.shards }));
       assert.deepEqual(run, { step: sel, boots: 1, shards: 1000 - 60 - 40 });
       const t0 = await page.evaluate(() => window.__afterlight.state.t);
