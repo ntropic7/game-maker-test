@@ -2464,6 +2464,9 @@ export function createUI(root, handlers) {
     storyOpen: () => Boolean(storyClose),
     showHud(show) {
       hud.hidden = !show;
+      // 줄 서 있던 앞 판의 알림부터 버린다: 띠를 닫으면 다음 것이 바로 떠서, 새 판이 앞 판의 알림으로 시작했다
+      run.alertQueue = [];
+      run.bannerLater = null;
       hideMeet();
       hideBanner();
       hideNightCard();

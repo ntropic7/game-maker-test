@@ -46,7 +46,7 @@ export const GUIDE = Object.freeze({
   brood: gdRow('새끼 거미를 부릅니다', '물러서며 잡으세요', null, 1.4),
   swing: gdRow('줄을 타고 날아옵니다', '붉은 길 밖으로 나가세요', 'go', 1, ['queenSwing']),
   eggs: gdRow('알이 깨지면 새끼 거미가 쏟아집니다', '깨지기 전에 알을 부수세요', 'hit', 4),
-  pounce: gdRow('천장에서 몇 번이고 덮칩니다', '붉은 원 밖으로 계속 움직이세요', 'go', 0.1, ['pounce']),
+  pounce: gdRow('높이 뛰어올라 몇 번이고 덮칩니다', '붉은 원 밖으로 계속 움직이세요', 'go', 0.1, ['pounce']),
   jail: gdRow('발밑에 거미줄을 칩니다', '줄과 줄 사이에 서세요', 'go', 0.2, ['webSnap']),
   // ── 장수풍뎅이 ──
   charge: gdRow('뿔을 세우고 달려옵니다', '붉은 길에서 비키세요', 'go', 1, ['charge']),

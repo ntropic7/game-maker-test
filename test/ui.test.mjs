@@ -4150,6 +4150,12 @@ test('411×829 하네스 알림 띠(v0.40): 한꺼번에 온 띠는 줄을 서�
     await wait('');
     await page.waitForTimeout(400);
     assert.equal(await shown(), '', '지나간 물결 예고는 뜨지 않는다');
+    // 판이 끝날 때 줄 서 있던 띠는 다음 판에 뜨지 않는다(띠를 닫으면 다음 것이 바로 떠서, 새 판이 앞 판의 알림으로 시작했다)
+    await bands([['앞 판의 띠', 'gold'], ['앞 판의 다음 띠', 'gold']]);
+    await page.evaluate(() => { window.ui.showHud(true); window.ui.updateHud(window.snap({})); }); // 일시정지 창의 다시 하기처럼 곧장 새 판
+    assert.equal(await shown(), '', '새 판은 앞 판의 알림으로 시작하지 않는다');
+    await page.waitForTimeout(400);
+    assert.equal(await shown(), '');
     assert.deepEqual(env.errors, []);
   } finally {
     await env.close();
@@ -4792,7 +4798,7 @@ for (const [width, height] of [[411, 829], [749, 702]]) {
   });
 }
 
-test('v0.27 보스 등장: 왕밤송이가 나오면 판이 멈추고 먹 자국 위에 이름만 크게 뜬다(v0.35: 설명 줄을 뺐다). 끝나면 HUD와 보스 막대가 돌아온다', async () => {
+test('v0.27 보스 등장: 왕밤송이가 나오면 판이 멈추고 먹 자국 위에 이름이 크게 뜬다(v0.35 설명 줄을 뺐다 · v0.40 왜 싸우는지 한 줄만). 끝나면 HUD와 보스 막대가 돌아온다', async () => {
   const env = await open({ width: 411, height: 829 });
   const { page, errors } = env;
   try {
@@ -4800,7 +4806,8 @@ test('v0.27 보스 등장: 왕밤송이가 나오면 판이 멈추고 먹 자국
     // 연출은 빨리 감는 동안 나오지 않는다: 등장(170초) 직전까지만 감고 그 뒤는 제 속도로 둔다
     await page.waitForFunction(() => { const a = window.__afterlight; if (!a.cine().holding && a.state.t < 169.2) a.fastForward(0.25); return !document.querySelector('#boss-card').hidden; }, null, { timeout: 45000, polling: 100 }); // 등장 앞 1초는 제 속도로 흐른다: 화면을 느리게 그리는 기계에서는 오래 걸린다
     const card = await page.evaluate(() => ({ name: document.querySelector('.bk-name').textContent.trim(), all: document.querySelector('#boss-card').textContent.trim(), ink: Boolean(document.querySelector('.bk-ink path')), cine: document.querySelector('.cine-on') !== null, t: window.__afterlight.state.t }));
-    assert.deepEqual([card.name, card.all, card.ink, card.cine], ['왕밤송이', '왕밤송이', true, true], '이름 말고는 아무 글도 없다(오너 테스트 #13 "보스설명이 짜침")');
+    // 오너 테스트 #13 "보스설명이 짜침" → 소개 글은 없다. 테스트 #16 "왜 내가 보스들과 싸우고있는지" → 싸우는 까닭 한 줄만 있다
+    assert.deepEqual([card.name, card.all, card.ink, card.cine], ['왕밤송이', '왕밤송이쓰러뜨려 등대 불을 되찾으세요', true, true], '이름과 싸우는 까닭 한 줄 말고는 아무 글도 없다');
     const box = (await rects(page, ['.bk-name']))[0];
     assert.ok(!box.missing && box.x >= 0 && box.right <= 411 && box.bottom <= 829, `이름이 화면 안 ${JSON.stringify(box)}`);
     // 이름 카드가 떠 있는 동안 판 시각은 멈춰 있다
