@@ -113,7 +113,7 @@ const uiEventAlert = (event, ctx = {}) => {
     case 'nestGone': return event.seal ? null : { key: `nestGone:${at}`, text: GROWTH_COPY.nest.gone.villager, tone: 'danger', glyph: 'people', ms: 2400 };
     case 'bossEnrage': return { key: `bossEnrage:${event.id ?? event.kind ?? ''}`, text: uiV22Text('boss.enrage'), tone: 'danger', svg: uiActBossIcon(event.kind), ms: 2400 };
     case 'waveWarning': return { key: `wave:${event.index}`, text: event.kind === 'mixed' ? UI_WAVE_BIG : UI_WAVE_NAME, tone: UI_WAVE_TONE[event.kind] || 'danger', glyph: event.kind === 'mixed' ? 'crown' : 'moth', hold: true };
-    case 'eliteSpawn': return { key: `elite:${event.kind}:${at}`, text: `${UI_ELITE_NAMES[event.kind] || '대장 몬스터'} 등장!`, tone: 'danger', glyph: 'crown' };
+    case 'eliteSpawn': return { key: `elite:${event.kind}:${at}`, text: `${UI_ELITE_NAMES[event.kind] || (GROWTH_COPY.enemies[event.kind] ? `대장 ${GROWTH_COPY.enemies[event.kind]}` : '대장 몬스터')} 등장!`, tone: 'danger', glyph: 'crown' };
     case 'midbossWarning': return { key: `midbossWarning:${event.kind || 'kingBurr'}`, text: UI_BOSS_NEAR, tone: 'danger', svg: uiActBossIcon(event.kind || 'kingBurr') };
     case 'bossWarning': return { key: 'bossWarning', text: UI_BOSS_NEAR, tone: 'danger', svg: uiActBossIcon(event.boss || 'beetle') };
     case 'raidWarn': return { key: `raid:${event.round}`, text: '벌레 떼가 등대로 몰려옵니다!', tone: 'danger', glyph: 'tower', ms: 3200 }; // 6초 예고 내내 떠 있던 큰 띠는 반만: 나머지는 할 일 줄(등대를 지키세요!)이 맡는다
@@ -1037,6 +1037,7 @@ export function createUI(root, handlers) {
     if (alert.key && alert.key === alertKey && !waveEl.hidden) return;
     // v0.27 보스가 쓰러지고 불씨가 날아오는 동안 온 띠(봉인 상자 안내 등)는 불씨 띠와 카드 창 뒤로 미룬다. 위험 띠는 바로
     if (cineShown && alert.tone !== 'danger') { queueAlert(alert); return; }
+    if (hud.classList.contains('guide-big')) { queueAlert(alert); return; } // v0.40 공격 안내를 읽는 동안은 시간이 거의 서 있다: 다 읽은 뒤에
     const now = performance.now();
     const unread = alertNow && !waveEl.hidden ? UI_ALERT_MIN_MS - (now - alertAt) : 0;
     if (unread > 0 && alert.tone !== 'danger' && !(alert.hold && alertNow.hold)) { // 물결 예고는 다음 물결 예고가 바로 잇는다
@@ -1088,7 +1089,7 @@ export function createUI(root, handlers) {
 
   // v0.27 미뤄 둔 띠: 띠 자리가 비고 카드 창이 없을 때 하나씩(12초 지난 것은 버린다)
   function flushAlerts() {
-    if (!run.alertQueue || !run.alertQueue.length || cineShown || hud.hidden || uiCardsOpen() || !waveEl.hidden) return;
+    if (!run.alertQueue || !run.alertQueue.length || cineShown || hud.classList.contains('guide-big') || hud.hidden || uiCardsOpen() || !waveEl.hidden) return;
     const item = run.alertQueue.shift();
     if (performance.now() - item.at < 12000) showAlert(item.alert);
   }
@@ -2560,8 +2561,8 @@ export function createUI(root, handlers) {
     },
     emberBand: n => showAlert(uiEmberAlert(n)),
     // v0.40 처음 겪는 공격의 안내(ui/guideBand.js): 글을 띄운다(null이면 닫는다) · 읽고 난 뒤 작게
-    guide: view => guideBand.show(view),
-    guideSettle: () => guideBand.settle(),
+    guide: view => { guideBand.show(view); if (!view) flushAlerts(); },
+    guideSettle: () => { guideBand.settle(); flushAlerts(); },
     setRunSeals(found) {
       run.sealFound = new Set(Array.isArray(found) ? found.filter(id => typeof id === 'string') : []);
     },

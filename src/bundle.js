@@ -469,7 +469,7 @@ const VOYAGE_RANK = Object.freeze({ saved: 190 });
 // soak = 1초에 이 몫보다 많이 들어오는 피해는 크게 줄인다(순식간에 녹지 않게. damage.soakBoss). deck = 차례로 쓰는 공격, deck2 = 반쯤 다친 뒤
 // 등대를 치는 공격(grip · wrap · lunge)은 힘을 모으는 동안 weak만큼(최대 체력의 몫) 맞으면 끊긴다: 끊기면 stun초 휘청인다
 const VOYAGE_BOSS = Object.freeze({
-  kingCrab: Object.freeze({ hp: 5600, soak: 0.031, radius: 92, size: 1.62, y: -312, cam: -150, sway: 96, touch: 92, enter: 2.2, gap: 0.95, enrage: 46,
+  kingCrab: Object.freeze({ hp: 6000, soak: 0.031, radius: 92, size: 1.62, y: -312, cam: -150, sway: 96, touch: 92, enter: 2.2, gap: 0.95, enrage: 46,
     deck: Object.freeze(['slam', 'grip', 'barrels', 'slam', 'sweep', 'grip', 'surge', 'slam', 'dash']), deck2: Object.freeze(['grip', 'slam', 'barrels', 'dash', 'grip', 'sweep', 'slam', 'surge']),
     grip: Object.freeze({ warn: 1.7, weak: 0.045, hold: 2.6, bite: 3, stun: 2.4 }),
     slam: Object.freeze({ warn: 0.98, again: 0.72, r: 78, reach: 520, stuck: 0.9, lead: 0.3 }),
@@ -477,14 +477,14 @@ const VOYAGE_BOSS = Object.freeze({
     barrels: Object.freeze({ warn: 1.0, n: 5, every: 0.17, r: 48 }),
     surge: Object.freeze({ warn: 0.85, speed: 196, step: 46, hole: 118, gap: 0.62 }),
     dash: Object.freeze({ sink: 0.6, warn: 1.1, half: 74, run: 0.95, back: 0.7 }) }),
-  kingOcto: Object.freeze({ hp: 33000, soak: 0.027, radius: 96, size: 1.6, y: -318, cam: -172, sway: 64, touch: 94, enter: 2.2, gap: 0.85, enrage: 50,
+  kingOcto: Object.freeze({ hp: 37500, soak: 0.027, radius: 96, size: 1.6, y: -318, cam: -172, sway: 64, touch: 94, enter: 2.2, gap: 0.85, enrage: 50,
     deck: Object.freeze(['slap', 'wrap', 'pillars', 'slap', 'ink', 'wrap', 'slap', 'spin']), deck2: Object.freeze(['wrap', 'spin', 'slap', 'pillars', 'wrap', 'ink', 'slap', 'pillars']),
     wrap: Object.freeze({ warn: 1.2, n: 3, weak: 0.016, hold: 6, bite: 0.8, stun: 2.2 }),
     slap: Object.freeze({ warn: 1.12, n: 2, len: 520, half: 26, stay: 1.1, apart: 158 }),
     pillars: Object.freeze({ warn: 0.86, n: 5, every: 0.36, r: 46 }),
     ink: Object.freeze({ dur: 3.4, squids: 4 }),
     spin: Object.freeze({ sink: 0.6, warn: 1.25, r: 210, arms: 3, len: 250, half: 22, from: 0, turn: 0.62, time: 5.2, back: 0.8 }) }),
-  imugi: Object.freeze({ hp: 54000, soak: 0.0205, radius: 84, size: 1.4, y: -268, cam: -206, sway: 90, touch: 82, enter: 2.6, gap: 0.8, enrage: 62,
+  imugi: Object.freeze({ hp: 60000, soak: 0.0205, radius: 84, size: 1.4, y: -268, cam: -206, sway: 90, touch: 82, enter: 2.6, gap: 0.8, enrage: 62,
     deck: Object.freeze(['lunge', 'pass', 'spit', 'lunge', 'thunder', 'coil', 'spit', 'beams']), deck2: Object.freeze(['lunge', 'pass', 'beams', 'lunge', 'thunder', 'coil', 'pass', 'spit', 'surge']),
     lunge: Object.freeze({ warn: 1.9, again: 1.4, weak: 0.04, bite: 11, stun: 2.8 }),
     pass: Object.freeze({ sink: 0.55, warn: 1.1, again: 0.95, from: 480, len: 1000, half: 52, run: 1.05, tail: 520, stun: 1 }),
@@ -553,7 +553,7 @@ const SHIP_GEAR = Object.freeze({
 
 // v0.22 게임 판(버전) 하나. 기록 복사(main.js getLog)·판 요약(summary.version)·package.json이 같은 값을 쓴다(설계 v022 §12.5).
 // 판을 올릴 때는 여기와 package.json을 함께 고친다.
-const GAME_VERSION = '0.39.2';
+const GAME_VERSION = '0.40.0';
 
 // v0.31(오너 테스트 #10 "맵은 좀더 크게하면 좋을것같고"): 1000×1400 → 1600×2200. 등대 둘레의 옛 마을은 그대로 두고(모두 +300, +400) 사방으로 넓혔다.
 const WORLD = Object.freeze({
@@ -708,7 +708,7 @@ const ENEMIES = Object.freeze({
   // 목표는 피오 preferNear 안(화면 근처)의 길 잃은 주민을 먼저 고른다: 보지도 못한 곳에서 채 가지 않게(없으면 줄 꼬리, 그다음 먼 주민).
   owl: { hp: 60, speed: 85, radius: 14, carrySpeed: 55, mark: 0.9, markR: 24, reach: 12, edgeOut: 40, retry: 1.2, hang: 18, preferNear: 420 },
   // 중간 보스 왕밤송이(적 목록 안의 특별한 적, 패턴은 MIDBOSS)
-  kingBurr: { hp: 1700, speed: 60, radius: 54 }, // v0.27 몸집 36 → 54(오너 테스트 #7 웅장함). // v0.21 QA(docs/qa/afterlight-v021-balance.md): 1800 → 1400(2:50 등장 뒤 3:40 막 쉼표 전에 쓰러지게). v0.22 QA 2차(docs/qa/afterlight-v022-balance.md): 1400 → 2600(껍데기 깨기 12% × 3 · 머금기로 왕밤송이전 13~43초 → 목표 40~80초). v0.23(docs/qa/afterlight-v023-balance.md): 2600 → 1700(껍데기 깨기 12% × 3이 빠지자 중반 왕밤송이전이 50초였다 → 29초, 목표 25~40초, 오너 '피로감')
+  kingBurr: { hp: 1950, speed: 60, radius: 54 }, // v0.27 몸집 36 → 54(오너 테스트 #7 웅장함). // v0.21 QA(docs/qa/afterlight-v021-balance.md): 1800 → 1400(2:50 등장 뒤 3:40 막 쉼표 전에 쓰러지게). v0.22 QA 2차(docs/qa/afterlight-v022-balance.md): 1400 → 2600(껍데기 깨기 12% × 3 · 머금기로 왕밤송이전 13~43초 → 목표 40~80초). v0.23(docs/qa/afterlight-v023-balance.md): 2600 → 1700(껍데기 깨기 12% × 3이 빠지자 중반 왕밤송이전이 50초였다 → 29초, 목표 25~40초, 오너 '피로감')
   // ── v0.21 10분 과수원 새 적(Core-R, docs/design/afterlight-v021-growth.md §3.2). 행동은 beasts.js, 수치는 가정치(QA 조정) ──
   // 체력 성장: hpGrowthFrom초부터 90초마다 hpGrowthPer90s씩(처음 나오는 순간은 설계 체력 그대로, 판이 깊어질수록 단단해진다).
   // 밤거미: 피오와 keepMin~keepMax를 지키다 spitRange 안이면 cooldown초마다 telegraph초 예고('aim') 뒤 거미줄 덩이를 피오가 갈 자리
@@ -738,7 +738,7 @@ const ENEMIES = Object.freeze({
   kingCrab: { hp: 1900, speed: 70, radius: 56 },
   kingOcto: { hp: 5600, speed: 46, radius: 60 },
   ...VOYAGE_ENEMIES, // 갯마을 바다의 적(수치 voyageTable.js, 움직임 voyageFoes.js)
-  queenSpider: { hp: 6200, speed: 54, radius: 58 }, // v0.27 몸집 40 → 58. // v0.21 QA(docs/qa/afterlight-v021-balance.md): 3500 → 5500(왕거미전 16~18초 → 20~45초). v0.22 QA 2차(docs/qa/afterlight-v022-balance.md): 5500 → 8500(중간 보스전 40~80초). v0.23(docs/qa/afterlight-v023-balance.md): 8500 → 6200(껍데기를 빼고 목표 30~45초. 마지막 측정 46초: 피오 54 · 다올 41 · 도담 37초. 더 내리면 중반 새벽이 위 끝을 넘는다)
+  queenSpider: { hp: 7000, speed: 54, radius: 58 }, // v0.27 몸집 40 → 58. // v0.21 QA(docs/qa/afterlight-v021-balance.md): 3500 → 5500(왕거미전 16~18초 → 20~45초). v0.22 QA 2차(docs/qa/afterlight-v022-balance.md): 5500 → 8500(중간 보스전 40~80초). v0.23(docs/qa/afterlight-v023-balance.md): 8500 → 6200(껍데기를 빼고 목표 30~45초. 마지막 측정 46초: 피오 54 · 다올 41 · 도담 37초. 더 내리면 중반 새벽이 위 끝을 넘는다)
 });
 
 const ENEMY_CAP = 200;
@@ -97547,7 +97547,7 @@ const uiEventAlert = (event, ctx = {}) => {
     case 'nestGone': return event.seal ? null : { key: `nestGone:${at}`, text: GROWTH_COPY.nest.gone.villager, tone: 'danger', glyph: 'people', ms: 2400 };
     case 'bossEnrage': return { key: `bossEnrage:${event.id ?? event.kind ?? ''}`, text: uiV22Text('boss.enrage'), tone: 'danger', svg: uiActBossIcon(event.kind), ms: 2400 };
     case 'waveWarning': return { key: `wave:${event.index}`, text: event.kind === 'mixed' ? UI_WAVE_BIG : UI_WAVE_NAME, tone: UI_WAVE_TONE[event.kind] || 'danger', glyph: event.kind === 'mixed' ? 'crown' : 'moth', hold: true };
-    case 'eliteSpawn': return { key: `elite:${event.kind}:${at}`, text: `${UI_ELITE_NAMES[event.kind] || '대장 몬스터'} 등장!`, tone: 'danger', glyph: 'crown' };
+    case 'eliteSpawn': return { key: `elite:${event.kind}:${at}`, text: `${UI_ELITE_NAMES[event.kind] || (GROWTH_COPY.enemies[event.kind] ? `대장 ${GROWTH_COPY.enemies[event.kind]}` : '대장 몬스터')} 등장!`, tone: 'danger', glyph: 'crown' };
     case 'midbossWarning': return { key: `midbossWarning:${event.kind || 'kingBurr'}`, text: UI_BOSS_NEAR, tone: 'danger', svg: uiActBossIcon(event.kind || 'kingBurr') };
     case 'bossWarning': return { key: 'bossWarning', text: UI_BOSS_NEAR, tone: 'danger', svg: uiActBossIcon(event.boss || 'beetle') };
     case 'raidWarn': return { key: `raid:${event.round}`, text: '벌레 떼가 등대로 몰려옵니다!', tone: 'danger', glyph: 'tower', ms: 3200 }; // 6초 예고 내내 떠 있던 큰 띠는 반만: 나머지는 할 일 줄(등대를 지키세요!)이 맡는다
@@ -98471,6 +98471,7 @@ function createUI(root, handlers) {
     if (alert.key && alert.key === alertKey && !waveEl.hidden) return;
     // v0.27 보스가 쓰러지고 불씨가 날아오는 동안 온 띠(봉인 상자 안내 등)는 불씨 띠와 카드 창 뒤로 미룬다. 위험 띠는 바로
     if (cineShown && alert.tone !== 'danger') { queueAlert(alert); return; }
+    if (hud.classList.contains('guide-big')) { queueAlert(alert); return; } // v0.40 공격 안내를 읽는 동안은 시간이 거의 서 있다: 다 읽은 뒤에
     const now = performance.now();
     const unread = alertNow && !waveEl.hidden ? UI_ALERT_MIN_MS - (now - alertAt) : 0;
     if (unread > 0 && alert.tone !== 'danger' && !(alert.hold && alertNow.hold)) { // 물결 예고는 다음 물결 예고가 바로 잇는다
@@ -98522,7 +98523,7 @@ function createUI(root, handlers) {
 
   // v0.27 미뤄 둔 띠: 띠 자리가 비고 카드 창이 없을 때 하나씩(12초 지난 것은 버린다)
   function flushAlerts() {
-    if (!run.alertQueue || !run.alertQueue.length || cineShown || hud.hidden || uiCardsOpen() || !waveEl.hidden) return;
+    if (!run.alertQueue || !run.alertQueue.length || cineShown || hud.classList.contains('guide-big') || hud.hidden || uiCardsOpen() || !waveEl.hidden) return;
     const item = run.alertQueue.shift();
     if (performance.now() - item.at < 12000) showAlert(item.alert);
   }
@@ -99994,8 +99995,8 @@ function createUI(root, handlers) {
     },
     emberBand: n => showAlert(uiEmberAlert(n)),
     // v0.40 처음 겪는 공격의 안내(ui/guideBand.js): 글을 띄운다(null이면 닫는다) · 읽고 난 뒤 작게
-    guide: view => guideBand.show(view),
-    guideSettle: () => guideBand.settle(),
+    guide: view => { guideBand.show(view); if (!view) flushAlerts(); },
+    guideSettle: () => { guideBand.settle(); flushAlerts(); },
     setRunSeals(found) {
       run.sealFound = new Set(Array.isArray(found) ? found.filter(id => typeof id === 'string') : []);
     },
