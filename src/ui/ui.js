@@ -387,6 +387,7 @@ export function createUI(root, handlers) {
   let cardsLeaveTimer = 0;
   let rerollTimer = 0;
   let bannerTimer = 0;
+  let bannerFloor = 0; // 떠 있는 귀환 명판("+5명" · "대폭발")의 아래 끝(CSS px, 없으면 0)
   let guardTimer = 0;
   let nightTimer = 0;
   let bossNameTimer = 0;
@@ -1252,6 +1253,7 @@ export function createUI(root, handlers) {
     banner.hidden = false;
     run.goldBannerUntil = model.gold ? performance.now() + model.duration : 0;
     fitBanner(banner);
+    bannerFloor = banner.offsetTop + banner.offsetHeight; // 움직임(transform)을 뺀 제자리
     hud.classList.add('banner-on');
     uiRestart(banner, 'show');
     clearTimeout(bannerTimer);
@@ -1270,6 +1272,7 @@ export function createUI(root, handlers) {
     clearTimeout(bannerTimer);
     const banner = $('#bank-banner');
     banner.hidden = true;
+    bannerFloor = 0;
     banner.className = 'bank-banner';
     hud.classList.remove('banner-on');
   }
@@ -2654,6 +2657,7 @@ export function createUI(root, handlers) {
     meetAnchor,
     // v0.24 위쪽 HUD 덩어리의 아래 끝(앱 안 CSS px, HUD가 숨어 있으면 0): 렌더러가 보스를 그 아래로 담는다(main.js가 몇 프레임마다 잰다)
     hudBottom: () => (hud.hidden ? 0 : meetHudBottom(root.getBoundingClientRect())),
+    bannerBottom: () => bannerFloor,
     // v0.40 보스가 위쪽 HUD 뒤에 서 있는 동안 HUD가 옅어진다
     seeThrough: on => set('seeThrough', Boolean(on), value => hud.classList.toggle('see', value)),
     fusing: on => uiFusing(Boolean(on)),

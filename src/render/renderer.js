@@ -886,10 +886,17 @@ export function createRenderer(canvas) {
     const total = (event.kills || 0) + (event.pulled || 0);
     // 메아리 폭발 · 바로 이은 귀환의 숫자가 앞 숫자에 겹쳐 둘 다 못 읽던 것: 앞의 것을 지운다
     if (total >= 3 && bankText && bankText.kind === 'text' && bankText.text[0] === '×') bankText.alpha = 0;
-    // 위쪽 "+5명" · "대폭발" 글자(HUD 아래 90px)와 겹치지 않게 그 아래에서 시작한다
-    const low = hudInsetNow + 118 - worldToScreen(camera, event.x, event.y - 166).y;
-    const textY = event.y - 166 + Math.max(0, low) / camera.zoom;
+    const textY = event.y - 166;
     if (total >= 3) bankText = p.spawn({ kind: 'text', text: `×${total}`, x: insideX(event.x, textY), y: textY, size: 24 + Math.min(22, total / 3) + tier * 2 + (gold ? 4 : 0), life: gold ? 1.8 : 1.5, color: gold ? '#ffd45a' : '#fff2c4', additive: false });
+  }
+
+  // 귀환 명판("+5명" · "하트 +1" · "대폭발")이 떠 있는 동안 폭발 숫자는 그 아래에 머문다: 등대의 남쪽에서 맡기면 둘이 한자리에 겹쳤다(v0.40)
+  function holdBankText(floor) {
+    if (!floor || !bankText || !bankText.active || bankText.kind !== 'text' || bankText.text[0] !== '×') return;
+    const s = worldToScreen(camera, bankText.x, bankText.y);
+    if (Math.abs(s.x - cssWidth / 2) > 130) return;
+    const low = floor + 8 + (bankText.size * 0.6 + bankText.lift) * camera.zoom - s.y;
+    if (low > 0) bankText.y += low / camera.zoom;
   }
 
   // ── 그리기 목록 ──
@@ -2709,6 +2716,7 @@ export function createRenderer(canvas) {
       lap('expFx');
     }
     lap('bursts');
+    holdBankText(options.bannerBottom || 0);
     particles.draw(ctx, 'over');
     bossPane.put();
     if (fight) { golden.drawOverParticles(state); numbers.draw(); }

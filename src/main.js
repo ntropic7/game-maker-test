@@ -1051,6 +1051,7 @@ function frame(now) {
   if (scene !== 'village') {
     renderer.render(scene === 'night' || scene === 'result' ? state : null, paused || meet.open ? 0 : dt * pace, {
       hudInset,
+      bannerBottom: scene === 'night' ? ui.bannerBottom() : 0,
       guide: scene === 'night' ? guide.view() : null,
       guideDt: paused || meet.open ? 0 : dt,
       stick: scene === 'night' ? input.stick : null,

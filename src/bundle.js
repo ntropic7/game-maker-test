@@ -77939,10 +77939,17 @@ function createRenderer(canvas) {
     const total = (event.kills || 0) + (event.pulled || 0);
     // 메아리 폭발 · 바로 이은 귀환의 숫자가 앞 숫자에 겹쳐 둘 다 못 읽던 것: 앞의 것을 지운다
     if (total >= 3 && bankText && bankText.kind === 'text' && bankText.text[0] === '×') bankText.alpha = 0;
-    // 위쪽 "+5명" · "대폭발" 글자(HUD 아래 90px)와 겹치지 않게 그 아래에서 시작한다
-    const low = hudInsetNow + 118 - worldToScreen(camera, event.x, event.y - 166).y;
-    const textY = event.y - 166 + Math.max(0, low) / camera.zoom;
+    const textY = event.y - 166;
     if (total >= 3) bankText = p.spawn({ kind: 'text', text: `×${total}`, x: insideX(event.x, textY), y: textY, size: 24 + Math.min(22, total / 3) + tier * 2 + (gold ? 4 : 0), life: gold ? 1.8 : 1.5, color: gold ? '#ffd45a' : '#fff2c4', additive: false });
+  }
+
+  // 귀환 명판("+5명" · "하트 +1" · "대폭발")이 떠 있는 동안 폭발 숫자는 그 아래에 머문다: 등대의 남쪽에서 맡기면 둘이 한자리에 겹쳤다(v0.40)
+  function holdBankText(floor) {
+    if (!floor || !bankText || !bankText.active || bankText.kind !== 'text' || bankText.text[0] !== '×') return;
+    const s = worldToScreen(camera, bankText.x, bankText.y);
+    if (Math.abs(s.x - cssWidth / 2) > 130) return;
+    const low = floor + 8 + (bankText.size * 0.6 + bankText.lift) * camera.zoom - s.y;
+    if (low > 0) bankText.y += low / camera.zoom;
   }
 
   // ── 그리기 목록 ──
@@ -79762,6 +79769,7 @@ function createRenderer(canvas) {
       lap('expFx');
     }
     lap('bursts');
+    holdBankText(options.bannerBottom || 0);
     particles.draw(ctx, 'over');
     bossPane.put();
     if (fight) { golden.drawOverParticles(state); numbers.draw(); }
@@ -97949,6 +97957,7 @@ function createUI(root, handlers) {
   let cardsLeaveTimer = 0;
   let rerollTimer = 0;
   let bannerTimer = 0;
+  let bannerFloor = 0; // 떠 있는 귀환 명판("+5명" · "대폭발")의 아래 끝(CSS px, 없으면 0)
   let guardTimer = 0;
   let nightTimer = 0;
   let bossNameTimer = 0;
@@ -98814,6 +98823,7 @@ function createUI(root, handlers) {
     banner.hidden = false;
     run.goldBannerUntil = model.gold ? performance.now() + model.duration : 0;
     fitBanner(banner);
+    bannerFloor = banner.offsetTop + banner.offsetHeight; // 움직임(transform)을 뺀 제자리
     hud.classList.add('banner-on');
     uiRestart(banner, 'show');
     clearTimeout(bannerTimer);
@@ -98832,6 +98842,7 @@ function createUI(root, handlers) {
     clearTimeout(bannerTimer);
     const banner = $('#bank-banner');
     banner.hidden = true;
+    bannerFloor = 0;
     banner.className = 'bank-banner';
     hud.classList.remove('banner-on');
   }
@@ -100216,6 +100227,7 @@ function createUI(root, handlers) {
     meetAnchor,
     // v0.24 위쪽 HUD 덩어리의 아래 끝(앱 안 CSS px, HUD가 숨어 있으면 0): 렌더러가 보스를 그 아래로 담는다(main.js가 몇 프레임마다 잰다)
     hudBottom: () => (hud.hidden ? 0 : meetHudBottom(root.getBoundingClientRect())),
+    bannerBottom: () => bannerFloor,
     // v0.40 보스가 위쪽 HUD 뒤에 서 있는 동안 HUD가 옅어진다
     seeThrough: on => set('seeThrough', Boolean(on), value => hud.classList.toggle('see', value)),
     fusing: on => uiFusing(Boolean(on)),
@@ -101574,6 +101586,7 @@ function frame(now) {
   if (scene !== 'village') {
     renderer.render(scene === 'night' || scene === 'result' ? state : null, paused || meet.open ? 0 : dt * pace, {
       hudInset,
+      bannerBottom: scene === 'night' ? ui.bannerBottom() : 0,
       guide: scene === 'night' ? guide.view() : null,
       guideDt: paused || meet.open ? 0 : dt,
       stick: scene === 'night' ? input.stick : null,
