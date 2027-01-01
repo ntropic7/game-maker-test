@@ -362,7 +362,7 @@ export function createCastFx({ ctx, camera, particles, strikes }) {
         const color = colorOf(state, 'top');
         const look = lookOf(state, 'top');
         ctx.globalAlpha = 0.96 * k * offHero(player, s.x, s.y, 26, 60, 0.4);
-        avCyclone(ctx, s.x, s.y + 8, s.core * 0.96, 168, clock, color, 1, (g, px, py, a, size) => arPut(g, 'top', px, py, 15 * size, clock * 14 + a, color, look));
+        avCyclone(ctx, s.x, s.y + 8, s.core * 0.96, 168, clock, color, 1, (g, px, py, a, size) => arPut(g, 'millsail', px, py, 15 * size, clock * 14 + a, color, look));
         ctx.globalAlpha = 1;
       }
     }

@@ -1,11 +1,11 @@
-// 캐릭터마다 따로 나오는 무기와 그 진화를 판 위에 놓는다(움직임 core/charTools.js · armory.js · builder.js, 생김새 armoryHero.js, 놓는 그림 heroVfx.js, 때리는 순간 strikeFx.js).
+// 사람 · 새 · 기계가 나오는 무기와 그 진화를 판 위에 놓는다(v0.39에 새로 생긴 무기는 newArmsFx.js. 움직임 core/charTools.js · armory.js · builder.js, 생김새 armoryHero.js, 놓는 그림 heroVfx.js, 때리는 순간 strikeFx.js).
 // 피오: 탄환 → 섬광포(castFx.js) · 산탄 → 초신성(castFx.js) · 저격 → 빛의 창 · 연쇄탄 → 성좌 · 분신 → 수호신
-// 다올: 실 → 오로라 · 장판 → 연꽃 · 은침 → 만천화우 · 올가미 → 천라지망 · 송골매 → 봉황 / 도담: 포탑 → 공성포 · 토템 → 대장군 · 철갑병 → 거신 · 바위 → 태산 · 충차 → 철마
+// 다올: 실 → 오로라 · 장판 → 연꽃 · 은침 → 만천화우 · 올가미 → 천라지망 · 송골매 → 봉황 / 도담: 포탑 → 공성포 · 토템 → 대장군 · 철갑병 → 거신 · (투석기 →) 태산 · 충차 → 철마
 // v0.36 오너 테스트 #13 "저격나가고 그거 창형태로되는거?말곤 무기진화해도 멋도없고" → 모두 몸이 있는 무기로 새로 그리고, 때리는 순간 굵고 하얀 것 하나가 지나간다.
 // 층: 눕는 것(장판 · 연꽃 · 철길 · 그림자)은 인물 아래, 서 있는 것(분신 · 설치물 · 바위)은 몹과 앞뒤를 가리고, 나머지는 조명 위.
 // evoFx.js가 castFx.js와 함께 부른다. 인터페이스도 castFx와 같다. 상태는 읽기만 한다.
 import { TAU, clamp, easeInCubic, easeOutCubic, lerp } from '../core/math.js';
-import { evoSpec, KIT_AWAKE, KIT_ELEMENTS, KIT_WEAPONS, TOOL_SPEC, fusedEl, fusePlus, kitDef, kitFor } from '../core/kit.js';
+import { evoSpec, KIT_AWAKE, KIT_ELEMENTS, TOOL_SPEC, fusedEl, fusePlus, kitDef, kitFor } from '../core/kit.js';
 import { forgeLook, forgeStar, itemChar } from '../core/items.js';
 import { trainAt } from '../core/charTools.js';
 import { isOnScreen, punchCamera } from './camera.js';
@@ -22,14 +22,13 @@ import { VX_FORGED, vxAwake, vxPalette, vxPlain } from './vfxArt.js';
 
 const HX_MAX = 40;
 const HX_NOVA = 4; // 한꺼번에 온전히 그리는 큰 폭발
-const HX_KINDS = new Set(['snipe', 'spear', 'guardian', 'field', 'lotus', 'petals', 'embers', 'rain', 'drop', 'post', 'lasso', 'cradle', 'feather', 'anvil', 'house', 'cart', 'flare', 'phoenix', 'train']);
-const HX_IDS = Object.freeze(KIT_WEAPONS.filter(weapon => weapon.chars).map(weapon => weapon.id));
+const HX_KINDS = new Set(['snipe', 'spear', 'guardian', 'field', 'lotus', 'petals', 'embers', 'rain', 'drop', 'post', 'lasso', 'cradle', 'feather', 'house', 'cart', 'flare', 'phoenix', 'train']);
 const HX_ELEMENTS = Object.freeze(KIT_ELEMENTS.map(el => el.id));
 // 미리 구울 그림: [진화 전, 진화 뒤]
 const HX_ART = Object.freeze({
   split: [['bullet'], []], scatter: [['bullet'], []], snipe: [['rifle'], ['spear']], pong: [['chainorb'], ['star']], twin: [['bullet'], ['guardian', 'swatter']],
   silk: [[], []], blaze: [['lotus'], ['lotus', 'petal']], needle: [['needle'], ['needle']], lasso: [['snare'], ['hook']], kite: [['falcon'], ['phoenix', 'petal']],
-  turret: [['gunBase', 'gun'], ['siegeBase', 'siege', 'bullet']], totem: [['totem'], ['general']], scarecrow: [['knight'], ['titan']], anvil: [['boulder'], ['mountain']], cart: [['ram'], ['loco', 'wagon']],
+  turret: [['gunBase', 'gun'], ['siegeBase', 'siege', 'bullet']], totem: [['totem'], ['general']], scarecrow: [['knight'], ['titan']], anvil: [[], ['mountain']], cart: [['ram'], ['loco', 'wagon']],
 });
 const hxDrop = k => 1 - k * k; // 떨어지는 높이: 천천히 떨어지기 시작해 바닥에서 가장 빠르다
 const HX_SIEGE = 0.55; // 공성포 포탄이 나는 시간(WEAPON_FORMS.turret.flight)
@@ -195,12 +194,6 @@ export function createCharFx({ ctx, camera, particles, strikes }) {
         push({ kind: 'pop', dur: 0.32, x, y: y - 4, r: r * 1.05, color, seed: Math.floor(x) % 90 });
         strikes.strike(x, y, r * 0.78, color, { power, ground: false, dust: 2, rays: false });
         break;
-      case 'anvil':
-        push({ kind: 'roar', dur: 0.36, x, y, r: r * 1.24, color });
-        push({ kind: 'shards', dur: 0.56, x, y, r: r * 1.3, color, seed: Math.floor(x) % 90 });
-        strikes.strike(x, y, r, color, { power: power * 1.1, dust: 10 });
-        punchCamera(camera, 0, 1, 2.8 * power);
-        break;
       case 'house':
         if (event.second) push({ kind: 'roar', dur: 0.46, x, y, r: r * 1.04, color });
         else {
@@ -252,7 +245,7 @@ export function createCharFx({ ctx, camera, particles, strikes }) {
   function warm(state) {
     const { owned } = state.cards;
     const char = itemChar(state);
-    for (const id of HX_IDS) {
+    for (const id in HX_ART) {
       if (!kitFor(kitDef(id), char)) continue;
       const mine = fusedEl(state, id);
       const list = [];
@@ -325,7 +318,6 @@ export function createCharFx({ ctx, camera, particles, strikes }) {
         case 'rain':
           if (!it.burst) target(it.x, it.y, it.r, clamp((state.t - it.t0) / 0.3, 0, 1), color);
           break;
-        case 'anvil':
         case 'house':
           if (!it.hit) target(it.x, it.y, it.r, windup(state, it), color);
           break;
@@ -386,7 +378,6 @@ export function createCharFx({ ctx, camera, particles, strikes }) {
         case 'cradle': lit(it.x, it.y, it.r * 1.25, 0.85, color, 0.12); break;
         case 'phoenix': lit(it.x, it.y, 220, 1, color, 0.26); break;
         case 'feather': lit(it.x, it.y - 20, 50, 0.7, color, 0.1); break;
-        case 'anvil': lit(it.x, it.y - 20, it.r * 1.6, 0.85, color, 0.12); break;
         case 'house': lit(it.x, it.y - 60, it.r * 1.7, 0.95, color, 0.18); break;
         case 'cart': lit(it.x, it.y - 10, 90, 0.9, color); break;
         case 'train':
@@ -430,7 +421,7 @@ export function createCharFx({ ctx, camera, particles, strikes }) {
     if (!state.draft || !tools || state.phase === 'fallen') return;
     if (tools.twin && bare(state, 'twin')) for (const twin of tools.twin.list) if (near(twin.x, twin.y)) add(twin.y - 0.4, twin, 0);
     for (const it of tools.casts) {
-      if (it.kind === 'anvil') { if (near(it.x, it.y, 340)) add(it.y + it.r * 0.3, it, 1); } else if (it.kind === 'house' && near(it.x, it.y, 420)) add(it.y + it.r * 0.4, it, 2);
+      if (it.kind === 'house' && near(it.x, it.y, 420)) add(it.y + it.r * 0.4, it, 2);
     }
     if (!builds) return;
     for (const item of builds.turrets) if (near(item.x, item.y - 20, 90)) add(item.y - 0.5, item, 5);
@@ -465,12 +456,6 @@ export function createCharFx({ ctx, camera, particles, strikes }) {
         const name = it.moving ? `w${Math.floor((((turn % 1) + 1) % 1) * 12) % 12}` : `i${Math.floor(clock * 2.4 + it.id) % 4}`;
         const kick = clamp(1 - (state.t - it.shotAt) / 0.1, 0, 1);
         chSpiritPut(ctx, 'pio', name, it.x - it.facing * kick * 2.4, it.y, 0.9, colorOf(state, 'twin'), it.facing < 0, 0.78 * offHero(state.player, it.x, it.y - 18, 8, 30, 0.35), true);
-        break;
-      }
-      case 1: {
-        const k = windup(state, it);
-        const after = state.t - it.at;
-        hvFalling(ctx, 'boulder', it.x, it.y + it.r * 0.2, it.r * 0.78, it.hit ? 0 : 330 * hxDrop(k), it.hit ? 0 : (1 - k) * 1.4, it.hit ? after : 0, colorOf(state, 'anvil'), lookOf(state, 'anvil'), it.hit ? 1 - clamp((after - 0.2) / 0.22, 0, 1) : clamp(k * 4, 0, 1));
         break;
       }
       case 2: {

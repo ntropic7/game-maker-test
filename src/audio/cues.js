@@ -119,6 +119,8 @@ const SOUND = {
   toolMine: 'mineBoom',
   toolThrow: 'toolThrow',
   toolPop: 'toolPop',
+  rigSet: 'rigSet', // v0.39 도담의 설치물(core/rigTools.js). rigGone은 소리가 없다
+  rigShot: 'rigShot',
   castStart: 'castStart', // 겨누는 소리와 맞는 소리. 종류(kind)마다 다르다
   castHit: 'castHit',
   elZap: 'elZap',

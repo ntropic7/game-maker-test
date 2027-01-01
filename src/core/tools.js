@@ -1,7 +1,7 @@
-// v0.28 함께 쓰는 무기의 움직임(목록 · 수치 · 글은 kit.js, 그림은 render/toolFx.js · armoryArt.js). 설계 docs/design/afterlight-v036-arsenal.md
-// 대검 · 수호진 · 파동 · 톱날 · 수리검 · 칼바퀴 · 철퇴 · 포효 · 중력구 · 지뢰. (추적탄 · 위성 · 운석은 옛 weapons.js가 그대로 맡는다)
+// v0.28 무기의 움직임(목록 · 수치 · 글은 kit.js, 그림은 render/toolFx.js · armoryArt.js). 설계 docs/design/afterlight-v036-arsenal.md · v039-own-ways.md
+// 여기: 대검 · 수호진 · 파동 · 수리검 · 칼바퀴 · 철퇴 · 포효 · 중력구 · 지뢰. (추적탄 · 위성 · 운석은 옛 weapons.js가 그대로 맡는다)
 // 무기마다 "어떻게 걸어야 잘 맞나"가 다르다: 지뢰는 도망칠 때, 칼바퀴는 앞으로 갈 때, 철퇴는 크게 돌 때, 수호진은 떼 속을 지날 때.
-// 진화한 무기는 여기 코드를 쓰지 않는다(evoTools.js · armory.js). 캐릭터마다 따로 나오는 무기는 charTools.js. 상태는 모두 state.tools 아래(그림은 읽기만 한다). 난수는 판의 시드 난수(state.rng)만 쓴다.
+// 진화한 무기는 여기 코드를 쓰지 않는다(evoTools.js · armory.js). 나머지는 charTools.js · newTools.js · rigTools.js. 상태는 모두 state.tools 아래(그림은 읽기만 한다). 난수는 판의 시드 난수(state.rng)만 쓴다.
 // 사건: toolSwat · toolGong · toolMine { x, y, r, hits } · toolThrow { id, x, y } · toolHit { id, x, y } · toolPop { x, y, r, hits } · toolPulse { x, y, r }
 import { KIT_WEAPONS, TOOL_SPEC, fusedEl } from './kit.js';
 import { ENEMIES } from './config.js';
@@ -10,7 +10,7 @@ import { emit } from './run.js';
 import { damageEnemy, damageBoss } from './damage.js';
 import { forgeMore, gearMult } from './items.js';
 import { castSector } from './casts.js';
-import { TL_TAU, tlAgain, tlArea, tlBallHits, tlBlast, tlBoss, tlCrowd, tlDamage, tlFront, tlFrontBoss, tlHitBoss, tlLevel, tlLift, tlLive, tlNearest, tlPace, tlPush, tlSpark, tlSparkReset, tlSweepHits } from './toolBase.js';
+import { tlArea, tlBallHits, tlBlast, tlBoss, tlCrowd, tlDamage, tlFront, tlFrontBoss, tlHitBoss, tlLevel, tlLift, tlLive, tlNearest, tlPace, tlPush, tlSpark, tlSparkReset, tlSweepHits } from './toolBase.js';
 import { ARM_RUN, ARM_STEP } from './armory.js';
 import { EVO_RUN, EVO_STEP } from './evoTools.js';
 import { CHAR_EVO, CHAR_RUN, CHAR_STEP } from './charTools.js';

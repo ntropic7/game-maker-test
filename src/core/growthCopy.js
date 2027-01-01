@@ -89,9 +89,10 @@ export const GROWTH_COPY = gcFreeze({
     looks: { 3: '은빛', 5: '흑금' },
     drop: { gong: '호랑이', silk: '실타래', blaze: '연꽃', snipe: '저격총', scatter: '총알' }, // 필살기로 떨어지는 것의 이름이 무기 이름과 다른 것
     more: {
-      swatter: '한 번 더 벱니다', coil: '진이 두 번씩 울립니다', spray: '파동 +1번', top: '톱날 +1개', boomerang: '수리검 +1개', hoop: '칼바퀴 +1개', flail: '철퇴 +1개', gong: '포효 +1번', bubble: '중력구 +1개', landmine: '지뢰를 둘씩 놓습니다',
+      swatter: '한 번 더 벱니다', coil: '진이 두 번씩 울립니다', spray: '파동 +1번', top: '풍차 +1대', boomerang: '수리검 +1개', hoop: '칼바퀴 +1개', flail: '철퇴 +1개', gong: '포효 +1번', bubble: '중력구 +1개', landmine: '지뢰를 둘씩 놓습니다',
       firefly: '추적탄 +2발', orbit: '위성 +1개', meteor: '운석 +1개', split: '탄환 +1발', silk: '공격력 +{n}%', blaze: '장판 +1개', turret: '포탑 +1개', scatter: '총알 +3발', snipe: '저격 +1발', pong: '연쇄탄 +1발', twin: '분신 +1명',
-      needle: '은침 +1개', lasso: '올가미 +1개', kite: '송골매 +1마리', totem: '토템 +1개', scarecrow: '철갑병 +1개', anvil: '바위 +1개', cart: '충차 +1대',
+      needle: '은침 +1개', lasso: '올가미 +1개', kite: '송골매 +1마리', totem: '토템 +1개', scarecrow: '철갑병 +1개', anvil: '투석기 +1대', cart: '충차 +1대',
+      gatling: '총알 +5발', ringshot: '고리 +1겹', grenade: '유탄 +1발', scissors: '한 번 더 자릅니다', ballista: '쇠뇌 +1대', pylon: '벼락탑 +1개', spikes: '목책 +1줄', flamer: '화염통 +1대', lamp: '탐조등 +1대',
       milkyway: '공격력 +{n}%', moonHalo: '공격력 +{n}%', fireTower: '공격력 +{n}%',
     },
     moreEvolved: '진화하면 연달아 한 번 더',

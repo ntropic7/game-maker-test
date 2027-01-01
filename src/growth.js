@@ -181,8 +181,8 @@ export function affordableCount(profile) {
   return count;
 }
 
-// 대장간 무기 목록: 기본 무기 → 그 캐릭터만 쓰는 무기 → 함께 쓰는 무기 → 전설
-// [{ id, group: 'own' | 'shared' | 'legend', state: 'open'(쓸 수 있다) | 'sale'(살 수 있다) | 'unknown'(못 찾은 전설),
+// 대장간 무기 목록: 기본 무기 → 그 캐릭터의 다른 무기 → 전설. v0.39부터 함께 쓰는 무기가 없다(오너 테스트 #15)
+// [{ id, group: 'own' | 'legend', state: 'open'(쓸 수 있다) | 'sale'(살 수 있다) | 'unknown'(못 찾은 전설),
 //    cost(사는 값), full(반값이면 원래 값), legend, canBuy, star(0~5), forgeCost(다음 ★ 값 | null), canForge }]
 export function forgeWeapons(profile, char) {
   const p = normalizeProfile(profile);
@@ -194,7 +194,7 @@ export function forgeWeapons(profile, char) {
     const cost = open ? null : growthPrice(p, owner, id);
     return {
       id,
-      group: legend ? 'legend' : def.chars ? 'own' : 'shared',
+      group: legend ? 'legend' : 'own',
       state: open ? 'open' : legend && !p.meta.weapons[owner].found.includes(id) ? 'unknown' : 'sale',
       cost,
       full: !open && !legend && cost < def.price ? def.price : null,

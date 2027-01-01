@@ -7,7 +7,7 @@ import { icon, UI_EXP_ICON } from './icons.js';
 export const UI_INTRO_COPY = {
   weaver: {
     title: '다올',
-    kicker: '장판',
+    kicker: '근거리',
     line: '지나간 길에 실이 남아 적을 태우고 탄을 막습니다. 적을 한 바퀴 두르면 안쪽까지 다 탑니다.',
     art: '다올이 나방들을 실로 한 바퀴 두르자 안쪽이 불탑니다',
   },

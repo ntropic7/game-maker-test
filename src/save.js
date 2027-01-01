@@ -145,7 +145,7 @@ function saveMetaNormalize(raw, profile) {
 }
 
 // v0.36 대장간에서 산 무기(arms). 옛 저장에는 이 칸이 없다: 그때 쓰던 무기(깬 단계 · 무기 상자 · 캐릭터 무기)는 모두 산 것으로 잇는다. 뺏지 않는다
-const SAVE_OLD_STEP = Object.freeze({ hoop: 1, flail: 1, bubble: 2, meteor: 3 }); // v0.35까지 이 단계를 깨면 열리던 무기. 나머지는 처음부터 나왔다
+const SAVE_OLD_STEP = Object.freeze({ hoop: 1, flail: 1, bubble: 2, meteor: 3, ringshot: 99, flamer: 99, lamp: 99 }); // v0.35까지 이 단계를 깨면 열리던 무기. 나머지는 처음부터 나왔다(99 = v0.39에 새로 생긴 무기)
 function saveArms(m, profile, pool) {
   if (m && Array.isArray(m.arms)) return KIT_SALE.filter(id => m.arms.includes(id));
   if (!(Number(profile?.runs) > 0)) return [];

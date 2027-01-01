@@ -803,15 +803,6 @@ export const CHAR_STEP = Object.freeze({
     castHit(state, item, item.x, item.y, item.r, hits, { power: 0.5 });
     return true;
   },
-  anvil(state, tools, item) {
-    if (!item.hit && state.t >= item.at) {
-      const spec = TOOL_SPEC.anvil;
-      item.hit = true;
-      const hits = castArea(state, item.x, item.y, item.r, item.r * 0.88, item.damage, 'anvil', { push: spec.push, stun: spec.stun, boss: spec.boss });
-      castHit(state, item, item.x, item.y, item.r, hits, { power: 1.2 });
-    }
-    return state.t > item.at + 0.42;
-  },
   house(state, tools, item) {
     const evo = evoSpec(state, 'anvil');
     if (item.hit === 0 && state.t >= item.at) {

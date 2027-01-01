@@ -12,15 +12,15 @@ import { forgeMore, gearMult, metaMult } from './items.js';
 import { castAdd, castArea, castFire, castHit, castLine, castReady, castSector, castSpots, castStart, castTurn } from './casts.js';
 import { ctAim, ctEvo, ctFx, ctHit, ctStrongest } from './charTools.js';
 import { shellPush } from './voyageHull.js';
-import { TL_TAU, tlAgain, tlArea, tlBestLine, tlBig, tlBlast, tlBoss, tlCrowd, tlLevel, tlLift, tlLive, tlNearest, tlPace, tlPush } from './toolBase.js';
+import { TL_TAU, tlAgain, tlArea, tlBig, tlBlast, tlBoss, tlCrowd, tlLevel, tlLift, tlLive, tlNearest, tlPace, tlPush } from './toolBase.js';
 
 export const RIG_FLY = 0.3; // 던져서 펼쳐지기까지
 const RIG_NEAR = 54; // 이 안에 아직 쌩쌩한 것이 서 있으면 겹쳐 세우지 않는다
-const RIG_SPOTS = Object.freeze([[0, -6], [-34, 8], [34, 8], [0, 30]]);
+const RIG_SPOTS = Object.freeze([[-56, -12], [56, -12], [0, 48], [0, -64]]); // 내 몸에 가려지지 않게 옆으로 던져 세운다
 const rigNear = [];
 const rigAt = { x: 0, y: 0 };
 
-// 세울 자리: toss가 있으면 떼 쪽으로 그만큼(떼가 가까우면 그 앞), 없으면 발밑
+// 세울 자리: toss가 있으면 떼 쪽으로 그만큼(떼가 가까우면 그 앞), 없으면 내 옆
 function rigSpot(state, id, n, toss) {
   const { player, world } = state;
   rigAt.a = -Math.PI / 2;

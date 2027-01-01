@@ -1024,7 +1024,7 @@ export const MOTH_PUSH = Object.freeze({ radius: 46, speed: 185, heroes: Object.
 // 캐릭터 = 싸우는 방식, 무기 = 그 방식 안의 다양화. 새 무기는 레벨업 카드로 얻고 1~3단계로 오른다. 수치는 모두 가정치(QA 봇 조정).
 export const CHARACTERS = Object.freeze({
   pio: Object.freeze({ id: 'pio', name: '피오', style: '탄막', experiment: null }),
-  daol: Object.freeze({ id: 'daol', name: '다올', style: '장판', experiment: 'weaver' }),
+  daol: Object.freeze({ id: 'daol', name: '다올', style: '근거리', experiment: 'weaver' }),
   dodam: Object.freeze({ id: 'dodam', name: '도담', style: '설치', experiment: 'builder' }),
 });
 

@@ -207,28 +207,29 @@ export function uiKitCodexItems(found) {
   const group = (title, list) => `<li class="kx-group"><span class="cx-char">${title}</span><ul class="kb-grid">${list.map(cell).join('')}</ul></li>`;
   return `<ul class="cx-groups">${group('무기', [...KIT_WEAPONS, ...legends])}${group('속성', KIT_ELEMENTS)}${group('장비', ITEMS.filter(item => item.cat === 'gear'))}${group('마을', ITEMS.filter(item => item.cat === 'lighthouse' || item.cat === 'caravan'))}</ul>`;
 }
-// ── 캐릭터 정보: 전용 무기(첫째가 들고 시작하는 무기)는 움직이는 그림으로, 함께 쓰는 무기는 칸으로(아직 안 산 것은 그림자 + 값).
+// ── 캐릭터 정보: 들고 시작하는 무기와 전설은 움직이는 그림으로, 주워 쓰는 무기는 칸으로(아직 안 산 것은 그림자 + 값). v0.39 함께 쓰는 무기는 없다.
 // entries = growth.forgeWeapons(profile, char) ──
 export function uiKitCharWeapons(entries) {
   const known = id => KIT_WEAPON_BY_ID[id] || ITEM_BY_ID[id];
   const price = entry => `<small class="kb-cost"><i aria-hidden="true">${uiShardIcon()}</i>${uiCount(entry.cost)}</small>`; // 아직 안 산 무기의 대장간 값
-  const big = (entry, i) => {
+  const big = entry => {
     const def = known(entry.id);
     const secret = entry.state === 'unknown';
     const pic = kaHas(entry.id) ? `<canvas class="kc-art" data-art="${uiEsc(entry.id)}"></canvas>` : `<span class="kc-icon">${uiKitIcon({ ...def, cat: 'weapon' })}</span>`;
     const what = secret ? GROWTH_COPY.forge.where.legend : def.what || def.desc || '';
     return `<li class="kb-info small${secret ? ' unseen' : ''}" data-item="${uiEsc(entry.id)}" data-seal="${entry.state}"><span class="kc-pic" aria-hidden="true">${pic}</span>
-        <div class="kb-side"><p class="kb-name"><b>${secret ? '???' : uiEsc(def.name)}</b>${entry.legend ? '<em class="iw-legend">전설</em>' : i === 0 ? '<em class="iw-legend base">기본</em>' : ''}${entry.state === 'sale' ? price(entry) : ''}${uiKbStars(entry.star)}</p><p class="kb-what">${uiEsc(what)}</p></div></li>`;
+        <div class="kb-side"><p class="kb-name"><b>${secret ? '???' : uiEsc(def.name)}</b>${entry.legend ? '<em class="iw-legend">전설</em>' : ''}${entry.state === 'sale' ? price(entry) : ''}${uiKbStars(entry.star)}</p><p class="kb-what">${uiEsc(what)}</p></div></li>`;
   };
   const tile = entry => {
     const def = known(entry.id);
     const shut = entry.state !== 'open';
     return `<li class="kb-tile${shut ? ' unseen' : ''}" data-item="${uiEsc(entry.id)}" data-seal="${entry.state}"><span class="kb-ic" aria-hidden="true">${uiKitIcon({ ...def, cat: 'weapon' }, null, shut ? 0 : forgeLook(entry.star))}</span><b>${uiEsc(def.name)}</b>${shut ? price(entry) : uiKbStars(entry.star)}</li>`;
   };
-  const own = entries.filter(entry => entry.group !== 'shared');
-  const shared = entries.filter(entry => entry.group === 'shared');
-  return `<section class="info-weapons" aria-label="전용 무기"><h3>전용 무기</h3><ul class="kb-infos">${own.map(big).join('')}</ul></section>
-    <section class="info-weapons" aria-label="공통 무기"><h3>공통 무기 <small>${shared.filter(entry => entry.state === 'open').length}/${shared.length}</small></h3><ul class="kb-grid">${shared.map(tile).join('')}</ul></section>`;
+  const first = entries.filter(entry => known(entry.id).signature || entry.legend);
+  const rest = entries.filter(entry => !first.includes(entry));
+  return `<section class="info-weapons" aria-label="기본 무기"><h3>기본 무기</h3><ul class="kb-infos">${first.filter(entry => !entry.legend).map(big).join('')}</ul></section>
+    <section class="info-weapons" aria-label="주워 쓰는 무기"><h3>주워 쓰는 무기 <small>${rest.filter(entry => entry.state === 'open').length}/${rest.length}</small></h3><ul class="kb-grid">${rest.map(tile).join('')}</ul></section>
+    <section class="info-weapons" aria-label="전설 무기"><h3>전설 무기</h3><ul class="kb-infos">${first.filter(entry => entry.legend).map(big).join('')}</ul></section>`;
 }
 
 // 상자에서 바로 얻은 것(화면 위 한 줄): "팽이 3단계 · 피해 48 → 60"

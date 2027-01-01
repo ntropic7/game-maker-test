@@ -15,14 +15,12 @@ import { uiArrow, uiCount, uiEsc, uiFill, uiSentences, uiShardIcon } from './bag
 import { icon } from './icons.js';
 
 const UI_F_CHARS = ['pio', 'daol', 'dodam'];
-// 묶음: 모두(함께 쓰는 무기) · 피오 · 다올 · 도담(기본 무기 · 전용 무기 · 전설). ★는 무기마다 하나라 캐릭터가 함께 쓴다
-export const UI_FORGE_GROUPS = ['common', ...UI_F_CHARS];
+// 묶음: 피오 · 다올 · 도담(v0.39 함께 쓰는 무기가 없어져 캐릭터 셋뿐이다)
+export const UI_FORGE_GROUPS = UI_F_CHARS;
 export const UI_FORGE_STARS = 5;
 export const uiForgeOwner = group => (UI_F_CHARS.includes(group) ? group : 'pio');
 export function uiForgeEntries(profile, group) {
-  let list = [];
-  try { list = forgeWeapons(profile, uiForgeOwner(group)); } catch { list = []; }
-  return list.filter(entry => (group === 'common' ? entry.group === 'shared' : entry.group !== 'shared'));
+  try { return forgeWeapons(profile, uiForgeOwner(group)); } catch { return []; }
 }
 // 묶음마다 지금 살 수 있는 것(사기 · 강화)의 수
 export const uiForgeBuys = (profile, group) => uiForgeEntries(profile, group).filter(entry => entry.canBuy || entry.canForge).length;

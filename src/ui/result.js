@@ -30,8 +30,8 @@ export { uiToward };
 // desc는 싸우는 방식 한 줄(작가 문장). 방식 꼬리표(탄막·장판·설치)가 "사격 없음" 같은 안내를 대신한다.
 export const UI_CHARS = [
   { id: 'pio', exp: null, name: '피오', kind: '탄막', desc: '쉬지 않고 쏩니다' },
-  { id: 'daol', exp: 'weaver', name: '다올', kind: '장판', desc: '지나간 길이 적을 태우고 탄을 막습니다' },
-  { id: 'dodam', exp: 'builder', name: '도담', kind: '설치', desc: '포탑을 세워 싸웁니다' },
+  { id: 'daol', exp: 'weaver', name: '다올', kind: '근거리', desc: '장판을 깔고 가까이서 벱니다' },
+  { id: 'dodam', exp: 'builder', name: '도담', kind: '설치', desc: '무기를 세워 두고 싸웁니다' },
 ];
 export const uiCharById = id => UI_CHARS.find(item => item.id === id || (item.exp && item.exp === id)) || UI_CHARS[0];
 // 얼굴 그림은 옛 실험 id(weaver·builder)로 그린다
@@ -39,7 +39,7 @@ const uiCharArt = id => uiCharFace(uiCharById(id).exp || 'pio');
 
 // 옛 실험(A 빛실 올가미 · B 불씨 심지)과 캐릭터의 실험 id. 설명 카드(intro.js)·판 기록 읽기에 쓴다.
 export const UI_EXPERIMENTS = [
-  { id: 'weaver', letter: '다올', label: '다올', kind: '장판', name: '다올 · 장판' },
+  { id: 'weaver', letter: '다올', label: '다올', kind: '근거리', name: '다올 · 근거리' },
   { id: 'builder', letter: '도담', label: '도담', kind: '설치', name: '도담 · 설치' },
   { id: 'thread', letter: 'A', name: '빛실 올가미' },
   { id: 'graze', letter: 'B', name: '불씨 심지' },

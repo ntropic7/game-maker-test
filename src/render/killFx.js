@@ -14,8 +14,8 @@ const KL_POSE = Object.freeze({ fish: 1 }); // 날치는 물보라가 없는 자
 const KL_PUNCH = Object.freeze({ toolSwat: 2.6, toolMine: 2.6, bigStarFall: 4.2, shellBoom: 2.4, bombletBoom: 1.8, crowStomp: 2.4, meteorFall: 2.4, firePillar: 1.8, hammer: 3.2 });
 // 위에서 내리친 것에 맞으면 날아가지 않고 납작해진다. 한 번에 여섯까지만: 서른 마리가 한꺼번에 눌리면 화면이 가는 줄로 뒤덮였다
 const KL_FLAT = new Set(['flail', 'anvil', 'totem']);
-// v0.36 칼에 맞으면 몸이 두 동강으로 갈라진다(대검 · 수리검 · 칼바퀴와 그 진화 · 진화 전의 톱날)
-const KL_BLADE = new Set(['swatter', 'boomerang', 'hoop']);
+// v0.36 칼에 맞으면 몸이 두 동강으로 갈라진다(대검 · 수리검 · 칼바퀴 · 가위와 그 진화)
+const KL_BLADE = new Set(['swatter', 'boomerang', 'hoop', 'scissors']);
 const KL_FLAT_MAX = 6;
 const KL_HEAVY = Object.freeze({ lump: 0.42, boar: 0.5, owl: 0.75, spider: 0.7, burr: 0.8, apple: 0.85, starbug: 0.6, spiderEgg: 0.6, octo: 0.7 });
 // 바다의 몹(날치 · 주꾸미 · 해파리)은 제 모습으로 쓰러진다
@@ -94,7 +94,7 @@ export function createKillFx({ ctx, particles, camera }) {
     slot.vx = (dx / d) * push;
     slot.vy = (dy / d) * push * 0.8;
     slot.flat = flat;
-    slot.cut = !flat && (KL_BLADE.has(event.cause) || (stamp && event.cause === 'top'));
+    slot.cut = !flat && KL_BLADE.has(event.cause);
     slot.lift = flat ? 0 : 90 + Math.random() * 80;
     slot.spin = flat ? 0 : (dx >= 0 ? 1 : -1) * (6 + Math.random() * 7) * (KL_HEAVY[kind] || 1);
     slot.flip = dx > 0 ? -1 : 1; // 맞은 쪽을 보며 밀려난다

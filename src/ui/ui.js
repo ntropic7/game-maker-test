@@ -92,7 +92,7 @@ const uiSealLine = (kind, char, vars = {}) => uiFill((GROWTH_COPY.seal.by[char] 
 // "보스 등장!", "나방 떼가 몰려옵니다!"로 쓴다.
 // 눈으로 바로 보이는 일(대장 처치 · 보스 처치 · 보스 2단계 · 부활)은 띠를 띄우지 않는다: 상자 · 불 조각 · 화면 연출이 말한다
 // 황금 상자 안에서 돌아갈 그림: 무기와 속성
-const UI_KIT_REEL = [...KIT_WEAPONS.filter(item => !item.chars), ...KIT_ELEMENTS];
+const UI_KIT_REEL = [...KIT_WEAPONS, ...KIT_ELEMENTS];
 const uiEventAlert = (event, ctx = {}) => {
   const char = ctx.char || 'pio';
   const at = `${Math.round(event.x || 0)}:${Math.round(event.y || 0)}`;
@@ -2032,7 +2032,7 @@ export function createUI(root, handlers) {
     village = uiVillageMount(screen, profile, {
       tab: villageMemo.tab,
       group: villageMemo.group,
-      char: villageMemo.char || 'common', // v0.28 함께 쓰는 무기 열셋부터(캐릭터 무기는 옆 탭)
+      char: villageMemo.char || titleChar || uiLastChar(profile), // 지금 고른 캐릭터의 무기부터
       onTrain: id => (handlers.onTrain ? handlers.onTrain(id) : null),
       // v0.36 무기 사기 · 진화 횟수 사기 · 시험장
       onBuyWeapon: (char, id) => (handlers.onBuyWeapon ? handlers.onBuyWeapon(char, id) : null),
