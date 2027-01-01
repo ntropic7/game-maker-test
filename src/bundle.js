@@ -309,18 +309,23 @@ function actSubOf(act, night) {
 const voyRows = rows => Object.freeze(rows.map(row => Object.freeze(row)));
 
 // 좌표는 거북과 함께 간다: 등대는 home에 서 있고 바다가 흘러온다(voyage.flowX · flowY). 그래서 엄지를 떼면 배도 화면의 그 자리에 선다
+// v0.39 오너 테스트 #15 "배타는맵범위가 너무 작아": 갈 수 있는 자리가 네 배 넘게 넓어지고(room), 멀리 나가면 창이 물러나 등대와 배를 함께 담고(fit),
+// 거북이 내 배를 따라 헤엄쳐(steer) 옆으로도 앞으로도 바다가 끝없이 이어진다
 const VOYAGE = Object.freeze({
-  width: 1400,
-  height: 1900,
-  home: Object.freeze({ x: 700, y: 1000 }),
+  width: 2800,
+  height: 3400,
+  home: Object.freeze({ x: 1400, y: 1900 }),
   scroll: 62, // 바다가 남쪽으로 흘러오는 빠르기(초당)
-  zoom: 0.86,
-  view: Object.freeze({ w: 239, h: 482 }), // 화면의 반: 코어는 폰 크기를 모르므로 세로 폰에서 보이는 만큼으로 셈한다
-  room: Object.freeze({ side: 300, up: 480, down: 345 }), // 등대에서 배가 갈 수 있는 끝
+  zoom: 0.86, // 거북 곁에서 보는 배율. 멀리 나가면 물러난다(voyageHelm.seaZoom)
+  view: Object.freeze({ w: 239, h: 482 }), // zoom일 때 화면의 반: 코어는 폰 크기를 모르므로 세로 폰에서 보이는 만큼으로 셈한다. 지금 보이는 만큼은 voyage.view
+  fit: Object.freeze({ x: 95, lead: 36, hud: 130, ahead: 130, base: 90, tower: 140, min: 0.5 }), // 멀리 나가면 등대와 배가 함께 들게 물러난다: 배 앞(ahead)과 등대의 아래(base) · 키(tower) · 옆(x)에 비워 두는 만큼, hud = 위쪽 줄들이 가리는 높이(본보기 폰의 css px). lead = 배가 나가는 쪽을 이만큼 더 보여 준다
+  room: Object.freeze({ side: 620, up: 1000, down: 700 }), // 등대에서 배가 갈 수 있는 끝
+  duel: Object.freeze({ side: 300, up: 480, down: 345 }), // 보스와 싸우는 동안의 끝: 등대를 쥔 보스 곁에서 싸운다(밖에 있던 배는 제 발로 들어온다)
+  steer: Object.freeze({ side: 76, from: 130, full: 520, up: 0.72, upFrom: 260, upFull: 900, down: 0.6, downFrom: 200, downFull: 640 }), // 거북이 내 배를 따라 비스듬히 헤엄친다: 옆으로 side까지, 앞에 있으면 빨리(up), 뒤에 있으면 천천히(down)
   rest: Object.freeze({ x: 62, y: 168 }), // 떠날 때 배의 자리(등대에서)
   // 배: 엄지가 미는 만큼만, 미는 쪽으로만 간다. 바람 · 물살 · 부딪침은 배를 옮기지 못한다
   boat: Object.freeze({ speed: 236, sharp: 17, stop: 15, r: 19, turn: 11 }),
-  cam: Object.freeze({ x: 0.46, y: 0.32, rate: 5.2, boss: -92, bossY: 0.2, low: 384 }), // 창 가운데 = 등대에서 배 쪽으로 이만큼. boss = 보스가 있으면 위로(키 큰 이무기는 VOYAGE_BOSS.imugi.cam), bossY = 그때 위아래로는 덜 따라간다. low = 배는 창 가운데에서 이보다 아래로 벗어나지 않는다(짧은 폰은 반이 453이다)
+  cam: Object.freeze({ x: 0.46, y: 0.32, rate: 5.2, boss: -92, bossY: 0.2, low: 384, ease: 3 }), // 창 가운데 = 등대에서 배 쪽으로 이만큼(멀리 나가면 반). ease = 창이 물러나는 빠르기. boss = 보스가 있으면 위로(키 큰 이무기는 VOYAGE_BOSS.imugi.cam), bossY = 그때 위아래로는 덜 따라간다. low = 배는 창 가운데에서 이보다 아래로 벗어나지 않는다(짧은 폰은 반이 453이다)
   shell: Object.freeze({ rx: 92, ry: 78, dy: -10 }), // 등딱지(배가 못 들어가고, 적이 올라붙는 자리). dy = 등대 밑동에서 등딱지 가운데까지
   dock: 134, // 배가 등대에서 이만큼 안에 들면 사람을 올린다(과수원 등대 원의 자리)
   berth: Object.freeze({ x: -44, y: 148, turn: 0.9 }), // 새벽에 배가 와서 서는 자리(등대에서)와 뱃머리
@@ -328,8 +333,8 @@ const VOYAGE = Object.freeze({
   mend: 0.6, // 사람 한 명을 올릴 때 고쳐지는 등대 체력
   latchCap: 3.2, // 등딱지에 붙은 것들이 1초에 깎는 등대 체력의 한도(몇 마리가 붙든)
   tow: Object.freeze({ head: 52, gap: 23 }), // 줄에 매단 함지박: 배에서 첫 함지박까지 · 함지박 사이
-  lost: 560, // 등대에서 아래로 이만큼 떠내려간 것은 거둔다
-  ahead: 560, // 떠내려오는 것이 처음 놓이는 자리(등대에서 위로)
+  lost: Object.freeze({ x: 1250, up: 1800, down: 1040 }), // 등대에서 이만큼 벗어난 것은 거둔다
+  ahead: 560, // 떠내려오는 것이 처음 놓이는 자리(등대에서 거북이 가는 쪽으로). 그 자리가 창 안이면 창 밖까지 더 간다
   light: 0.75, // 얻는 빛에 곱한다
   motes: Object.freeze({ wait: 0.55, speed: 250, gain: 420, near: 26, item: 150 }), // 쓰러진 적의 빛은 등대로 돌아간다. item = 주먹밥 · 자석을 배가 끌어당기는 거리
   goldK: voyRows([[0, 12], [60, 18], [180, 28], [330, 40], [540, 54]]), // 대폭발에 드는 적의 수(시각마다)
@@ -410,6 +415,15 @@ const VOYAGE_LEGS = Object.freeze({
     groups: [['eels', 3, 2.1, 0], ['sharks', 3, 2, 0], ['hermit', 2, 3, 6], ['octos', 2, 2, 0], ['crabs', 2, 2, 0], ['stars', 1.4, 1.5, 0]],
     beats: [[1, 'swim', 7], [6, 'angler'], [12, 'ring', 60], [18, 'swim', 7], [24, 'cargo', 'heal'], [30, 'hermit'], [33, 'swim', 8], [40, 'ring', 70], [44, 'angler'], [48, 'swim', 8], [54, 'cargo', 'bomb'], [60, 'ring', 76], [64, 'swim', 8]] }),
 });
+// v0.39 먼바다: 거북이 가는 길에서 멀리 떨어진 데에는 사람이 많이 모여 있고, 그 곁을 지키는 것도 있다. 등대를 오래 비우는 대신 크게 얻는다
+//   every = 하나와 하나 사이(초) · side = 거북이 갈 길에서 벗어난 만큼 · kinds = [무엇, 무게]
+//   isle 섬(모닥불을 피우고 기다린다) · wreck 난파선 · raft 뗏목 여럿 · crate 떠내려온 짐
+const VOYAGE_FAR = Object.freeze({
+  first: 9, every: Object.freeze([8, 11]), side: Object.freeze([400, 820]),
+  kinds: voyRows([['isle', 3], ['wreck', 2.4], ['raft', 2], ['crate', 1.6]]),
+  n: voyRows([[0, 5], [180, 6], [360, 7]]), // 모여 있는 사람의 수
+  guard: voyRows([[0, 1], [150, 2], [330, 3]]), // 곁을 지키는 것의 수(막마다 는다)
+});
 // 막마다의 길. 둘이 적힌 칸이 갈림길이다
 const VOYAGE_ROUTE = Object.freeze([
   Object.freeze({ act: 1, legs: Object.freeze(['shoal', Object.freeze(['reef', 'graves'])]), boss: 'kingCrab' }),
@@ -421,6 +435,8 @@ const VOYAGE_ROUTE = Object.freeze([
 const VOYAGE_FRY = Object.freeze({
   speed: 70, // 여기에 막의 빠르기(enemies.actSpeedScale)와 단계의 빠르기를 곱한다
   mine: 0.32, // 이 몫은 등대 대신 나를 쫓는다
+  mineFar: 0.6, // 배가 멀리 나가 있으면 이만큼이 나를 쫓는다(v0.39)
+  wide: 0.4, // 창이 물러나 바다가 넓게 보이면 수도 그만큼 는다: 넓어진 넓이의 이 몫만큼, 1.5배까지
   gather: 0.72, // 이 몫은 지금 몰려오는 쪽에서 온다(나머지는 아무 데서나)
   spread: 0.55, // 몰려오는 쪽의 좌우 폭(라디안)
   every: Object.freeze([0.22, 0.45]), // 덩이와 덩이 사이
@@ -9558,6 +9574,37 @@ function applyThreadXform(state, id) {
 
 
 
+// 등대와 배가 함께 화면에 드는 배율. w · h = 배율 1에서 보이는 반폭 · 반높이, hud = 위쪽 줄들이 가리는 높이. 코어는 본보기 폰으로, 렌더러는 제 화면으로 셈한다
+function seaZoom(w, h, hud, dx, dy) {
+  const { fit, zoom } = VOYAGE;
+  return clamp(Math.min(w / (Math.abs(dx) * 0.5 + fit.x), (h * 2 - hud) / (Math.abs(dy) + fit.ahead + (dy < 0 ? fit.base : fit.tower))), fit.min, zoom);
+}
+const VH_W = VOYAGE.view.w * VOYAGE.zoom;
+const VH_H = VOYAGE.view.h * VOYAGE.zoom;
+// 창의 자리: 곁에서는 등대 쪽에 머물고, 멀리 나가면 등대와 배의 한가운데로 간다
+function voyLook(state, dt) {
+  const { voyage, player } = state;
+  const { home, cam, zoom } = VOYAGE;
+  const dx = player.x - home.x;
+  const dy = player.y - home.y;
+  const k = seaZoom(VH_W, VH_H, VOYAGE.fit.hud, dx, dy);
+  const { boss } = voyage;
+  const farX = clamp((Math.abs(dx) - 250) / 90, 0, 1);
+  const farY = clamp((Math.abs(dy) - 400) / 200, 0, 1);
+  const nearY = Math.max(dy - cam.low, -40 + dy * (boss ? cam.bossY : cam.y) + (boss ? VOYAGE_BOSS[boss.kind].cam ?? cam.boss : 0));
+  const { fit } = VOYAGE;
+  const midY = (dy - fit.hud / k + (dy < 0 ? fit.base - fit.ahead : fit.ahead - fit.tower)) * 0.5; // 위쪽 줄들을 뺀 나머지에 배 앞쪽과 등대가 함께 든다
+  const look = voyage.cam;
+  const rate = boss ? 2.4 : cam.rate;
+  look.x = damp(look.x, home.x + dx * (cam.x + (0.5 - cam.x) * farX) + Math.sign(dx) * fit.lead * farX, cam.rate, dt); // 나가는 쪽을 더 보여 준다
+  look.y = damp(look.y, home.y + nearY + (midY - nearY) * farY, rate, dt);
+  look.zoom = damp(look.zoom, k, cam.ease, dt);
+  voyage.view.w = VH_W / look.zoom;
+  voyage.view.h = VH_H / look.zoom;
+}
+// 끝까지 간 배는 더 나가지 못할 뿐 안으로 밀리지 않는다(보스가 솟아 끝이 좁아질 때 밖에 있던 배)
+const vhBound = (to, lo, hi, from) => (to < lo ? Math.max(to, Math.min(from, lo)) : to > hi ? Math.min(to, Math.max(from, hi)) : to);
+
 const boatSpeed = state => VOYAGE.boat.speed * gearMult(state, 'speed') * state.voyage.sails;
 
 // 새벽: 판은 끝났고 엄지는 쉰다. 배가 등대 앞자리로 와서 선다(거북은 비켜 돈다)
@@ -9582,7 +9629,8 @@ function voyDock(state, dt) {
 
 function voyageMove(state, dt, input) {
   const { voyage, player } = state;
-  const { boat, room, home, cam } = VOYAGE;
+  const { boat, home } = VOYAGE;
+  const room = voyage.boss ? VOYAGE.duel : VOYAGE.room;
   const size = Math.hypot(input.x, input.y);
   const push = Math.min(1, size);
   const ux = size > 1e-6 ? input.x / size : 0;
@@ -9594,8 +9642,8 @@ function voyageMove(state, dt, input) {
   player.vy = damp(player.vy, uy * speed, sharp, dt);
   const fromX = player.x;
   const fromY = player.y;
-  player.x = clamp(player.x + player.vx * dt, home.x - room.side, home.x + room.side);
-  player.y = clamp(player.y + player.vy * dt, home.y - room.up, home.y + room.down);
+  player.x = vhBound(player.x + player.vx * dt, home.x - room.side, home.x + room.side, fromX);
+  player.y = vhBound(player.y + player.vy * dt, home.y - room.up, home.y + room.down, fromY);
   // 막힌 곳: 바위는 둥글게, 거북은 등딱지 모양대로 비켜 미끄러진다.
   // 배가 물러나는 것은 엄지로 다가간 만큼뿐이다. 바위가 떠내려와 닿은 몫은 바위가 옆으로 비킨다(서 있는 배는 밀리지 않는다)
   for (const rock of voyage.rocks) {
@@ -9628,11 +9676,7 @@ function voyageMove(state, dt, input) {
   voyage.lean = damp(voyage.lean, clamp(wrapAngle(aim - voyage.turn) * 1.4, -1, 1), 6, dt);
   if (Math.abs(player.vx) > 24) player.facing = player.vx > 0 ? 1 : -1;
 
-  // 창: 등대와 배 사이. 등대가 언제나 화면 안에 있다
-  const tx = home.x + (player.x - home.x) * cam.x;
-  const ty = Math.max(player.y - cam.low, home.y - 40 + (player.y - home.y) * (voyage.boss ? cam.bossY : cam.y) + (voyage.boss ? VOYAGE_BOSS[voyage.boss.kind].cam ?? cam.boss : 0));
-  voyage.cam.x = damp(voyage.cam.x, tx, cam.rate, dt);
-  voyage.cam.y = damp(voyage.cam.y, ty, voyage.boss ? 2.4 : cam.rate, dt);
+  voyLook(state, dt); // 창: 등대와 배 사이. 등대가 언제나 화면 안에 있다
 
   player.moving = false; // 배에 타고 있다(걷는 자세를 쓰지 않는다)
   player.inv = Math.max(0, player.inv - dt);
@@ -23063,7 +23107,8 @@ function setupVoyage(state) {
   state.lost = [];
   const a = Math.atan2(rest.y, rest.x);
   state.voyage = {
-    cam: { x: home.x + rest.x * VOYAGE.cam.x, y: home.y - 40 + rest.y * VOYAGE.cam.y },
+    cam: { x: home.x + rest.x * VOYAGE.cam.x, y: home.y - 40 + rest.y * VOYAGE.cam.y, zoom: VOYAGE.zoom },
+    view: { ...VOYAGE.view }, // 지금 보이는 화면의 반(voyageHelm.voyLook)
     flowX: 0, // 바다가 흘러오는 빠르기(초당). 거북이 갈림길에서 비켜 가면 옆으로도 흐른다
     flowY: VOYAGE.scroll,
     seaX: 0, // 흘러온 거리(그림: 물결)
@@ -23116,13 +23161,16 @@ function voySpawn(state, kind, x, y, extra = {}) {
 }
 
 // ── 사람 ── 바다에 떠서 흘러온다. 줄 · 되찾기는 과수원의 규칙 그대로다(line.js). 떠 있는 사람은 state.lost에 산다
+// 셋이 넘으면 한 무리(crowd)다: 화면 밖에 있으면 가장자리에서 몇 명인지 가리킨다
 function voyPeople(state, x, y, count, spread = 34) {
   const out = [];
+  const crowd = count > 2 ? newId(state) : 0;
   for (let i = 0; i < count; i++) {
     const a = i * 2.39996 + 0.7;
     const r = count === 1 ? 0 : spread * Math.sqrt((i + 0.35) / count);
     const villager = makeVillager(state, x + Math.cos(a) * r, y + Math.sin(a) * r * 0.8);
     villager.afloat = true;
+    villager.crowd = crowd;
     villager.child = state.rng.chance(0.16);
     villager.bob = state.rng.range(0, 6.28);
     state.lost.push(villager);
@@ -23298,20 +23346,21 @@ function voyGrow(state) {
 // 뒤로 떠내려간 것은 거둔다(보상 없음)
 function voySweep(state) {
   const { home, lost } = VOYAGE;
+  const gone = (x, y, pad = 0) => y > home.y + lost.down + pad || y < home.y - lost.up - pad || Math.abs(x - home.x) > lost.x + pad;
   for (const foe of state.enemies) {
     if (foe.dead || foe.midboss || foe.bossPart) continue;
-    if (foe.y > home.y + lost + foe.radius || Math.abs(foe.x - home.x) > 660 || foe.y < home.y - 960) { foe.dead = true; foe.dissolved = true; }
+    if (gone(foe.x, foe.y, foe.radius)) { foe.dead = true; foe.dissolved = true; }
   }
   const { rocks } = state.voyage;
-  for (let i = rocks.length - 1; i >= 0; i--) if (rocks[i].y - rocks[i].r > home.y + lost + 60 || Math.abs(rocks[i].x - home.x) > 720) rocks.splice(i, 1);
+  for (let i = rocks.length - 1; i >= 0; i--) if (gone(rocks[i].x, rocks[i].y, rocks[i].r + 60)) rocks.splice(i, 1);
   for (let i = state.lost.length - 1; i >= 0; i--) {
     const villager = state.lost[i];
-    if (villager.y < home.y + lost && Math.abs(villager.x - home.x) < 620) continue;
+    if (!gone(villager.x, villager.y)) continue;
     state.lost.splice(i, 1);
     state.voyage.swept = (state.voyage.swept || 0) + 1;
   }
   const { pickups } = state;
-  for (let i = pickups.length - 1; i >= 0; i--) if (pickups[i].kind !== 'mote' && pickups[i].y > home.y + lost) pickups.splice(i, 1);
+  for (let i = pickups.length - 1; i >= 0; i--) if (pickups[i].kind !== 'mote' && gone(pickups[i].x, pickups[i].y)) pickups.splice(i, 1);
 }
 
 // 주먹밥 · 상자는 가까이 가면 배로 끌려온다
@@ -23535,11 +23584,14 @@ SEA_STEER.shark = (state, foe, dt) => {
   const { home } = VOYAGE;
   const pace = vfPace(state, foe);
   if (foe.phase === 'swim') {
-    // 등대에서 near쯤 떨어진 원을 따라 돈다
-    const a = Math.atan2(foe.y - home.y, foe.x - home.x) + (foe.side || 1) * 0.7;
-    vfSwim(state, foe, home.x + Math.cos(a) * near * 0.72, home.y + Math.sin(a) * near * 0.95, foe.speed * pace, dt, 3.6, 0.18, 3);
-    if (state.t < foe.at + rest / pace || Math.abs(foe.x - state.voyage.cam.x) > VOYAGE.view.w + 6 || Math.abs(foe.y - state.voyage.cam.y) > VOYAGE.view.h - 30) return;
-    foe.goal = state.rng.chance(0.5) ? 'home' : 'me';
+    // 등대에서 near쯤 떨어진 원을 따라 돈다. 배가 멀리 나가 있으면 셋에 둘은 배를 쫓아가 그 둘레를 돈다
+    if (foe.hunt === undefined || (foe.hunt && seaFar(state) < 0.1)) foe.hunt = seaFar(state) > 0.3 && state.rng.chance(0.66);
+    const mid = foe.hunt ? player : home;
+    const a = Math.atan2(foe.y - mid.y, foe.x - mid.x) + (foe.side || 1) * 0.7;
+    vfSwim(state, foe, mid.x + Math.cos(a) * near * 0.72, mid.y + Math.sin(a) * near * 0.95, foe.speed * pace * (foe.hunt ? 1.5 : 1), dt, 3.6, 0.18, 3);
+    if (state.t < foe.at + rest / pace || Math.abs(foe.x - state.voyage.cam.x) > state.voyage.view.w + 6 || Math.abs(foe.y - state.voyage.cam.y) > state.voyage.view.h - 30) return;
+    foe.goal = !foe.hunt && state.rng.chance(0.5) ? 'home' : 'me';
+    foe.hunt = undefined;
     const tx = foe.goal === 'home' ? SHELL_X : player.x + player.vx * 0.4;
     const ty = foe.goal === 'home' ? SHELL_Y : player.y + player.vy * 0.4;
     foe.aim = Math.atan2(ty - foe.y, tx - foe.x);
@@ -23603,8 +23655,11 @@ SEA_STEER.puffer = (state, foe, dt) => {
     if (state.t - foe.at >= boom.fuse) vfBoom(state, foe);
     return;
   }
-  const to = vfMark(foe, 10);
-  vfSwim(state, foe, to.x, to.y, foe.speed * vfPace(state, foe), dt, 2, 0.4, 2);
+  if (foe.guard) foe.turn = Math.sin(state.t * 0.9 + foe.ph) * 0.4; // 먼바다를 지키는 것은 그 자리에 떠 있는다
+  else {
+    const to = vfMark(foe, 10);
+    vfSwim(state, foe, to.x, to.y, foe.speed * vfPace(state, foe), dt, 2, 0.4, 2);
+  }
   if (shellGap(foe.x, foe.y) > 24 && Math.hypot(state.player.x - foe.x, state.player.y - foe.y) > 58) return;
   foe.phase = 'fuse';
   foe.at = state.t;
@@ -23618,7 +23673,7 @@ SEA_STEER.jelly = (state, foe) => {
   foe.turn = Math.sin(state.t * 0.8 + foe.ph) * 0.25;
   foe.warn = beat > zap.every - zap.warn ? (beat - (zap.every - zap.warn)) / zap.warn : 0;
   if (foe.warn > 0) { foe.zapped = false; return; }
-  if (beat < 0.16 && !foe.zapped && foe.y > state.voyage.cam.y - VOYAGE.view.h - 20) {
+  if (beat < 0.16 && !foe.zapped && foe.y > state.voyage.cam.y - state.voyage.view.h - 20) {
     foe.zapped = true;
     foe.zapAt = state.t;
     emit(state, 'voyZap', { x: foe.x, y: foe.y, r: zap.r, id: foe.id });
@@ -23797,15 +23852,23 @@ function settleFoes(state, dt) {
 }
 
 // ── 부르는 법 ──
-// 등대에서 본 각도 a(0 = 동쪽, 시계 방향) 쪽의 화면 바로 밖 한 자리
+// 배가 거북에게서 얼마나 멀리 나가 있나: 0(곁) ~ 1(바다 끝)
+const seaFar = ({ player }) => clamp((Math.hypot(player.x - VOYAGE.home.x, player.y - VOYAGE.home.y) - 300) / 420, 0, 1);
+// 등대에서 본 각도 a(0 = 동쪽, 시계 방향) 쪽의 화면 바로 밖 한 자리. 배가 반대쪽 멀리 있으면 그쪽 화면 끝은 등대 코앞이고 배가 있는 쪽 끝은 한참 멀다:
+// 그래서 등대에서 VF_NEAR보다 가깝지도 VF_FAR보다 멀지도 않게 둔다. 그 자리가 화면 안이면 물 밑에서 떠오른다(rise)
+const VF_NEAR = Object.freeze({ w: 236, h: 440 });
+const VF_FAR = Object.freeze({ w: 420, h: 660 });
 function voyEdge(state, a, out = 64) {
-  const { cam } = state.voyage;
-  const w = VOYAGE.view.w + out;
-  const h = VOYAGE.view.h + out;
+  const { cam, view } = state.voyage;
+  const { home } = VOYAGE;
   const cos = Math.cos(a);
   const sin = Math.sin(a);
+  const w = clamp((cam.x - home.x) * Math.sign(cos) + view.w, VF_NEAR.w, VF_FAR.w) + out;
+  const h = clamp((cam.y - home.y) * Math.sign(sin) + view.h, VF_NEAR.h, VF_FAR.h) + out;
   const r = Math.min(w / Math.max(1e-6, Math.abs(cos)), h / Math.max(1e-6, Math.abs(sin)));
-  return { x: cam.x + cos * r, y: cam.y + sin * r };
+  const at = { x: home.x + cos * r, y: home.y + sin * r, rise: false };
+  at.rise = Math.abs(at.x - cam.x) < view.w - 10 && Math.abs(at.y - cam.y) < view.h - 10;
+  return at;
 }
 const vfFryOne = (state, x, y, a, extra) => spawnEnemy(state, 'moth', x, y, {
   voy: 'fry', look: 'fish', speed: VOYAGE_FRY.speed * deepScale(state, 'enemySpeed') * actSpeedScale(state), aim: 'home', mark: a, ph: state.rng.range(0, 6.28), turn: Math.atan2(VOYAGE.home.x - x, -(VOYAGE.home.y - y)), born: state.t, ...extra,
@@ -23815,6 +23878,12 @@ const vfFryOne = (state, x, y, a, extra) => spawnEnemy(state, 'moth', x, y, {
 //   ball 둥글게 · vee 쐐기 · snake 굽은 줄 · line 가로 줄
 function voySchool(state, { n = 9, a = 0, shape = 'ball', aim = 'home', out = 64 } = {}) {
   const at = voyEdge(state, a, out);
+  if (aim === 'me' && seaFar(state) > 0.3) { // 멀리 나간 배를 쫓는 떼는 배 둘레에서 떠오른다
+    at.x = state.player.x + Math.cos(a) * 270;
+    at.y = state.player.y + Math.sin(a) * 300;
+    at.rise = true;
+  }
+  const up = at.rise ? { riseAt: state.t + 0.9, airborne: true } : null;
   const fx = Math.cos(a);
   const fy = Math.sin(a);
   const list = [];
@@ -23827,7 +23896,7 @@ function voySchool(state, { n = 9, a = 0, shape = 'ball', aim = 'home', out = 64
     else if (shape === 'snake') { along = i * 15; side = Math.sin(i * 0.62) * 34; }
     else if (shape === 'line') { const row = i % 2; along = row * 20; side = (i - (n - 1) / 2) * 13; }
     else { const r = 17 * Math.sqrt(i); const t = i * 2.39996; along = r + Math.cos(t) * r; side = Math.sin(t) * r; }
-    const fish = vfFryOne(state, at.x + fx * along - fy * side, at.y + fy * along + fx * side, a + clamp(side / 95, -0.95, 0.95) + state.rng.range(-0.16, 0.16), ring ? { aim, ...ring, orbit: ring.orbit + (i % 3) * 13 } : { aim });
+    const fish = vfFryOne(state, at.x + fx * along - fy * side, at.y + fy * along + fx * side, a + clamp(side / 95, -0.95, 0.95) + state.rng.range(-0.16, 0.16), ring ? { aim, ...up, ...ring, orbit: ring.orbit + (i % 3) * 13 } : { aim, ...up });
     if (fish) list.push(fish);
   }
   if (list.length) emit(state, 'voySchool', { x: at.x, y: at.y, n: list.length, shape, a });
@@ -23867,9 +23936,10 @@ function voyLure(state, n, a) {
 
 // 센 적 하나가 a 쪽에서 들어온다. rise = 화면 안에서 떠오른다(등대에서 rise.r만큼 떨어진 자리)
 function voyEnter(state, kind, a, { out = 70, shift = 0, rise = null, ...extra } = {}) {
-  let { x, y } = voyEdge(state, a, out);
-  x += -Math.sin(a) * shift;
-  y += Math.cos(a) * shift;
+  const edge = voyEdge(state, a, out);
+  let x = edge.x - Math.sin(a) * shift;
+  let y = edge.y + Math.cos(a) * shift;
+  if (edge.rise && !rise) Object.assign(extra, { riseAt: state.t + 1.1, airborne: true });
   if (rise) {
     x = VOYAGE.home.x + Math.cos(a) * rise.r - Math.sin(a) * shift;
     y = VOYAGE.home.y + Math.sin(a) * rise.r * 1.2 + Math.cos(a) * shift;
@@ -24637,7 +24707,8 @@ function vbHold(boss) {
 // v0.38 바닷길: 바다(leg) → 갈림길(fork) → 바다 → 보스를 막 셋만큼 잇는다. 과수원의 막 · 떼 · 사건표(director.js) 자리를 이 파일이 맡는다.
 //   떼는 한쪽에서 몰려오고(front) 그쪽이 자꾸 바뀐다: 물결이 먼저 일고 1.6초 뒤에 온다. 그래서 등대 불빛을 그리로 돌려 두어야 한다.
 //   가끔 사방에서 한꺼번에 떠오른다(siege): 불빛 하나로는 모자라니 사람을 올려 터뜨릴 때다.
-//   갈림길에서는 거북이 내 배가 있는 쪽으로 따라온다.
+//   거북은 언제나 내 배가 있는 쪽으로 비스듬히 따라온다(v0.39 vrSteer): 옆으로 나가면 그쪽 바다가 흘러온다. 갈림길에서도 내 배가 있는 쪽으로 비켜 간다.
+//   거북이 가는 길에서 멀리 떨어진 먼바다에는 사람이 많이 모여 있다(vrFar): 등대를 비우고 다녀올 값이 있다.
 // state.voyage.route = { phase: 'leg'|'fork'|'boss'|'calm'|'end', act, step(막 안의 몇째 칸), leg, t, beat, groupAt, fryAt, fronts[], frontAt, next, cells, taken, fork }
 // 사건: voyLeg { id, name, act } · voyFront { a, x, y, dur } · voyFork { x, y, of } · voyTurn { side, id }
 
@@ -24662,7 +24733,7 @@ const VR_PASS = 104; // 갈림길에서 바다가 옆으로 흐르는 빠르기
 
 function setupRoute(state) {
   const { director, stats } = state;
-  state.voyage.route = { phase: 'calm', act: 1, step: 0, leg: null, t: 0, beat: 0, groupAt: 0, fryAt: 0, fronts: [], frontAt: 0, next: null, cells: 0, until: 0.6, then: null, fork: null, taken: [], rock: 0 };
+  state.voyage.route = { phase: 'calm', act: 1, step: 0, leg: null, t: 0, beat: 0, groupAt: 0, fryAt: 0, fronts: [], frontAt: 0, next: null, cells: 0, until: 0.6, then: null, fork: null, taken: [], rock: 0, farAt: VOYAGE_FAR.first, farN: 0 };
   Object.assign(director, { waves: [], actStarts: [null, 0, null, null], bossKilledAt: [null, null, null, null], actBossRef: null, shellOwners: [], beat: null, midboss: null, marks: [], quiet: true });
   Object.assign(state, { actBoss: null, infusion: null, act: 1, actAt: 0, actBreak: null, webs: [] });
   Object.assign(state.wave, { kind: null, mult: 1, current: 0 });
@@ -24713,20 +24784,22 @@ function vrFry(state, want) {
   const { rng } = state;
   if (route.t < route.fryAt) return;
   route.fryAt = route.t + rng.range(...VOYAGE_FRY.every);
-  const room = want - vrFryNear(state);
+  const { view } = state.voyage;
+  const wide = (view.w * view.h) / (VOYAGE.view.w * VOYAGE.view.h);
+  const room = want * clamp(1 + (wide - 1) * VOYAGE_FRY.wide, 1, 1.5) - vrFryNear(state);
   if (room < 3) return;
   const pack = swarmAt(VOYAGE_FRY.pack, state.t);
   const n = Math.max(4, Math.round(Math.min(pack * rng.range(0.8, 1.2), room + pack * 0.35)));
   const rush = route.rush > 0;
   if (rush) route.rush -= 1;
   const a = rush || route.phase === 'boss' || rng.chance(VOYAGE_FRY.gather) ? vrFrontAngle(state) : rng.range(0, Math.PI * 2);
-  voySchool(state, { n, a, shape: VR_SHAPES[rng.int(0, VR_SHAPES.length - 1)], aim: !rush && rng.chance(VOYAGE_FRY.mine) ? 'me' : 'home' });
+  voySchool(state, { n, a, shape: VR_SHAPES[rng.int(0, VR_SHAPES.length - 1)], aim: !rush && rng.chance(VOYAGE_FRY.mine + (VOYAGE_FRY.mineFar - VOYAGE_FRY.mine) * seaFar(state)) ? 'me' : 'home' });
 }
 // 화면 안의 물고기를 센다. 아직 화면 밖에서 오는 것은 조금만 친다: 화면이 비지 않아야 한다
 function vrFryNear(state) {
-  const { cam } = state.voyage;
+  const { cam, view } = state.voyage;
   let n = 0;
-  for (const foe of state.enemies) if (!foe.dead && foe.voy === 'fry') n += Math.abs(foe.x - cam.x) < VOYAGE.view.w + 10 && Math.abs(foe.y - cam.y) < VOYAGE.view.h ? 1 : VOYAGE_FRY.far;
+  for (const foe of state.enemies) if (!foe.dead && foe.voy === 'fry') n += Math.abs(foe.x - cam.x) < view.w + 10 && Math.abs(foe.y - cam.y) < view.h ? 1 : VOYAGE_FRY.far;
   return n;
 }
 
@@ -24764,7 +24837,7 @@ const VR_CALLS = {
   sharks: state => { const a = state.rng.range(0, Math.PI * 2); for (const s of [0, 1]) voyEnter(state, 'shark', a + s * Math.PI, { side: s ? 1 : -1, at: state.t + s * 0.6 }); },
   octos: state => { const a = state.rng.range(0, Math.PI * 2); for (const s of [0, 1]) voyEnter(state, 'octo', a + s * 2.4, { rise: { r: 262, t: 1.1 }, side: s ? 1 : -1 }); },
   eels: (state, n = 3) => { const a = vrFrontAngle(state, 0.3); for (let i = 0; i < n; i++) voyEnter(state, 'eel', a, { shift: (i - (n - 1) / 2) * 58, out: 80 + i * 26 }); },
-  puffers: (state, n = 3) => { for (let i = 0; i < n; i++) voySpawn(state, 'puffer', SEA_HOME.x + state.rng.sign() * state.rng.range(20, 235), SEA_HOME.y - VOYAGE.ahead + 30 - i * 44); },
+  puffers: (state, n = 3) => { for (let i = 0; i < n; i++) { const at = vrSpot(state, 20, 300); voySpawn(state, 'puffer', at.x, at.y - i * 30); } },
   hermit: state => voyEnter(state, 'hermit', vrFrontAngle(state, 0.5)),
 };
 
@@ -24778,6 +24851,24 @@ function vrElite(state, kind, extra = {}) {
 }
 
 const vrSide = (state, near, far) => SEA_HOME.x + state.rng.sign() * state.rng.range(near, far);
+// 떠내려올 것이 놓이는 자리: 거북이 가는 쪽의 창 밖. near · far = 거북이 갈 길에서 옆으로 벗어난 만큼
+function vrSpot(state, near, far) {
+  const { cam, view, flowX, flowY } = state.voyage;
+  const go = Math.hypot(flowX, flowY) || 1;
+  const tx = -flowX / go;
+  const ty = -flowY / go;
+  const side = state.rng.sign() * state.rng.range(near, far);
+  for (let d = VOYAGE.ahead - 20; ; d += 40) {
+    const x = SEA_HOME.x + tx * d - ty * side;
+    const y = SEA_HOME.y + ty * d + tx * side;
+    if (d > 1650 || Math.abs(x - cam.x) > view.w + 60 || Math.abs(y - cam.y) > view.h + 60) return { x, y };
+  }
+}
+const vrTop = ({ voyage: { cam, view } }) => Math.min(SEA_HOME.y - VOYAGE.ahead, cam.y - view.h - 60); // 위쪽 창 밖
+function vrWreck(state, x, y, n) {
+  state.voyage.rocks.push({ id: newId(state), kind: 'wreck', soft: true, x, y, r: 44, seed: state.rng.int(0, 99), turn: state.rng.range(-0.7, 0.7) });
+  voyPeople(state, x, y - 4, n, 44);
+}
 const VR_BEATS = {
   ...Object.fromEntries(Object.entries(VR_CALLS).map(([id, call]) => [id, (state, arg) => call(state, arg)])),
   elite: (state, kind) => vrElite(state, kind, { tough: 5 }),
@@ -24786,28 +24877,63 @@ const VR_BEATS = {
   // 떠내려온 사람. near = 판을 열 때 내 배 바로 옆
   swim: (state, n, near) => {
     if (near) { voyPeople(state, SEA_HOME.x + 172, SEA_HOME.y + 62, n, 30); return; }
-    voyPeople(state, vrSide(state, 138, 240), SEA_HOME.y - VOYAGE.ahead + 20, n, 20 + n * 5);
+    const at = vrSpot(state, 138, 330);
+    voyPeople(state, at.x, at.y, n, 20 + n * 5);
   },
-  cargo: (state, item) => { const box = addPickup(state, item, vrSide(state, 130, 235), SEA_HOME.y - VOYAGE.ahead + 20, item === 'heal' ? 1 : item === 'pouch' ? 12 : 0); box.afloat = true; if (item === 'chest') box.el = null; },
+  cargo: (state, item) => { const at = vrSpot(state, 150, 420); const box = addPickup(state, item, at.x, at.y, item === 'heal' ? 1 : item === 'pouch' ? 12 : 0); box.afloat = true; if (item === 'chest') box.el = null; },
   // 뒤집힌 배에 여럿이 매달려 온다
   wreck: (state, n) => {
-    const x = vrSide(state, 170, 232);
-    const y = SEA_HOME.y - VOYAGE.ahead - 20;
-    state.voyage.rocks.push({ id: newId(state), kind: 'wreck', soft: true, x, y, r: 44, seed: state.rng.int(0, 99), turn: state.rng.range(-0.7, 0.7) });
-    voyPeople(state, x, y - 4, n, 44);
+    const { x, y } = vrSpot(state, 180, 420);
+    vrWreck(state, x, y, n);
   },
   // 해파리 밭: 빈틈이 하나 있다. 가운데는 거북이 헤치고 간다
   jellies: (state, n) => {
-    const gap = vrSide(state, 130, 240);
-    for (let i = 0; i < n; i++) {
-      const row = Math.floor(i / 4);
-      const x = SEA_HOME.x + [-226, -132, 132, 226][i % 4] + (row % 2 ? 40 : 0) * (i % 4 < 2 ? 1 : -1);
+    const gap = vrSide(state, 130, 330);
+    const top = vrTop(state);
+    for (let i = 0; i < n * 2; i++) {
+      const row = Math.floor(i / 8);
+      const x = SEA_HOME.x + [-226, -132, 132, 226, -420, -324, 324, 420][i % 8] + (row % 2 ? 40 : 0) * (i % 4 < 2 ? 1 : -1);
       if (Math.abs(x - gap) < 50) continue;
-      voySpawn(state, 'jelly', x, SEA_HOME.y - VOYAGE.ahead - row * 128, { moored: true });
+      voySpawn(state, 'jelly', x, top - row * 128, { moored: true });
     }
   },
-  whirl: state => { const x = vrSide(state, 165, 250); state.voyage.rocks.push({ id: newId(state), kind: 'whirl', soft: true, x, y: SEA_HOME.y - VOYAGE.ahead - 60, r: 170, seed: state.rng.int(0, 99) }); },
+  whirl: state => { const { x, y } = vrSpot(state, 190, 380); state.voyage.rocks.push({ id: newId(state), kind: 'whirl', soft: true, x, y: y - 60, r: 170, seed: state.rng.int(0, 99) }); },
 };
+
+// ── 먼바다 ── 거북이 갈 길에서 멀리 떨어진 자리에 사람이 많이 모여 있다. 곁을 지키는 것도 있다
+const VR_GUARDS = Object.freeze([Object.freeze(['jelly', 'jelly', 'puffer']), Object.freeze(['jelly', 'puffer', 'jelly']), Object.freeze(['jelly', 'jelly', 'jelly'])]);
+function vrFarAway(state) {
+  const { route, rocks } = state.voyage;
+  const { rng } = state;
+  if (route.phase !== 'leg' || state.t < route.farAt) return;
+  route.farAt = state.t + rng.range(...VOYAGE_FAR.every);
+  const { x, y } = vrSpot(state, ...VOYAGE_FAR.side);
+  if (rocks.some(rock => Math.hypot(rock.x - x, rock.y - y) < rock.r + 150)) return; // 다른 것과 겹친다
+  let roll = rng.next() * VOYAGE_FAR.kinds.reduce((sum, item) => sum + item[1], 0);
+  const kind = route.farN ? (VOYAGE_FAR.kinds.find(item => (roll -= item[1]) < 0) || VOYAGE_FAR.kinds[0])[0] : 'isle'; // 첫 먼바다는 섬: 피어오르는 연기를 보고 가 볼 마음이 든다
+  route.farN += 1;
+  const n = Math.round(swarmAt(VOYAGE_FAR.n, state.t));
+  if (kind === 'isle') {
+    rocks.push({ id: newId(state), kind: 'rock', isle: true, x, y, r: rng.range(62, 76), seed: 2 });
+    for (const s of [-1, 1]) if (rng.chance(0.7)) rocks.push({ id: newId(state), kind: 'rock', x: x + s * rng.range(84, 104), y: y + rng.range(-46, 18), r: rng.range(24, 36), seed: rng.int(0, 99) });
+    voyPeople(state, x, y + 104, n, 46);
+  } else if (kind === 'wreck') vrWreck(state, x, y, n);
+  else if (kind === 'raft') voyPeople(state, x, y, n + 1, 62);
+  else {
+    const gift = rng.chance(0.5) ? 'chest' : rng.chance(0.5) ? 'pouch' : 'bomb';
+    const box = addPickup(state, gift, x, y, gift === 'pouch' ? 18 : 0);
+    box.afloat = true;
+    if (gift === 'chest') box.el = null;
+    voyPeople(state, x + 54, y + 20, 2, 20);
+  }
+  const guards = Math.min(3, Math.round(swarmAt(VOYAGE_FAR.guard, state.t)));
+  const set = VR_GUARDS[rng.int(0, VR_GUARDS.length - 1)];
+  const turn = rng.range(0, Math.PI * 2);
+  for (let i = 0; i < guards; i++) {
+    const a = turn + (i / guards) * Math.PI * 2;
+    voySpawn(state, set[i], x + Math.cos(a) * 128, y + 40 + Math.sin(a) * 112, set[i] === 'jelly' ? { moored: true } : { moored: true, guard: true });
+  }
+}
 
 // 암초: 양옆에 늘어선다. 가운데 물길은 언제나 넓다
 function vrRocks(state, dt) {
@@ -24816,10 +24942,11 @@ function vrRocks(state, dt) {
   route.rock -= state.voyage.flowY * dt;
   if (route.rock > 0) return;
   route.rock += 96;
-  const y = SEA_HOME.y - VOYAGE.ahead - 70;
+  const y = vrTop(state) - 70;
   for (const s of [-1, 1]) {
-    if (rng.chance(0.72)) rocks.push({ id: newId(state), kind: 'rock', x: SEA_HOME.x + s * rng.range(246, 330), y: y + rng.range(-30, 30), r: rng.range(30, 48), seed: rng.int(0, 99) });
-    if (rng.chance(0.4)) rocks.push({ id: newId(state), kind: 'rock', x: SEA_HOME.x + s * rng.range(400, 470), y: y + rng.range(-30, 30), r: rng.range(40, 66), seed: rng.int(0, 99) });
+    for (const [near, far, r0, r1, share] of [[246, 330, 30, 48, 0.66], [410, 500, 40, 66, 0.36], [590, 700, 36, 60, 0.32], [790, 920, 40, 66, 0.3]]) {
+      if (rng.chance(share)) rocks.push({ id: newId(state), kind: 'rock', x: SEA_HOME.x + s * rng.range(near, far), y: y + rng.range(-30, 30), r: rng.range(r0, r1), seed: rng.int(0, 99) });
+    }
   }
   if (rng.chance(0.24)) rocks.push({ id: newId(state), kind: 'rock', small: true, soft: true, breakable: true, light: 4, x: vrSide(state, 130, 215), y: y + 40, r: rng.range(16, 21), seed: rng.int(0, 99) });
 }
@@ -24887,9 +25014,10 @@ function vrOpen(state) {
   const of = cell.map(id => (route.taken.includes(id) ? (id === 'reef' ? 'graves' : 'glow') : id));
   if (state.rng.chance(0.5)) of.reverse();
   const { x } = SEA_HOME;
-  const y = SEA_HOME.y - VOYAGE.ahead - 230;
+  const y = vrTop(state) - 230;
   Object.assign(route, { phase: 'fork', t: 0, fork: { x, y, of, side: -1, turned: 0 } });
-  voyPeople(state, vrSide(state, 140, 230), SEA_HOME.y - VOYAGE.ahead + 60, 4, 34);
+  const aside = vrSpot(state, 140, 300);
+  voyPeople(state, aside.x, aside.y, 4, 34);
   // seed % 5 = 봉우리의 짜임(render/voyageSea.js seaPeaks): 낮은 바위에서 시작해 솔이 선 섬, 두 뿔, 바위산으로 이어진다
   for (const [dx, dy, r, seed] of [[4, 104, 32, 1], [-14, 52, 47, 4], [10, -22, 66, 2], [-12, -104, 62, 3], [12, -184, 72, 0]]) rocks.push({ id: newId(state), kind: 'rock', fork: true, x: x + dx, y: y + dy, r, seed });
   emit(state, 'voyFork', { x, y, of: [...of] });
@@ -24966,17 +25094,35 @@ function vrStepBoss(state) {
   route.then = 'cell';
 }
 
+// 거북은 내 배를 따라 헤엄친다: 옆으로 나가면 그쪽으로 비스듬히, 앞서 가면 빨리, 뒤에 처지면 천천히. 배는 화면의 그 자리에 있고 바다가 흘러온다.
+// 보스와 싸우는 동안에는 제 길로만 간다
+const vrStill = Object.freeze({ x: 0, y: 1 });
+const vrWay = { x: 0, y: 1 };
+function vrSteer(state) {
+  const { phase } = state.voyage.route;
+  if (phase === 'boss' || phase === 'end' || phase === 'fork') return vrStill;
+  const { steer } = VOYAGE;
+  const dx = state.player.x - SEA_HOME.x;
+  const dy = state.player.y - SEA_HOME.y;
+  vrWay.x = -Math.sign(dx) * steer.side * clamp((Math.abs(dx) - steer.from) / (steer.full - steer.from), 0, 1);
+  vrWay.y = 1 + steer.up * clamp((-dy - steer.upFrom) / (steer.upFull - steer.upFrom), 0, 1) - steer.down * clamp((dy - steer.downFrom) / (steer.downFull - steer.downFrom), 0, 1);
+  return vrWay;
+}
+
 function updateRoute(state, dt) {
   const { voyage } = state;
   const { route } = voyage;
   // 바다가 흘러오는 빠르기. 싸움이 없는 물길은 바람을 타고 빨리 지난다. 갈림길에서는 옆으로도 흐른다(왼쪽으로 가면 바다가 오른쪽으로)
   const swift = route.phase === 'fork' || (route.phase === 'calm' && route.cells > 0 && route.then !== 'boss');
   const bend = route.phase === 'fork' && route.fork.side >= 0 && Math.abs(route.fork.x - SEA_HOME.x) < 236 ? (route.fork.side ? -1 : 1) : 0;
-  voyage.flowY = damp(voyage.flowY, VOYAGE.scroll * (swift ? 1.75 : 1), 1.6, dt);
-  voyage.flowX = damp(voyage.flowX, bend * VR_PASS, 2.6, dt);
+  const follow = vrSteer(state);
+  const late = route.phase === 'fork' ? Math.max(0, SEA_HOME.y - route.fork.y - 800) / 500 : 0; // 멀리 나가 있을 때 솟은 섬은 더 빨리 다가온다
+  voyage.flowY = damp(voyage.flowY, VOYAGE.scroll * (swift ? 1.75 : 1) * follow.y * (1 + late), 1.6, dt);
+  voyage.flowX = damp(voyage.flowX, route.phase === 'fork' ? bend * VR_PASS : follow.x, 2.6, dt);
   if (state.phase !== 'playing') return;
   if (state.swarm) state.swarm.light = Math.min(SWARM.lightBank, state.swarm.light + mothRate(state) * SWARM.light * dt); // 물고기가 주는 빛은 과수원의 떼와 같은 셈이다
   vrHome(state);
+  vrFarAway(state);
   if (route.phase === 'leg') vrStepLeg(state, dt);
   else if (route.phase === 'fork') { route.t += dt; vrStepFork(state); }
   else if (route.phase === 'boss') { route.t += dt; vrStepBoss(state); }
@@ -25048,6 +25194,16 @@ function vwMoor(box, dt) {
   shellPush(box, 16);
 }
 
+// 거북은 바위를 비켜 간다: 거북이 갈 길에 든 바위는 가까워질수록 옆으로 벌어진다(거북이 내 배를 따라 비스듬히 갈 때도 바위를 들이받지 않는다)
+function vwSkirt(rock, dt) {
+  const dx = rock.x - SEA_HOME.x;
+  const dy = rock.y - SEA_HOME.y;
+  const near = VOYAGE.shell.rx + rock.r + 26;
+  if (Math.abs(dx) >= near || dy < -380 || dy > 130) return;
+  const step = Math.min(near - Math.abs(dx), 150 * dt);
+  rock.x += (dx < 0 ? -1 : 1) * step;
+}
+
 // ── 바다가 흘러온다 ──
 function vwFlow(state, dt) {
   const { voyage } = state;
@@ -25056,7 +25212,7 @@ function vwFlow(state, dt) {
   voyage.seaX += dx;
   voyage.seaY += dy;
   voyage.trip += Math.hypot(dx, dy);
-  for (const rock of voyage.rocks) { rock.x += dx; rock.y += dy; }
+  for (const rock of voyage.rocks) { rock.x += dx; rock.y += dy; if (!rock.soft && !rock.fork) vwSkirt(rock, dt); }
   for (const villager of state.lost) {
     if (villager.seal) { vwMoor(villager, dt); continue; }
     if (!villager.afloat && villager.status !== 'dropped' && villager.status !== 'hiding') continue;
@@ -25114,7 +25270,7 @@ function vwWhirls(state, dt) {
   const { voyage, player } = state;
   const spec = VOYAGE_WATER.whirl;
   for (const pit of voyage.rocks) {
-    if (pit.kind !== 'whirl' || pit.y < SEA_HOME.y - VOYAGE.view.h - 200) continue;
+    if (pit.kind !== 'whirl' || pit.y < voyage.cam.y - voyage.view.h - 200) continue;
     if (Math.hypot(pit.x - player.x, (pit.y - player.y) / 0.8) < spec.eye + 10) hurtPlayer(state, 'whirl');
     for (const villager of state.lost) {
       if (villager.seal) continue;
@@ -25269,7 +25425,7 @@ function updateWater(state, dt) {
 
 
 const vpOpen = foe => !foe.dead && !foe.airborne && !foe.practice;
-const vpSeen = (state, foe) => Math.abs(foe.x - state.voyage.cam.x) < VOYAGE.view.w + 20 && Math.abs(foe.y - state.voyage.cam.y) < VOYAGE.view.h + 10;
+const vpSeen = ({ voyage: { cam, view } }, foe) => Math.abs(foe.x - cam.x) < view.w + 20 && Math.abs(foe.y - cam.y) < view.h + 10;
 // 장비가 때리는 피해: 작은 물고기는 한 방, 나머지는 units만큼
 const vpHit = (state, foe, units, boss = 1) => (foe.kind === 'moth' && !foe.elite ? mothUnit(state) * 2.2 : units * voyUnit(state) * (foe.midboss ? boss : 1));
 
@@ -26181,7 +26337,7 @@ function restoreInterpolation() {
 const BV_DIRS = Array.from({ length: 16 }, (_, i) => ({ x: Math.cos((i / 16) * Math.PI * 2), y: Math.sin((i / 16) * Math.PI * 2) }));
 const BV_AHEAD = 1.1;
 const BV_SAMPLES = 9;
-const { room } = VOYAGE;
+const bvRoom = state => (state.voyage.boss ? VOYAGE.duel : VOYAGE.room);
 
 function createVoyageBot({ lag = 12, every = 6, care = 1 } = {}) {
   let tick = 0;
@@ -26237,13 +26393,15 @@ function createVoyageBot({ lag = 12, every = 6, care = 1 } = {}) {
     } else side = 0;
     let best = null;
     let score = -Infinity;
+    const room = bvRoom(state);
     const put = (x, y, worth, id) => {
-      if (Math.abs(x - SEA_HOME.x) > room.side - 4 || y > SEA_HOME.y + room.down - 6 || y < SEA_HOME.y - 345) return;
+      if (Math.abs(x - SEA_HOME.x) > room.side - 4 || y > SEA_HOME.y + room.down - 6 || y < SEA_HOME.y - (boss ? 345 : room.up - 10)) return;
       const d = Math.hypot(x - player.x, y - player.y);
       const s = worth * 300 - d + (target === id ? 40 : 0);
       if (s > score) { score = s; best = { x, y, id }; }
     };
-    if (!full) for (const v of state.lost) if (v.afloat && v.status !== 'hiding') put(v.x + voyage.flowX * 0.4, v.y + voyage.flowY * 0.4, 1, v.id);
+    // 여럿이 모여 있으면 멀어도 간다
+    if (!full) for (const v of state.lost) if (v.afloat && v.status !== 'hiding') put(v.x + voyage.flowX * 0.4, v.y + voyage.flowY * 0.4, 1 + 0.2 * Math.min(6, state.lost.reduce((n, o) => n + (o !== v && Math.abs(o.x - v.x) + Math.abs(o.y - v.y) < 110 ? 1 : 0), 0)), v.id);
     for (const item of state.pickups) if (item.kind !== 'mote') put(item.x, item.y + voyage.flowY * 0.4, item.kind === 'heal' ? (low ? 2.4 : player.hearts < player.maxHearts ? 1.2 : 0.2) : 1.1, item.id);
     // 보스와 싸울 때: 무기가 닿게 보스 옆구리에 붙는다(다올은 실을 두르려고 조금씩 오간다)
     if (boss && !boss.airborne && boss.state !== 'enter' && !low) {
@@ -26311,6 +26469,7 @@ function createVoyageBot({ lag = 12, every = 6, care = 1 } = {}) {
     let { x, y, vx, vy } = player;
     let sum = 0;
     const dt = BV_AHEAD / BV_SAMPLES;
+    const room = bvRoom(state);
     const gone = new Set();
     for (let i = 1; i <= BV_SAMPLES; i++) {
       const t = i * dt;
@@ -43952,6 +44111,36 @@ function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
       return;
     }
     drawSeaRock(ctx, ref.x, ref.y, ref.r, ref.seed, toneNow);
+    if (ref.isle) drawSignalFire(ref);
+  }
+  // 섬에 갇힌 사람들이 피운 모닥불: 연기가 높이 올라 멀리서도 보인다
+  function drawSignalFire(isle) {
+    const x = isle.x + isle.r * 0.1;
+    const y = isle.y + isle.r * 0.44;
+    for (let i = 0; i < 10; i++) {
+      const q = (clock * 0.13 + i / 10) % 1;
+      const s = 9 + q * 34;
+      ctx.globalAlpha = Math.min(1, q * 8) * (1 - q * 0.75) * 0.9;
+      ctx.drawImage(vxPuffFrames('#b9b3c4')[Math.min(5, Math.floor(q * 6))], x - s + Math.sin(q * 7 + i) * (4 + q * 12) + q * 30, y - 26 - q * 210 - s, s * 2, s * 2);
+    }
+    ctx.globalAlpha = 1;
+    for (const [grow, color] of [[2.4, PEN_INK], [0, '#c9ae82'], [-4, '#e2cda2']]) { // 모래톱
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.ellipse(x, y + 5, 31 + grow, 11 + grow * 0.8, 0, 0, TAU);
+      ctx.fill();
+    }
+    ctx.lineCap = 'round';
+    for (const [color, w] of [[PEN_INK, 8], ['#9c6238', 4.6]]) {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = w;
+      ctx.beginPath();
+      ctx.moveTo(x - 13, y + 4); ctx.lineTo(x + 11, y - 5);
+      ctx.moveTo(x + 13, y + 4); ctx.lineTo(x - 11, y - 5);
+      ctx.stroke();
+    }
+    const h = 1 + Math.sin(clock * 9 + isle.x) * 0.06;
+    ctx.drawImage(vqFlame(Math.floor(clock * 11)), x - 21, y - 2 - 52 * h, 42, 60 * h);
   }
   // 바다의 사람(떠 있는 사람 · 줄에 매달린 사람)
   const drawFolk = (who, state, towed) => { if (towed) folk.drawTowed(who, state, clock); else folk.drawFloat(who, state, clock); };
@@ -44134,6 +44323,7 @@ function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
     gear.addLights(lighting, state);
     for (const b of blasts) if (b.t >= 0) lighting.add(b.x, b.y, b.r * 2, 1 - b.t / b.d, b.color === 'foe' ? '#ff6a4a' : '#ffc060', 0.3 * (1 - b.t / b.d));
     for (const shot of state.enemyShots) if (shot.sea) lighting.add(shot.x, shot.y, 42, 0.8);
+    for (const rock of voyage.rocks) if (rock.isle && !rock.gone) lighting.add(rock.x, rock.y, 190, 0.9, '#ff9a4a', 0.2);
     eachFloat((kind, x, y) => { if (kind === 'glow') lighting.add(x, y, 90, 0.6, '#4fe8ff', 0.16); });
   }
 
@@ -74001,6 +74191,7 @@ function createBossStage({ ctx, camera, particles }) {
 
 
 
+
 const TITLE_WORLD = NIGHTS.orchard.world; // 타이틀(마을)은 언제나 과수원
 const CAMERA_LIFT = 40; // 화면 가운데 = 발에서 이만큼 위(위쪽 HUD 몫을 뺀 싸움터의 가운데에 몸이 선다)
 const GHOST_ALPHA = 0.84; // 등대 · 나무 · 보스 뒤에 있거나 예고 안에 선 주인공. 0.6은 진화 무기가 여럿일 때 묻혔다
@@ -75795,7 +75986,7 @@ function createRenderer(canvas) {
   // 이펙트를 다 그린 뒤 같은 그림을 제 색으로 한 번 더 그린다. 적의 예고는 그 뒤에 그리므로 여전히 맨 위다.
   // 나무 · 집 · 등대 · 보스 뒤에 선 사람은 건너뛴다(앞으로 튀어나와 보이지 않게. 주인공은 drawPlayerGhost가 반투명으로 비춘다)
   const caravanCovers = [];
-  let sailZoom = 1; // 바다에서는 조금 넓게 본다(VOYAGE.zoom)
+  let sailZoom = 1; // 바다에서는 조금 넓게 보고, 배가 등대에서 멀리 나가면 둘이 함께 들게 더 물러난다(voyageHelm.seaZoom)
   function drawCaravanTop(state) {
     if (state.voyage) { // v0.38 갯마을: 내 배와 줄에 매단 함지박. 배는 언제나 등대 불빛 한가운데에 있어 다시 그리지 않으면 하얗게 묻힌다
       for (let i = 0; i < drawCount; i++) {
@@ -76165,11 +76356,32 @@ function createRenderer(canvas) {
     }
   }
 
+  // 바다에서 화면 밖에 모여 있는 사람들(가까운 셋까지): 몇 명인지 배지에 적는다. 등대를 비우고 다녀올지 스스로 고른다
+  const crowdSeen = new Map();
+  function seaCrowds(state) {
+    const { player, lost } = state;
+    const { home, room } = VOYAGE;
+    crowdSeen.clear();
+    for (const v of lost) {
+      if (!v.crowd || v.status === 'hiding') continue;
+      const at = crowdSeen.get(v.crowd);
+      if (at) { at.x += v.x; at.y += v.y; at.n += 1; } else crowdSeen.set(v.crowd, { look: 'folk', color: '#ffc860', x: v.x, y: v.y, n: 1 });
+    }
+    const list = [];
+    for (const at of crowdSeen.values()) {
+      at.x /= at.n;
+      at.y /= at.n;
+      if (at.n < 3 || Math.abs(at.x - home.x) > room.side + 260 || at.y > home.y + room.down || at.y < home.y - room.up - 420) continue; // 배가 닿지 못할 데는 가리키지 않는다
+      at.d = Math.hypot(at.x - player.x, at.y - player.y);
+      list.push(at);
+    }
+    return list.sort((a, b) => a.d - b.d).slice(0, 3);
+  }
   function drawIndicators(state, w, h) {
     const margin = 28;
     const top = 70;
     const lh = state.lighthouse;
-    const sea = Boolean(state.voyage); // v0.38 바다에서는 등대가 언제나 화면 안에 있고, 화면 밖으로 흘러간 것은 되돌아가 줍지 않는다: 보스만 가리킨다
+    const sea = Boolean(state.voyage); // 바다에서는 등대가 언제나 화면 안에 있다: 보스와 먼바다에 모여 있는 사람들을 가리킨다
     // 등대 화살표는 화면 밖이면 항상 보인다. 첫 맡기기 전(줄이 있을 때) 맥동하고,
     // v0.12: 등대가 충전됐고 맡기기 인원이 금빛 문턱(n) 이상이면 금빛으로 맥동한다(v0.11의 5명 기준 대체).
     const firstBankPending = state.stats.banks === 0 && state.line.length > 0;
@@ -76178,7 +76390,7 @@ function createRenderer(canvas) {
     const gnawed = bestiary.gnawCount() > 0 || raidOn(state); // v0.31 등대 습격은 예고부터
     // v0.28 진화할 준비가 되면 등대 화살표가 속성 색으로 뛰고 진화할 무기 그림이 붙는다
     const fuse = nextFuse(state);
-    const items = sea ? [] : [{ look: 'lamp', x: lh.x, y: lh.y - 40, color: gnawed ? '#ff6a4a' : fuse ? taColor(fuse.el) : goldReady || firstBankPending ? '#ffd27a' : '#7fe8d0', pulse: gnawed || Boolean(fuse) || goldReady || firstBankPending, gold: goldReady && !gnawed && !fuse, danger: gnawed, fuse }];
+    const items = sea ? seaCrowds(state) : [{ look: 'lamp', x: lh.x, y: lh.y - 40, color: gnawed ? '#ff6a4a' : fuse ? taColor(fuse.el) : goldReady || firstBankPending ? '#ffd27a' : '#7fe8d0', pulse: gnawed || Boolean(fuse) || goldReady || firstBankPending, gold: goldReady && !gnawed && !fuse, danger: gnawed, fuse }];
     const seen = new Set();
     if (!sea) for (const villager of state.lost) {
       if (villager.status === 'hiding' || villager.status === 'homing') continue;
@@ -76218,6 +76430,17 @@ function createRenderer(canvas) {
       }
       // v0.29 민무늬 점 · 화살 대신 그 모습이 든 배지(markerArt.js)
       bdDraw(ctx, item.look, item.color, x, y, Math.atan2(dy, dx), pulse * (item.dot && !item.named ? 0.84 : 1));
+      if (item.n) { // 몇 명
+        ctx.font = '800 13px Afterlight, "Noto Sans KR", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.lineWidth = 4;
+        ctx.lineJoin = 'round';
+        ctx.strokeStyle = '#150c1d';
+        ctx.strokeText(`${item.n}명`, x, y + 19);
+        ctx.fillStyle = '#ffe9a8';
+        ctx.fillText(`${item.n}명`, x, y + 19);
+      }
       if (item.fuse && !item.danger) {
         const d = Math.hypot(dx, dy) || 1;
         const s = 40 * (1 + 0.08 * Math.sin(clock * 8));
@@ -76325,8 +76548,9 @@ function createRenderer(canvas) {
     const calmDawn = prefersReduced || shakeOff || Boolean(options.reduceMotion);
     const dawnShot = night && dawnScene.active() ? dawnScene.shot(state.player, clock, cssHeight, camera.baseZoom, calmDawn) : null;
     const atSea = night && Boolean(state.voyage); // 바다에서는 멀리 본다: 배가 크고, 앞에서 오는 배를 먼저 봐야 한다
-    sailZoom += ((atSea ? VOYAGE.zoom : 1) - sailZoom) * Math.min(1, dt * 2.2);
-    zoomCamera(camera, night ? Math.max(0.78, cine.fight * cine.zoom * (dawnShot ? dawnShot.zoom : 1) * sailZoom) : 1);
+    const seaK = atSea ? (dawnShot || state.phase === 'dawn' ? VOYAGE.zoom : seaZoom(camera.baseW / 2, camera.baseH / 2, VOYAGE.fit.hud / camera.baseZoom, state.player.x - VOYAGE.home.x, state.player.y - VOYAGE.home.y)) : 1;
+    sailZoom += (seaK - sailZoom) * Math.min(1, dt * VOYAGE.cam.ease);
+    zoomCamera(camera, night ? Math.max(Math.min(0.78, sailZoom), cine.fight * cine.zoom * (dawnShot ? dawnShot.zoom : 1) * sailZoom) : 1);
     // 깬 순간 다가가는 동안에는 사람을 그 배율로 다시 굽는다(키운 그림은 흐리다). 다음 판이 시작되면 되돌린다
     if (Boolean(dawnShot) !== dawnSharp) {
       dawnSharp = Boolean(dawnShot);

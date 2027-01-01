@@ -22,7 +22,7 @@ import { createSeaFolk } from './seaFolkFx.js';
 import { createVoyageBossFx } from './voyageBossFx.js';
 import { createVoyageGearFx } from './voyageGearFx.js';
 import { createVoyageLost } from './voyageLost.js';
-import { VQ_FLOTSAM, VQ_FOG, VQ_RAIN, VQ_RIPPLE, VQ_SCRAPS, VQ_SPLASH, vqFloat, vqFog, vqHotBall, vqInk, vqLace, vqRain, vqRipple, vqScrap, vqSign, vqSpit, vqSplash, vqSurge } from './voyageBits.js';
+import { VQ_FLOTSAM, VQ_FOG, VQ_RAIN, VQ_RIPPLE, VQ_SCRAPS, VQ_SPLASH, vqFlame, vqFloat, vqFog, vqHotBall, vqInk, vqLace, vqRain, vqRipple, vqScrap, vqSign, vqSpit, vqSplash, vqSurge } from './voyageBits.js';
 
 // 바다마다의 어둠: 등대 불빛이 보이려면 어두워야 하고, 몰려오는 떼가 보이려면 너무 어두우면 안 된다
 const VO_DARK = Object.freeze({ shoal: 0.42, reef: 0.38, graves: 0.46, fog: 0.36, glow: 0.52, whirl: 0.46, storm: 0.5, abyss: 0.56, dawn: 0 });
@@ -506,6 +506,36 @@ export function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
       return;
     }
     drawSeaRock(ctx, ref.x, ref.y, ref.r, ref.seed, toneNow);
+    if (ref.isle) drawSignalFire(ref);
+  }
+  // 섬에 갇힌 사람들이 피운 모닥불: 연기가 높이 올라 멀리서도 보인다
+  function drawSignalFire(isle) {
+    const x = isle.x + isle.r * 0.1;
+    const y = isle.y + isle.r * 0.44;
+    for (let i = 0; i < 10; i++) {
+      const q = (clock * 0.13 + i / 10) % 1;
+      const s = 9 + q * 34;
+      ctx.globalAlpha = Math.min(1, q * 8) * (1 - q * 0.75) * 0.9;
+      ctx.drawImage(vxPuffFrames('#b9b3c4')[Math.min(5, Math.floor(q * 6))], x - s + Math.sin(q * 7 + i) * (4 + q * 12) + q * 30, y - 26 - q * 210 - s, s * 2, s * 2);
+    }
+    ctx.globalAlpha = 1;
+    for (const [grow, color] of [[2.4, PEN_INK], [0, '#c9ae82'], [-4, '#e2cda2']]) { // 모래톱
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.ellipse(x, y + 5, 31 + grow, 11 + grow * 0.8, 0, 0, TAU);
+      ctx.fill();
+    }
+    ctx.lineCap = 'round';
+    for (const [color, w] of [[PEN_INK, 8], ['#9c6238', 4.6]]) {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = w;
+      ctx.beginPath();
+      ctx.moveTo(x - 13, y + 4); ctx.lineTo(x + 11, y - 5);
+      ctx.moveTo(x + 13, y + 4); ctx.lineTo(x - 11, y - 5);
+      ctx.stroke();
+    }
+    const h = 1 + Math.sin(clock * 9 + isle.x) * 0.06;
+    ctx.drawImage(vqFlame(Math.floor(clock * 11)), x - 21, y - 2 - 52 * h, 42, 60 * h);
   }
   // 바다의 사람(떠 있는 사람 · 줄에 매달린 사람)
   const drawFolk = (who, state, towed) => { if (towed) folk.drawTowed(who, state, clock); else folk.drawFloat(who, state, clock); };
@@ -688,6 +718,7 @@ export function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
     gear.addLights(lighting, state);
     for (const b of blasts) if (b.t >= 0) lighting.add(b.x, b.y, b.r * 2, 1 - b.t / b.d, b.color === 'foe' ? '#ff6a4a' : '#ffc060', 0.3 * (1 - b.t / b.d));
     for (const shot of state.enemyShots) if (shot.sea) lighting.add(shot.x, shot.y, 42, 0.8);
+    for (const rock of voyage.rocks) if (rock.isle && !rock.gone) lighting.add(rock.x, rock.y, 190, 0.9, '#ff9a4a', 0.2);
     eachFloat((kind, x, y) => { if (kind === 'glow') lighting.add(x, y, 90, 0.6, '#4fe8ff', 0.16); });
   }
 

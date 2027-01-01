@@ -11,7 +11,7 @@ import { wrapAngle } from './math.js';
 const BV_DIRS = Array.from({ length: 16 }, (_, i) => ({ x: Math.cos((i / 16) * Math.PI * 2), y: Math.sin((i / 16) * Math.PI * 2) }));
 const BV_AHEAD = 1.1;
 const BV_SAMPLES = 9;
-const { room } = VOYAGE;
+const bvRoom = state => (state.voyage.boss ? VOYAGE.duel : VOYAGE.room);
 
 export function createVoyageBot({ lag = 12, every = 6, care = 1 } = {}) {
   let tick = 0;
@@ -67,13 +67,15 @@ export function createVoyageBot({ lag = 12, every = 6, care = 1 } = {}) {
     } else side = 0;
     let best = null;
     let score = -Infinity;
+    const room = bvRoom(state);
     const put = (x, y, worth, id) => {
-      if (Math.abs(x - SEA_HOME.x) > room.side - 4 || y > SEA_HOME.y + room.down - 6 || y < SEA_HOME.y - 345) return;
+      if (Math.abs(x - SEA_HOME.x) > room.side - 4 || y > SEA_HOME.y + room.down - 6 || y < SEA_HOME.y - (boss ? 345 : room.up - 10)) return;
       const d = Math.hypot(x - player.x, y - player.y);
       const s = worth * 300 - d + (target === id ? 40 : 0);
       if (s > score) { score = s; best = { x, y, id }; }
     };
-    if (!full) for (const v of state.lost) if (v.afloat && v.status !== 'hiding') put(v.x + voyage.flowX * 0.4, v.y + voyage.flowY * 0.4, 1, v.id);
+    // 여럿이 모여 있으면 멀어도 간다
+    if (!full) for (const v of state.lost) if (v.afloat && v.status !== 'hiding') put(v.x + voyage.flowX * 0.4, v.y + voyage.flowY * 0.4, 1 + 0.2 * Math.min(6, state.lost.reduce((n, o) => n + (o !== v && Math.abs(o.x - v.x) + Math.abs(o.y - v.y) < 110 ? 1 : 0), 0)), v.id);
     for (const item of state.pickups) if (item.kind !== 'mote') put(item.x, item.y + voyage.flowY * 0.4, item.kind === 'heal' ? (low ? 2.4 : player.hearts < player.maxHearts ? 1.2 : 0.2) : 1.1, item.id);
     // 보스와 싸울 때: 무기가 닿게 보스 옆구리에 붙는다(다올은 실을 두르려고 조금씩 오간다)
     if (boss && !boss.airborne && boss.state !== 'enter' && !low) {
@@ -141,6 +143,7 @@ export function createVoyageBot({ lag = 12, every = 6, care = 1 } = {}) {
     let { x, y, vx, vy } = player;
     let sum = 0;
     const dt = BV_AHEAD / BV_SAMPLES;
+    const room = bvRoom(state);
     const gone = new Set();
     for (let i = 1; i <= BV_SAMPLES; i++) {
       const t = i * dt;

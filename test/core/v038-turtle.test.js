@@ -132,7 +132,7 @@ test('다섯 단계 · 세 사람 모두 등대를 업은 거북과 함께 떠�
     const { voyage, player } = state;
     for (const value of [player.x, player.y, voyage.cam.x, voyage.cam.y, voyage.beam.a, voyage.beam.on, voyage.turn, voyage.lean, state.lighthouse.hp, voyage.seaY]) assert.ok(Number.isFinite(value), who);
     for (const foe of state.enemies) assert.ok([foe.x, foe.y, foe.hp].every(Number.isFinite), `${who}: ${foe.kind}`);
-    assert.ok(state.enemies.length > 4 && state.stats.maxLine + state.stats.banked > 0, `${who}: 30초 안에 적이 몰려오고 사람을 건졌다`);
+    assert.ok(state.enemies.length + state.stats.kills > 20 && state.stats.maxLine + state.stats.banked > 0, `${who}: 30초 안에 적이 몰려오고 사람을 건졌다`);
   }
 });
 
@@ -199,7 +199,7 @@ test('등대는 언제나 화면 안에 있다: 배가 바다 끝까지 가도, 
   for (const boss of [null, 'kingCrab', 'kingOcto', 'imugi']) {
     const state = quietSea();
     if (boss) { state.voyage.route.act = state.act = VOYAGE_ROUTE.findIndex(act => act.boss === boss) + 1; voyBossSpawn(state, boss).timer = 1e9; }
-    const { cam } = state.voyage;
+    const { cam, view } = state.voyage; // v0.39 멀리 나가면 창이 물러나 더 넓게 보인다
     const { player } = state;
     for (const [dx, dy] of [[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1]]) {
       sail(state, 4, { x: dx, y: dy }, { god: true });
@@ -208,7 +208,7 @@ test('등대는 언제나 화면 안에 있다: 배가 바다 끝까지 가도, 
       // 등대 밑동(home)에서 등롱(118 위)까지 화면 안이다
       assert.ok(Math.abs(home.x - cam.x) < view.w - 40, `${where}: 등대가 옆으로 벗어났다`);
       assert.ok(home.y - 118 - cam.y > -view.h + 40 && home.y - cam.y < view.h - 60, `${where}: 등대가 위아래로 벗어났다`);
-      assert.ok(Math.abs(player.x - cam.x) < view.w - 20 && Math.abs(player.y - cam.y) < SHORT - 50, `${where}: 배가 화면을 벗어났다`);
+      assert.ok(Math.abs(player.x - cam.x) < view.w - 20 && Math.abs(player.y - cam.y) < SHORT * (VOYAGE.zoom / cam.zoom) - 50, `${where}: 배가 화면을 벗어났다`);
     }
   }
 });
@@ -687,13 +687,58 @@ test('무기 상자는 떠내려가 사라지지 않는다: 거북 곁에 머물
 test('떠내려간 사람과 적은 거두고, 화면에는 적당한 수만 남는다', () => {
   const state = quietSea();
   moor(state, 0, 200);
-  voyPeople(state, home.x + 240, home.y - 400, 4);
+  voyPeople(state, home.x + 240, home.y + VOYAGE.lost.down - 800, 4);
   sail(state, 18, STILL, { god: true });
   assert.equal(state.lost.length, 0);
   assert.equal(state.voyage.swept, 4);
-  spawn(state, 'jelly', 200, 540, { moored: true });
+  spawn(state, 'jelly', 200, VOYAGE.lost.down - 60, { moored: true });
   sail(state, 2, STILL, { god: true });
   assert.equal(voyThreat(state), 0);
+});
+
+// ───────── v0.39 넓은 바다 ─────────
+test('거북은 내 배를 따라 헤엄친다: 옆으로 나가면 그쪽 바다가 흘러오고, 배는 엄지를 뗀 자리에 선다', () => {
+  for (const s of [-1, 1]) {
+    const state = quietSea();
+    moor(state, s * 500, -100);
+    const at = { x: state.player.x, y: state.player.y };
+    sail(state, 4, STILL, { god: true });
+    assert.ok(Math.sign(state.voyage.flowX) === -s && Math.abs(state.voyage.flowX) > 60, '바다가 반대쪽으로 흐른다');
+    assert.deepEqual([state.player.x, state.player.y], [at.x, at.y], '배는 밀리지 않는다');
+    moor(state, 0, 200);
+    sail(state, 4, STILL, { god: true });
+    assert.ok(Math.abs(state.voyage.flowX) < 1, '곁에 있으면 제 길로 간다');
+  }
+  const ahead = quietSea();
+  moor(ahead, 0, -900);
+  sail(ahead, 4, STILL, { god: true });
+  const behind = quietSea();
+  moor(behind, 0, 640);
+  sail(behind, 4, STILL, { god: true });
+  assert.ok(ahead.voyage.flowY > VOYAGE.scroll * 1.5 && behind.voyage.flowY < VOYAGE.scroll * 0.5, '앞서 가면 빨라지고 처지면 늦춘다');
+});
+
+test('먼바다에는 사람이 모여 있다: 거북이 갈 길에서 멀리, 창 밖에 생기고, 막이 오를수록 많다', () => {
+  const state = seaNight({ seed: 21 });
+  state.draft.start = false;
+  state.voyage.lightK = 0;
+  const seen = new Map();
+  sail(state, 200, STILL, { god: true, each: s => {
+    s.lighthouse.hp = s.lighthouse.maxHp;
+    moor(s, 0, 200);
+    for (const mob of s.enemies) if (mob.voyBoss) { mob.hp = 0.01; damageEnemy(s, mob, 99, 'bullet', 0, 0, 0); }
+    for (const v of s.lost) {
+      if (!v.crowd || seen.has(v.id)) continue;
+      const { cam, view: eye } = s.voyage;
+      seen.set(v.id, { crowd: v.crowd, side: Math.abs(v.x - home.x), given: s.t < 2 || s.voyage.route.phase !== 'leg', out: Math.abs(v.x - cam.x) > eye.w - 20 || Math.abs(v.y - cam.y) > eye.h - 20 });
+    }
+  } });
+  const all = [...seen.values()].filter(v => !v.given); // 떠날 때 곁에 있는 셋과 보스가 놓아준 사람은 빼고
+  assert.ok(all.every(v => v.out), '눈앞에서 생기지 않는다');
+  const far = new Map();
+  for (const v of all) if (v.side > 340) far.set(v.crowd, (far.get(v.crowd) || 0) + 1);
+  assert.ok(far.size >= 8, `먼바다의 무리 ${far.size}`);
+  assert.ok([...far.values()].filter(n => n >= 4).length >= 6, '넷 넘게 모여 있다');
 });
 
 // ───────── 단계의 규칙 ─────────

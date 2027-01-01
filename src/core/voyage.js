@@ -5,7 +5,7 @@
 // 배 몰기는 voyageHelm.js, 거북의 몸은 voyageHull.js, 적의 움직임은 voyageFoes.js, 바다와 갈림길은 voyageRoute.js, 보스는 voyageBoss.js.
 import { SHIP_GEAR, VOYAGE, VOYAGE_BEAM, VOYAGE_FOES, VOYAGE_LEGS, VOYAGE_STAGES } from './voyageTable.js';
 import { SHELL_X, SHELL_Y, shellPoint, shellPush } from './voyageHull.js';
-import { emit, lineMax, makeVillager } from './run.js';
+import { emit, lineMax, makeVillager, newId } from './run.js';
 import { beaconMax } from './beacon.js';
 import { mothUnit, spawnEnemy, toughUnit } from './enemies.js';
 import { damageEnemy } from './damage.js';
@@ -30,7 +30,8 @@ export function setupVoyage(state) {
   state.lost = [];
   const a = Math.atan2(rest.y, rest.x);
   state.voyage = {
-    cam: { x: home.x + rest.x * VOYAGE.cam.x, y: home.y - 40 + rest.y * VOYAGE.cam.y },
+    cam: { x: home.x + rest.x * VOYAGE.cam.x, y: home.y - 40 + rest.y * VOYAGE.cam.y, zoom: VOYAGE.zoom },
+    view: { ...VOYAGE.view }, // 지금 보이는 화면의 반(voyageHelm.voyLook)
     flowX: 0, // 바다가 흘러오는 빠르기(초당). 거북이 갈림길에서 비켜 가면 옆으로도 흐른다
     flowY: VOYAGE.scroll,
     seaX: 0, // 흘러온 거리(그림: 물결)
@@ -83,13 +84,16 @@ export function voySpawn(state, kind, x, y, extra = {}) {
 }
 
 // ── 사람 ── 바다에 떠서 흘러온다. 줄 · 되찾기는 과수원의 규칙 그대로다(line.js). 떠 있는 사람은 state.lost에 산다
+// 셋이 넘으면 한 무리(crowd)다: 화면 밖에 있으면 가장자리에서 몇 명인지 가리킨다
 export function voyPeople(state, x, y, count, spread = 34) {
   const out = [];
+  const crowd = count > 2 ? newId(state) : 0;
   for (let i = 0; i < count; i++) {
     const a = i * 2.39996 + 0.7;
     const r = count === 1 ? 0 : spread * Math.sqrt((i + 0.35) / count);
     const villager = makeVillager(state, x + Math.cos(a) * r, y + Math.sin(a) * r * 0.8);
     villager.afloat = true;
+    villager.crowd = crowd;
     villager.child = state.rng.chance(0.16);
     villager.bob = state.rng.range(0, 6.28);
     state.lost.push(villager);
@@ -265,20 +269,21 @@ function voyGrow(state) {
 // 뒤로 떠내려간 것은 거둔다(보상 없음)
 function voySweep(state) {
   const { home, lost } = VOYAGE;
+  const gone = (x, y, pad = 0) => y > home.y + lost.down + pad || y < home.y - lost.up - pad || Math.abs(x - home.x) > lost.x + pad;
   for (const foe of state.enemies) {
     if (foe.dead || foe.midboss || foe.bossPart) continue;
-    if (foe.y > home.y + lost + foe.radius || Math.abs(foe.x - home.x) > 660 || foe.y < home.y - 960) { foe.dead = true; foe.dissolved = true; }
+    if (gone(foe.x, foe.y, foe.radius)) { foe.dead = true; foe.dissolved = true; }
   }
   const { rocks } = state.voyage;
-  for (let i = rocks.length - 1; i >= 0; i--) if (rocks[i].y - rocks[i].r > home.y + lost + 60 || Math.abs(rocks[i].x - home.x) > 720) rocks.splice(i, 1);
+  for (let i = rocks.length - 1; i >= 0; i--) if (gone(rocks[i].x, rocks[i].y, rocks[i].r + 60)) rocks.splice(i, 1);
   for (let i = state.lost.length - 1; i >= 0; i--) {
     const villager = state.lost[i];
-    if (villager.y < home.y + lost && Math.abs(villager.x - home.x) < 620) continue;
+    if (!gone(villager.x, villager.y)) continue;
     state.lost.splice(i, 1);
     state.voyage.swept = (state.voyage.swept || 0) + 1;
   }
   const { pickups } = state;
-  for (let i = pickups.length - 1; i >= 0; i--) if (pickups[i].kind !== 'mote' && pickups[i].y > home.y + lost) pickups.splice(i, 1);
+  for (let i = pickups.length - 1; i >= 0; i--) if (pickups[i].kind !== 'mote' && gone(pickups[i].x, pickups[i].y)) pickups.splice(i, 1);
 }
 
 // 주먹밥 · 상자는 가까이 가면 배로 끌려온다

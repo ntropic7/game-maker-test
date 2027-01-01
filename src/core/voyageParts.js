@@ -4,7 +4,7 @@
 // 상태: voyage.parts { id: 단 때 } · partAt { id: 다음 때 } · shells[] 포탄 · rockets[] 신기전 · bombs[] 비격진천뢰 · flame(0~1) · flameA 불의 방향 · drumK · drumUntil 북
 // 사건: voyPart { id } · voyCannon { x, y, dx, dy } · voyShellHit { x, y } · voyRocket { x, y } · voyRocketHit { x, y, r } · voyThorn { x, y, n } · voyFlame { on }
 //   · voyDrum { x, y, k } · voyBombs { x, y, n } · voyBombHit { x, y, r }
-import { SEA_HOME, SHIP_GEAR, VOYAGE } from './voyageTable.js';
+import { SEA_HOME, SHIP_GEAR } from './voyageTable.js';
 import { SHELL_X, SHELL_Y, shellGap } from './voyageHull.js';
 import { voyShock, voyUnit } from './voyage.js';
 import { mothUnit } from './enemies.js';
@@ -14,7 +14,7 @@ import { emit, newId } from './run.js';
 import { clamp, damp, wrapAngle } from './math.js';
 
 const vpOpen = foe => !foe.dead && !foe.airborne && !foe.practice;
-const vpSeen = (state, foe) => Math.abs(foe.x - state.voyage.cam.x) < VOYAGE.view.w + 20 && Math.abs(foe.y - state.voyage.cam.y) < VOYAGE.view.h + 10;
+const vpSeen = ({ voyage: { cam, view } }, foe) => Math.abs(foe.x - cam.x) < view.w + 20 && Math.abs(foe.y - cam.y) < view.h + 10;
 // 장비가 때리는 피해: 작은 물고기는 한 방, 나머지는 units만큼
 const vpHit = (state, foe, units, boss = 1) => (foe.kind === 'moth' && !foe.elite ? mothUnit(state) * 2.2 : units * voyUnit(state) * (foe.midboss ? boss : 1));
 

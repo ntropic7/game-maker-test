@@ -7,6 +7,37 @@ import { gearMult } from './items.js';
 import { shellPush } from './voyageHull.js';
 import { clamp, damp, wrapAngle } from './math.js';
 
+// 등대와 배가 함께 화면에 드는 배율. w · h = 배율 1에서 보이는 반폭 · 반높이, hud = 위쪽 줄들이 가리는 높이. 코어는 본보기 폰으로, 렌더러는 제 화면으로 셈한다
+export function seaZoom(w, h, hud, dx, dy) {
+  const { fit, zoom } = VOYAGE;
+  return clamp(Math.min(w / (Math.abs(dx) * 0.5 + fit.x), (h * 2 - hud) / (Math.abs(dy) + fit.ahead + (dy < 0 ? fit.base : fit.tower))), fit.min, zoom);
+}
+const VH_W = VOYAGE.view.w * VOYAGE.zoom;
+const VH_H = VOYAGE.view.h * VOYAGE.zoom;
+// 창의 자리: 곁에서는 등대 쪽에 머물고, 멀리 나가면 등대와 배의 한가운데로 간다
+function voyLook(state, dt) {
+  const { voyage, player } = state;
+  const { home, cam, zoom } = VOYAGE;
+  const dx = player.x - home.x;
+  const dy = player.y - home.y;
+  const k = seaZoom(VH_W, VH_H, VOYAGE.fit.hud, dx, dy);
+  const { boss } = voyage;
+  const farX = clamp((Math.abs(dx) - 250) / 90, 0, 1);
+  const farY = clamp((Math.abs(dy) - 400) / 200, 0, 1);
+  const nearY = Math.max(dy - cam.low, -40 + dy * (boss ? cam.bossY : cam.y) + (boss ? VOYAGE_BOSS[boss.kind].cam ?? cam.boss : 0));
+  const { fit } = VOYAGE;
+  const midY = (dy - fit.hud / k + (dy < 0 ? fit.base - fit.ahead : fit.ahead - fit.tower)) * 0.5; // 위쪽 줄들을 뺀 나머지에 배 앞쪽과 등대가 함께 든다
+  const look = voyage.cam;
+  const rate = boss ? 2.4 : cam.rate;
+  look.x = damp(look.x, home.x + dx * (cam.x + (0.5 - cam.x) * farX) + Math.sign(dx) * fit.lead * farX, cam.rate, dt); // 나가는 쪽을 더 보여 준다
+  look.y = damp(look.y, home.y + nearY + (midY - nearY) * farY, rate, dt);
+  look.zoom = damp(look.zoom, k, cam.ease, dt);
+  voyage.view.w = VH_W / look.zoom;
+  voyage.view.h = VH_H / look.zoom;
+}
+// 끝까지 간 배는 더 나가지 못할 뿐 안으로 밀리지 않는다(보스가 솟아 끝이 좁아질 때 밖에 있던 배)
+const vhBound = (to, lo, hi, from) => (to < lo ? Math.max(to, Math.min(from, lo)) : to > hi ? Math.min(to, Math.max(from, hi)) : to);
+
 export const boatSpeed = state => VOYAGE.boat.speed * gearMult(state, 'speed') * state.voyage.sails;
 
 // 새벽: 판은 끝났고 엄지는 쉰다. 배가 등대 앞자리로 와서 선다(거북은 비켜 돈다)
@@ -31,7 +62,8 @@ export function voyDock(state, dt) {
 
 export function voyageMove(state, dt, input) {
   const { voyage, player } = state;
-  const { boat, room, home, cam } = VOYAGE;
+  const { boat, home } = VOYAGE;
+  const room = voyage.boss ? VOYAGE.duel : VOYAGE.room;
   const size = Math.hypot(input.x, input.y);
   const push = Math.min(1, size);
   const ux = size > 1e-6 ? input.x / size : 0;
@@ -43,8 +75,8 @@ export function voyageMove(state, dt, input) {
   player.vy = damp(player.vy, uy * speed, sharp, dt);
   const fromX = player.x;
   const fromY = player.y;
-  player.x = clamp(player.x + player.vx * dt, home.x - room.side, home.x + room.side);
-  player.y = clamp(player.y + player.vy * dt, home.y - room.up, home.y + room.down);
+  player.x = vhBound(player.x + player.vx * dt, home.x - room.side, home.x + room.side, fromX);
+  player.y = vhBound(player.y + player.vy * dt, home.y - room.up, home.y + room.down, fromY);
   // 막힌 곳: 바위는 둥글게, 거북은 등딱지 모양대로 비켜 미끄러진다.
   // 배가 물러나는 것은 엄지로 다가간 만큼뿐이다. 바위가 떠내려와 닿은 몫은 바위가 옆으로 비킨다(서 있는 배는 밀리지 않는다)
   for (const rock of voyage.rocks) {
@@ -77,11 +109,7 @@ export function voyageMove(state, dt, input) {
   voyage.lean = damp(voyage.lean, clamp(wrapAngle(aim - voyage.turn) * 1.4, -1, 1), 6, dt);
   if (Math.abs(player.vx) > 24) player.facing = player.vx > 0 ? 1 : -1;
 
-  // 창: 등대와 배 사이. 등대가 언제나 화면 안에 있다
-  const tx = home.x + (player.x - home.x) * cam.x;
-  const ty = Math.max(player.y - cam.low, home.y - 40 + (player.y - home.y) * (voyage.boss ? cam.bossY : cam.y) + (voyage.boss ? VOYAGE_BOSS[voyage.boss.kind].cam ?? cam.boss : 0));
-  voyage.cam.x = damp(voyage.cam.x, tx, cam.rate, dt);
-  voyage.cam.y = damp(voyage.cam.y, ty, voyage.boss ? 2.4 : cam.rate, dt);
+  voyLook(state, dt); // 창: 등대와 배 사이. 등대가 언제나 화면 안에 있다
 
   player.moving = false; // 배에 타고 있다(걷는 자세를 쓰지 않는다)
   player.inv = Math.max(0, player.inv - dt);

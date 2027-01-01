@@ -6,18 +6,23 @@
 const voyRows = rows => Object.freeze(rows.map(row => Object.freeze(row)));
 
 // 좌표는 거북과 함께 간다: 등대는 home에 서 있고 바다가 흘러온다(voyage.flowX · flowY). 그래서 엄지를 떼면 배도 화면의 그 자리에 선다
+// v0.39 오너 테스트 #15 "배타는맵범위가 너무 작아": 갈 수 있는 자리가 네 배 넘게 넓어지고(room), 멀리 나가면 창이 물러나 등대와 배를 함께 담고(fit),
+// 거북이 내 배를 따라 헤엄쳐(steer) 옆으로도 앞으로도 바다가 끝없이 이어진다
 export const VOYAGE = Object.freeze({
-  width: 1400,
-  height: 1900,
-  home: Object.freeze({ x: 700, y: 1000 }),
+  width: 2800,
+  height: 3400,
+  home: Object.freeze({ x: 1400, y: 1900 }),
   scroll: 62, // 바다가 남쪽으로 흘러오는 빠르기(초당)
-  zoom: 0.86,
-  view: Object.freeze({ w: 239, h: 482 }), // 화면의 반: 코어는 폰 크기를 모르므로 세로 폰에서 보이는 만큼으로 셈한다
-  room: Object.freeze({ side: 300, up: 480, down: 345 }), // 등대에서 배가 갈 수 있는 끝
+  zoom: 0.86, // 거북 곁에서 보는 배율. 멀리 나가면 물러난다(voyageHelm.seaZoom)
+  view: Object.freeze({ w: 239, h: 482 }), // zoom일 때 화면의 반: 코어는 폰 크기를 모르므로 세로 폰에서 보이는 만큼으로 셈한다. 지금 보이는 만큼은 voyage.view
+  fit: Object.freeze({ x: 95, lead: 36, hud: 130, ahead: 130, base: 90, tower: 140, min: 0.5 }), // 멀리 나가면 등대와 배가 함께 들게 물러난다: 배 앞(ahead)과 등대의 아래(base) · 키(tower) · 옆(x)에 비워 두는 만큼, hud = 위쪽 줄들이 가리는 높이(본보기 폰의 css px). lead = 배가 나가는 쪽을 이만큼 더 보여 준다
+  room: Object.freeze({ side: 620, up: 1000, down: 700 }), // 등대에서 배가 갈 수 있는 끝
+  duel: Object.freeze({ side: 300, up: 480, down: 345 }), // 보스와 싸우는 동안의 끝: 등대를 쥔 보스 곁에서 싸운다(밖에 있던 배는 제 발로 들어온다)
+  steer: Object.freeze({ side: 76, from: 130, full: 520, up: 0.72, upFrom: 260, upFull: 900, down: 0.6, downFrom: 200, downFull: 640 }), // 거북이 내 배를 따라 비스듬히 헤엄친다: 옆으로 side까지, 앞에 있으면 빨리(up), 뒤에 있으면 천천히(down)
   rest: Object.freeze({ x: 62, y: 168 }), // 떠날 때 배의 자리(등대에서)
   // 배: 엄지가 미는 만큼만, 미는 쪽으로만 간다. 바람 · 물살 · 부딪침은 배를 옮기지 못한다
   boat: Object.freeze({ speed: 236, sharp: 17, stop: 15, r: 19, turn: 11 }),
-  cam: Object.freeze({ x: 0.46, y: 0.32, rate: 5.2, boss: -92, bossY: 0.2, low: 384 }), // 창 가운데 = 등대에서 배 쪽으로 이만큼. boss = 보스가 있으면 위로(키 큰 이무기는 VOYAGE_BOSS.imugi.cam), bossY = 그때 위아래로는 덜 따라간다. low = 배는 창 가운데에서 이보다 아래로 벗어나지 않는다(짧은 폰은 반이 453이다)
+  cam: Object.freeze({ x: 0.46, y: 0.32, rate: 5.2, boss: -92, bossY: 0.2, low: 384, ease: 3 }), // 창 가운데 = 등대에서 배 쪽으로 이만큼(멀리 나가면 반). ease = 창이 물러나는 빠르기. boss = 보스가 있으면 위로(키 큰 이무기는 VOYAGE_BOSS.imugi.cam), bossY = 그때 위아래로는 덜 따라간다. low = 배는 창 가운데에서 이보다 아래로 벗어나지 않는다(짧은 폰은 반이 453이다)
   shell: Object.freeze({ rx: 92, ry: 78, dy: -10 }), // 등딱지(배가 못 들어가고, 적이 올라붙는 자리). dy = 등대 밑동에서 등딱지 가운데까지
   dock: 134, // 배가 등대에서 이만큼 안에 들면 사람을 올린다(과수원 등대 원의 자리)
   berth: Object.freeze({ x: -44, y: 148, turn: 0.9 }), // 새벽에 배가 와서 서는 자리(등대에서)와 뱃머리
@@ -25,8 +30,8 @@ export const VOYAGE = Object.freeze({
   mend: 0.6, // 사람 한 명을 올릴 때 고쳐지는 등대 체력
   latchCap: 3.2, // 등딱지에 붙은 것들이 1초에 깎는 등대 체력의 한도(몇 마리가 붙든)
   tow: Object.freeze({ head: 52, gap: 23 }), // 줄에 매단 함지박: 배에서 첫 함지박까지 · 함지박 사이
-  lost: 560, // 등대에서 아래로 이만큼 떠내려간 것은 거둔다
-  ahead: 560, // 떠내려오는 것이 처음 놓이는 자리(등대에서 위로)
+  lost: Object.freeze({ x: 1250, up: 1800, down: 1040 }), // 등대에서 이만큼 벗어난 것은 거둔다
+  ahead: 560, // 떠내려오는 것이 처음 놓이는 자리(등대에서 거북이 가는 쪽으로). 그 자리가 창 안이면 창 밖까지 더 간다
   light: 0.75, // 얻는 빛에 곱한다
   motes: Object.freeze({ wait: 0.55, speed: 250, gain: 420, near: 26, item: 150 }), // 쓰러진 적의 빛은 등대로 돌아간다. item = 주먹밥 · 자석을 배가 끌어당기는 거리
   goldK: voyRows([[0, 12], [60, 18], [180, 28], [330, 40], [540, 54]]), // 대폭발에 드는 적의 수(시각마다)
@@ -107,6 +112,15 @@ export const VOYAGE_LEGS = Object.freeze({
     groups: [['eels', 3, 2.1, 0], ['sharks', 3, 2, 0], ['hermit', 2, 3, 6], ['octos', 2, 2, 0], ['crabs', 2, 2, 0], ['stars', 1.4, 1.5, 0]],
     beats: [[1, 'swim', 7], [6, 'angler'], [12, 'ring', 60], [18, 'swim', 7], [24, 'cargo', 'heal'], [30, 'hermit'], [33, 'swim', 8], [40, 'ring', 70], [44, 'angler'], [48, 'swim', 8], [54, 'cargo', 'bomb'], [60, 'ring', 76], [64, 'swim', 8]] }),
 });
+// v0.39 먼바다: 거북이 가는 길에서 멀리 떨어진 데에는 사람이 많이 모여 있고, 그 곁을 지키는 것도 있다. 등대를 오래 비우는 대신 크게 얻는다
+//   every = 하나와 하나 사이(초) · side = 거북이 갈 길에서 벗어난 만큼 · kinds = [무엇, 무게]
+//   isle 섬(모닥불을 피우고 기다린다) · wreck 난파선 · raft 뗏목 여럿 · crate 떠내려온 짐
+export const VOYAGE_FAR = Object.freeze({
+  first: 9, every: Object.freeze([8, 11]), side: Object.freeze([400, 820]),
+  kinds: voyRows([['isle', 3], ['wreck', 2.4], ['raft', 2], ['crate', 1.6]]),
+  n: voyRows([[0, 5], [180, 6], [360, 7]]), // 모여 있는 사람의 수
+  guard: voyRows([[0, 1], [150, 2], [330, 3]]), // 곁을 지키는 것의 수(막마다 는다)
+});
 // 막마다의 길. 둘이 적힌 칸이 갈림길이다
 export const VOYAGE_ROUTE = Object.freeze([
   Object.freeze({ act: 1, legs: Object.freeze(['shoal', Object.freeze(['reef', 'graves'])]), boss: 'kingCrab' }),
@@ -118,6 +132,8 @@ export const VOYAGE_ROUTE = Object.freeze([
 export const VOYAGE_FRY = Object.freeze({
   speed: 70, // 여기에 막의 빠르기(enemies.actSpeedScale)와 단계의 빠르기를 곱한다
   mine: 0.32, // 이 몫은 등대 대신 나를 쫓는다
+  mineFar: 0.6, // 배가 멀리 나가 있으면 이만큼이 나를 쫓는다(v0.39)
+  wide: 0.4, // 창이 물러나 바다가 넓게 보이면 수도 그만큼 는다: 넓어진 넓이의 이 몫만큼, 1.5배까지
   gather: 0.72, // 이 몫은 지금 몰려오는 쪽에서 온다(나머지는 아무 데서나)
   spread: 0.55, // 몰려오는 쪽의 좌우 폭(라디안)
   every: Object.freeze([0.22, 0.45]), // 덩이와 덩이 사이

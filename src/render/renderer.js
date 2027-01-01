@@ -20,6 +20,7 @@ import { buildVoyageWorld } from './voyageWorld.js';
 import { createVoyageFx } from './voyageFx.js';
 import { yardScale } from './voyageBake.js';
 import { VOYAGE } from '../core/voyageTable.js';
+import { seaZoom } from '../core/voyageHelm.js';
 import { bdBubble, bdBubbleWidth, bdDraw, bdHand, bdStick } from './markerArt.js';
 import { VX_BOOM_FIT, VX_FOE, VX_FORGED, VX_KILL, vxBand, vxBoom, vxBoomFrames, vxColumn, vxDrawBolt, vxHitBeat, vxHitState, vxStruck, vxWarmup } from './vfxArt.js';
 import { createAmbience } from './ambience.js';
@@ -1858,7 +1859,7 @@ export function createRenderer(canvas) {
   // 이펙트를 다 그린 뒤 같은 그림을 제 색으로 한 번 더 그린다. 적의 예고는 그 뒤에 그리므로 여전히 맨 위다.
   // 나무 · 집 · 등대 · 보스 뒤에 선 사람은 건너뛴다(앞으로 튀어나와 보이지 않게. 주인공은 drawPlayerGhost가 반투명으로 비춘다)
   const caravanCovers = [];
-  let sailZoom = 1; // 바다에서는 조금 넓게 본다(VOYAGE.zoom)
+  let sailZoom = 1; // 바다에서는 조금 넓게 보고, 배가 등대에서 멀리 나가면 둘이 함께 들게 더 물러난다(voyageHelm.seaZoom)
   function drawCaravanTop(state) {
     if (state.voyage) { // v0.38 갯마을: 내 배와 줄에 매단 함지박. 배는 언제나 등대 불빛 한가운데에 있어 다시 그리지 않으면 하얗게 묻힌다
       for (let i = 0; i < drawCount; i++) {
@@ -2228,11 +2229,32 @@ export function createRenderer(canvas) {
     }
   }
 
+  // 바다에서 화면 밖에 모여 있는 사람들(가까운 셋까지): 몇 명인지 배지에 적는다. 등대를 비우고 다녀올지 스스로 고른다
+  const crowdSeen = new Map();
+  function seaCrowds(state) {
+    const { player, lost } = state;
+    const { home, room } = VOYAGE;
+    crowdSeen.clear();
+    for (const v of lost) {
+      if (!v.crowd || v.status === 'hiding') continue;
+      const at = crowdSeen.get(v.crowd);
+      if (at) { at.x += v.x; at.y += v.y; at.n += 1; } else crowdSeen.set(v.crowd, { look: 'folk', color: '#ffc860', x: v.x, y: v.y, n: 1 });
+    }
+    const list = [];
+    for (const at of crowdSeen.values()) {
+      at.x /= at.n;
+      at.y /= at.n;
+      if (at.n < 3 || Math.abs(at.x - home.x) > room.side + 260 || at.y > home.y + room.down || at.y < home.y - room.up - 420) continue; // 배가 닿지 못할 데는 가리키지 않는다
+      at.d = Math.hypot(at.x - player.x, at.y - player.y);
+      list.push(at);
+    }
+    return list.sort((a, b) => a.d - b.d).slice(0, 3);
+  }
   function drawIndicators(state, w, h) {
     const margin = 28;
     const top = 70;
     const lh = state.lighthouse;
-    const sea = Boolean(state.voyage); // v0.38 바다에서는 등대가 언제나 화면 안에 있고, 화면 밖으로 흘러간 것은 되돌아가 줍지 않는다: 보스만 가리킨다
+    const sea = Boolean(state.voyage); // 바다에서는 등대가 언제나 화면 안에 있다: 보스와 먼바다에 모여 있는 사람들을 가리킨다
     // 등대 화살표는 화면 밖이면 항상 보인다. 첫 맡기기 전(줄이 있을 때) 맥동하고,
     // v0.12: 등대가 충전됐고 맡기기 인원이 금빛 문턱(n) 이상이면 금빛으로 맥동한다(v0.11의 5명 기준 대체).
     const firstBankPending = state.stats.banks === 0 && state.line.length > 0;
@@ -2241,7 +2263,7 @@ export function createRenderer(canvas) {
     const gnawed = bestiary.gnawCount() > 0 || raidOn(state); // v0.31 등대 습격은 예고부터
     // v0.28 진화할 준비가 되면 등대 화살표가 속성 색으로 뛰고 진화할 무기 그림이 붙는다
     const fuse = nextFuse(state);
-    const items = sea ? [] : [{ look: 'lamp', x: lh.x, y: lh.y - 40, color: gnawed ? '#ff6a4a' : fuse ? taColor(fuse.el) : goldReady || firstBankPending ? '#ffd27a' : '#7fe8d0', pulse: gnawed || Boolean(fuse) || goldReady || firstBankPending, gold: goldReady && !gnawed && !fuse, danger: gnawed, fuse }];
+    const items = sea ? seaCrowds(state) : [{ look: 'lamp', x: lh.x, y: lh.y - 40, color: gnawed ? '#ff6a4a' : fuse ? taColor(fuse.el) : goldReady || firstBankPending ? '#ffd27a' : '#7fe8d0', pulse: gnawed || Boolean(fuse) || goldReady || firstBankPending, gold: goldReady && !gnawed && !fuse, danger: gnawed, fuse }];
     const seen = new Set();
     if (!sea) for (const villager of state.lost) {
       if (villager.status === 'hiding' || villager.status === 'homing') continue;
@@ -2281,6 +2303,17 @@ export function createRenderer(canvas) {
       }
       // v0.29 민무늬 점 · 화살 대신 그 모습이 든 배지(markerArt.js)
       bdDraw(ctx, item.look, item.color, x, y, Math.atan2(dy, dx), pulse * (item.dot && !item.named ? 0.84 : 1));
+      if (item.n) { // 몇 명
+        ctx.font = '800 13px Afterlight, "Noto Sans KR", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.lineWidth = 4;
+        ctx.lineJoin = 'round';
+        ctx.strokeStyle = '#150c1d';
+        ctx.strokeText(`${item.n}명`, x, y + 19);
+        ctx.fillStyle = '#ffe9a8';
+        ctx.fillText(`${item.n}명`, x, y + 19);
+      }
       if (item.fuse && !item.danger) {
         const d = Math.hypot(dx, dy) || 1;
         const s = 40 * (1 + 0.08 * Math.sin(clock * 8));
@@ -2388,8 +2421,9 @@ export function createRenderer(canvas) {
     const calmDawn = prefersReduced || shakeOff || Boolean(options.reduceMotion);
     const dawnShot = night && dawnScene.active() ? dawnScene.shot(state.player, clock, cssHeight, camera.baseZoom, calmDawn) : null;
     const atSea = night && Boolean(state.voyage); // 바다에서는 멀리 본다: 배가 크고, 앞에서 오는 배를 먼저 봐야 한다
-    sailZoom += ((atSea ? VOYAGE.zoom : 1) - sailZoom) * Math.min(1, dt * 2.2);
-    zoomCamera(camera, night ? Math.max(0.78, cine.fight * cine.zoom * (dawnShot ? dawnShot.zoom : 1) * sailZoom) : 1);
+    const seaK = atSea ? (dawnShot || state.phase === 'dawn' ? VOYAGE.zoom : seaZoom(camera.baseW / 2, camera.baseH / 2, VOYAGE.fit.hud / camera.baseZoom, state.player.x - VOYAGE.home.x, state.player.y - VOYAGE.home.y)) : 1;
+    sailZoom += (seaK - sailZoom) * Math.min(1, dt * VOYAGE.cam.ease);
+    zoomCamera(camera, night ? Math.max(Math.min(0.78, sailZoom), cine.fight * cine.zoom * (dawnShot ? dawnShot.zoom : 1) * sailZoom) : 1);
     // 깬 순간 다가가는 동안에는 사람을 그 배율로 다시 굽는다(키운 그림은 흐리다). 다음 판이 시작되면 되돌린다
     if (Boolean(dawnShot) !== dawnSharp) {
       dawnSharp = Boolean(dawnShot);

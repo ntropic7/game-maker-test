@@ -159,11 +159,14 @@ SEA_STEER.shark = (state, foe, dt) => {
   const { home } = VOYAGE;
   const pace = vfPace(state, foe);
   if (foe.phase === 'swim') {
-    // 등대에서 near쯤 떨어진 원을 따라 돈다
-    const a = Math.atan2(foe.y - home.y, foe.x - home.x) + (foe.side || 1) * 0.7;
-    vfSwim(state, foe, home.x + Math.cos(a) * near * 0.72, home.y + Math.sin(a) * near * 0.95, foe.speed * pace, dt, 3.6, 0.18, 3);
-    if (state.t < foe.at + rest / pace || Math.abs(foe.x - state.voyage.cam.x) > VOYAGE.view.w + 6 || Math.abs(foe.y - state.voyage.cam.y) > VOYAGE.view.h - 30) return;
-    foe.goal = state.rng.chance(0.5) ? 'home' : 'me';
+    // 등대에서 near쯤 떨어진 원을 따라 돈다. 배가 멀리 나가 있으면 셋에 둘은 배를 쫓아가 그 둘레를 돈다
+    if (foe.hunt === undefined || (foe.hunt && seaFar(state) < 0.1)) foe.hunt = seaFar(state) > 0.3 && state.rng.chance(0.66);
+    const mid = foe.hunt ? player : home;
+    const a = Math.atan2(foe.y - mid.y, foe.x - mid.x) + (foe.side || 1) * 0.7;
+    vfSwim(state, foe, mid.x + Math.cos(a) * near * 0.72, mid.y + Math.sin(a) * near * 0.95, foe.speed * pace * (foe.hunt ? 1.5 : 1), dt, 3.6, 0.18, 3);
+    if (state.t < foe.at + rest / pace || Math.abs(foe.x - state.voyage.cam.x) > state.voyage.view.w + 6 || Math.abs(foe.y - state.voyage.cam.y) > state.voyage.view.h - 30) return;
+    foe.goal = !foe.hunt && state.rng.chance(0.5) ? 'home' : 'me';
+    foe.hunt = undefined;
     const tx = foe.goal === 'home' ? SHELL_X : player.x + player.vx * 0.4;
     const ty = foe.goal === 'home' ? SHELL_Y : player.y + player.vy * 0.4;
     foe.aim = Math.atan2(ty - foe.y, tx - foe.x);
@@ -227,8 +230,11 @@ SEA_STEER.puffer = (state, foe, dt) => {
     if (state.t - foe.at >= boom.fuse) vfBoom(state, foe);
     return;
   }
-  const to = vfMark(foe, 10);
-  vfSwim(state, foe, to.x, to.y, foe.speed * vfPace(state, foe), dt, 2, 0.4, 2);
+  if (foe.guard) foe.turn = Math.sin(state.t * 0.9 + foe.ph) * 0.4; // 먼바다를 지키는 것은 그 자리에 떠 있는다
+  else {
+    const to = vfMark(foe, 10);
+    vfSwim(state, foe, to.x, to.y, foe.speed * vfPace(state, foe), dt, 2, 0.4, 2);
+  }
   if (shellGap(foe.x, foe.y) > 24 && Math.hypot(state.player.x - foe.x, state.player.y - foe.y) > 58) return;
   foe.phase = 'fuse';
   foe.at = state.t;
@@ -242,7 +248,7 @@ SEA_STEER.jelly = (state, foe) => {
   foe.turn = Math.sin(state.t * 0.8 + foe.ph) * 0.25;
   foe.warn = beat > zap.every - zap.warn ? (beat - (zap.every - zap.warn)) / zap.warn : 0;
   if (foe.warn > 0) { foe.zapped = false; return; }
-  if (beat < 0.16 && !foe.zapped && foe.y > state.voyage.cam.y - VOYAGE.view.h - 20) {
+  if (beat < 0.16 && !foe.zapped && foe.y > state.voyage.cam.y - state.voyage.view.h - 20) {
     foe.zapped = true;
     foe.zapAt = state.t;
     emit(state, 'voyZap', { x: foe.x, y: foe.y, r: zap.r, id: foe.id });
@@ -421,15 +427,23 @@ export function settleFoes(state, dt) {
 }
 
 // ── 부르는 법 ──
-// 등대에서 본 각도 a(0 = 동쪽, 시계 방향) 쪽의 화면 바로 밖 한 자리
+// 배가 거북에게서 얼마나 멀리 나가 있나: 0(곁) ~ 1(바다 끝)
+export const seaFar = ({ player }) => clamp((Math.hypot(player.x - VOYAGE.home.x, player.y - VOYAGE.home.y) - 300) / 420, 0, 1);
+// 등대에서 본 각도 a(0 = 동쪽, 시계 방향) 쪽의 화면 바로 밖 한 자리. 배가 반대쪽 멀리 있으면 그쪽 화면 끝은 등대 코앞이고 배가 있는 쪽 끝은 한참 멀다:
+// 그래서 등대에서 VF_NEAR보다 가깝지도 VF_FAR보다 멀지도 않게 둔다. 그 자리가 화면 안이면 물 밑에서 떠오른다(rise)
+const VF_NEAR = Object.freeze({ w: 236, h: 440 });
+const VF_FAR = Object.freeze({ w: 420, h: 660 });
 export function voyEdge(state, a, out = 64) {
-  const { cam } = state.voyage;
-  const w = VOYAGE.view.w + out;
-  const h = VOYAGE.view.h + out;
+  const { cam, view } = state.voyage;
+  const { home } = VOYAGE;
   const cos = Math.cos(a);
   const sin = Math.sin(a);
+  const w = clamp((cam.x - home.x) * Math.sign(cos) + view.w, VF_NEAR.w, VF_FAR.w) + out;
+  const h = clamp((cam.y - home.y) * Math.sign(sin) + view.h, VF_NEAR.h, VF_FAR.h) + out;
   const r = Math.min(w / Math.max(1e-6, Math.abs(cos)), h / Math.max(1e-6, Math.abs(sin)));
-  return { x: cam.x + cos * r, y: cam.y + sin * r };
+  const at = { x: home.x + cos * r, y: home.y + sin * r, rise: false };
+  at.rise = Math.abs(at.x - cam.x) < view.w - 10 && Math.abs(at.y - cam.y) < view.h - 10;
+  return at;
 }
 const vfFryOne = (state, x, y, a, extra) => spawnEnemy(state, 'moth', x, y, {
   voy: 'fry', look: 'fish', speed: VOYAGE_FRY.speed * deepScale(state, 'enemySpeed') * actSpeedScale(state), aim: 'home', mark: a, ph: state.rng.range(0, 6.28), turn: Math.atan2(VOYAGE.home.x - x, -(VOYAGE.home.y - y)), born: state.t, ...extra,
@@ -439,6 +453,12 @@ const vfFryOne = (state, x, y, a, extra) => spawnEnemy(state, 'moth', x, y, {
 //   ball 둥글게 · vee 쐐기 · snake 굽은 줄 · line 가로 줄
 export function voySchool(state, { n = 9, a = 0, shape = 'ball', aim = 'home', out = 64 } = {}) {
   const at = voyEdge(state, a, out);
+  if (aim === 'me' && seaFar(state) > 0.3) { // 멀리 나간 배를 쫓는 떼는 배 둘레에서 떠오른다
+    at.x = state.player.x + Math.cos(a) * 270;
+    at.y = state.player.y + Math.sin(a) * 300;
+    at.rise = true;
+  }
+  const up = at.rise ? { riseAt: state.t + 0.9, airborne: true } : null;
   const fx = Math.cos(a);
   const fy = Math.sin(a);
   const list = [];
@@ -451,7 +471,7 @@ export function voySchool(state, { n = 9, a = 0, shape = 'ball', aim = 'home', o
     else if (shape === 'snake') { along = i * 15; side = Math.sin(i * 0.62) * 34; }
     else if (shape === 'line') { const row = i % 2; along = row * 20; side = (i - (n - 1) / 2) * 13; }
     else { const r = 17 * Math.sqrt(i); const t = i * 2.39996; along = r + Math.cos(t) * r; side = Math.sin(t) * r; }
-    const fish = vfFryOne(state, at.x + fx * along - fy * side, at.y + fy * along + fx * side, a + clamp(side / 95, -0.95, 0.95) + state.rng.range(-0.16, 0.16), ring ? { aim, ...ring, orbit: ring.orbit + (i % 3) * 13 } : { aim });
+    const fish = vfFryOne(state, at.x + fx * along - fy * side, at.y + fy * along + fx * side, a + clamp(side / 95, -0.95, 0.95) + state.rng.range(-0.16, 0.16), ring ? { aim, ...up, ...ring, orbit: ring.orbit + (i % 3) * 13 } : { aim, ...up });
     if (fish) list.push(fish);
   }
   if (list.length) emit(state, 'voySchool', { x: at.x, y: at.y, n: list.length, shape, a });
@@ -491,9 +511,10 @@ export function voyLure(state, n, a) {
 
 // 센 적 하나가 a 쪽에서 들어온다. rise = 화면 안에서 떠오른다(등대에서 rise.r만큼 떨어진 자리)
 export function voyEnter(state, kind, a, { out = 70, shift = 0, rise = null, ...extra } = {}) {
-  let { x, y } = voyEdge(state, a, out);
-  x += -Math.sin(a) * shift;
-  y += Math.cos(a) * shift;
+  const edge = voyEdge(state, a, out);
+  let x = edge.x - Math.sin(a) * shift;
+  let y = edge.y + Math.cos(a) * shift;
+  if (edge.rise && !rise) Object.assign(extra, { riseAt: state.t + 1.1, airborne: true });
   if (rise) {
     x = VOYAGE.home.x + Math.cos(a) * rise.r - Math.sin(a) * shift;
     y = VOYAGE.home.y + Math.sin(a) * rise.r * 1.2 + Math.cos(a) * shift;

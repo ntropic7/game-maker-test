@@ -28,6 +28,16 @@ function vwMoor(box, dt) {
   shellPush(box, 16);
 }
 
+// 거북은 바위를 비켜 간다: 거북이 갈 길에 든 바위는 가까워질수록 옆으로 벌어진다(거북이 내 배를 따라 비스듬히 갈 때도 바위를 들이받지 않는다)
+function vwSkirt(rock, dt) {
+  const dx = rock.x - SEA_HOME.x;
+  const dy = rock.y - SEA_HOME.y;
+  const near = VOYAGE.shell.rx + rock.r + 26;
+  if (Math.abs(dx) >= near || dy < -380 || dy > 130) return;
+  const step = Math.min(near - Math.abs(dx), 150 * dt);
+  rock.x += (dx < 0 ? -1 : 1) * step;
+}
+
 // ── 바다가 흘러온다 ──
 function vwFlow(state, dt) {
   const { voyage } = state;
@@ -36,7 +46,7 @@ function vwFlow(state, dt) {
   voyage.seaX += dx;
   voyage.seaY += dy;
   voyage.trip += Math.hypot(dx, dy);
-  for (const rock of voyage.rocks) { rock.x += dx; rock.y += dy; }
+  for (const rock of voyage.rocks) { rock.x += dx; rock.y += dy; if (!rock.soft && !rock.fork) vwSkirt(rock, dt); }
   for (const villager of state.lost) {
     if (villager.seal) { vwMoor(villager, dt); continue; }
     if (!villager.afloat && villager.status !== 'dropped' && villager.status !== 'hiding') continue;
@@ -94,7 +104,7 @@ function vwWhirls(state, dt) {
   const { voyage, player } = state;
   const spec = VOYAGE_WATER.whirl;
   for (const pit of voyage.rocks) {
-    if (pit.kind !== 'whirl' || pit.y < SEA_HOME.y - VOYAGE.view.h - 200) continue;
+    if (pit.kind !== 'whirl' || pit.y < voyage.cam.y - voyage.view.h - 200) continue;
     if (Math.hypot(pit.x - player.x, (pit.y - player.y) / 0.8) < spec.eye + 10) hurtPlayer(state, 'whirl');
     for (const villager of state.lost) {
       if (villager.seal) continue;
