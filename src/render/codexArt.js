@@ -25,6 +25,27 @@ const cdxStamp = (g, canvas, w, h, ox, oy) => g.drawImage(canvas, -ox, -oy, w, h
 // v0.38 돌거북과 등대 · 등대에서 뻗는 불빛
 const cdxTurtle = (g, stage) => { g.fillStyle = 'rgba(226,250,248,0.3)'; g.beginPath(); g.ellipse(0, 4, 118, 96, 0, 0, TAU); g.fill(); txPaint(g, stage); g.translate(0, 2); prDrawTower(g); };
 const cdxBeam = g => { for (const [half, color] of [[46, 'rgba(255,196,84,0.4)'], [27, 'rgba(255,232,150,0.75)']]) { g.fillStyle = color; g.beginPath(); g.moveTo(0, -122); g.lineTo(150, -78 - half); g.lineTo(150, -78 + half); g.lineTo(0, -110); g.closePath(); g.fill(); } };
+// v0.40 설명서 "화면 보는 법": 판 안의 표시(aimFx.js)와 같은 모양 · 같은 색
+const cdxSelf = g => {
+  g.save(); g.scale(0.92, 0.92); heroDrawPio(g, 1, false, null, false, ''); g.restore();
+  for (const [r, w, color] of [[9, 6.4, 'rgba(20,10,26,0.82)'], [9, 3, '#57e6ff']]) { g.strokeStyle = color; g.lineWidth = w; g.beginPath(); g.arc(0, -6, r, 0, TAU); g.stroke(); }
+  g.fillStyle = '#eafcff'; g.beginPath(); g.arc(0, -6, 4, 0, TAU); g.fill();
+};
+const cdxRed = g => {
+  g.lineWidth = 3.2; g.strokeStyle = '#ff4b46';
+  g.fillStyle = 'rgba(220,40,44,0.55)'; g.beginPath(); g.ellipse(-11, 9, 21, 18, 0, 0, TAU); g.fill(); g.stroke();
+  g.save(); g.translate(13, -17); g.rotate(-0.5); g.fillRect(-26, -8, 52, 16); g.strokeRect(-26, -8, 52, 16);
+  g.strokeStyle = '#ffd9d4'; g.lineWidth = 2.6; for (const x of [-15, -2, 11]) { g.beginPath(); g.moveTo(x + 5, -4.6); g.lineTo(x, 0); g.lineTo(x + 5, 4.6); g.stroke(); } g.restore();
+  for (const [x, y, a] of [[16, 20, 0.5], [25, 7, 0.1]]) { g.save(); g.translate(x, y); g.rotate(a); g.fillStyle = '#fff1e2'; g.strokeStyle = '#ff3b3b'; g.lineWidth = 2.6; g.beginPath(); g.ellipse(0, 0, 8, 4.4, 0, 0, TAU); g.fill(); g.stroke(); g.restore(); }
+};
+const cdxAim = g => {
+  cdxBoss(g, 'kingBurr');
+  g.lineJoin = 'miter'; g.lineCap = 'butt';
+  for (const [w, color] of [[17, 'rgba(20,10,26,0.82)'], [9, '#ffd24a']]) {
+    g.strokeStyle = color; g.lineWidth = w;
+    for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const x = sx * 70; const y = -66 + sy * 66; g.beginPath(); g.moveTo(x - sx * 34, y); g.lineTo(x, y); g.lineTo(x, y - sy * 34); g.stroke(); }
+  }
+};
 const cdxBoss = (g, kind, over = {}) => { const p = baPose({ s: 1, time: 0.8, shadow: 1, ...over }); drawBossBody(g, kind, p); drawBossGlow(g, kind, p, 1); };
 // [보이는 원의 가운데 x, y, 반지름(판 단위, 발밑이 0), 배경, 그리기]
 const CDX_ART = Object.freeze({
@@ -83,6 +104,9 @@ const CDX_ART = Object.freeze({
   float: [0, -16, 34, 'sea', g => { smTubBack(g); cdxPerson(g, 0, -1, 0.92, 2, null, 'cheer'); smTubFront(g); }], // 물에 빠진 주민(함지박)
   // 결과 화면의 무기별 피해에서 무기가 아닌 것(등대 · 주민은 위의 그림을 쓴다)
   flash: [0, 0, 26, 'ember', g => cdxStamp(g, vxBoomFrames('#ffcf6a')[1], 52, 52, 26, 26)],
+  signSelf: [0, -32, 40, 'night', cdxSelf],
+  signRed: [2, 0, 36, 'night', cdxRed],
+  signAim: [0, -66, 88, 'night', cdxAim],
   // 설명서의 마을 쪽
   coin: [0, 0, 15, 'dusk', g => { for (const [x, y, s] of [[-6.4, 1.6, 0.8], [6.6, 2, 0.8], [0, -1.6, 1.15]]) g.drawImage(itCoinSprite(), x - 9 * s, y - 9 * s, 18 * s, 18 * s); }],
   training: [3, -34, 39, 'leaf', g => heroDrawPio(g, 1, false, null, false, '')],

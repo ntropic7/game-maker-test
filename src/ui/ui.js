@@ -1624,7 +1624,7 @@ export function createUI(root, handlers) {
   // 하네스처럼 없으면 빈 값(스위치 없음). 시작 화면 도감 줄 · 멈춤의 "도감" · 설명서 머리의 "도감"이 모두 이 판을 연다
   function openCodex(profile, origin, char = null) {
     const meetOn = typeof handlers.meetOn === 'function' ? Boolean(handlers.meetOn()) : undefined;
-    openPanel({ kind: 'codex', title: '도감', glyph: 'book', body: uiCodexView(profile, { seen: handlers.meetSeen?.() || {}, char: char || titleChar || run.char || 'pio', meetOn, fusions: uiKitCodexFusions(profile && profile.found), items: uiKitCodexItems(profile && profile.found) }), origin });
+    openPanel({ kind: 'codex', title: '도감', glyph: 'book', body: uiCodexView(profile, { seen: handlers.meetSeen?.() || {}, guided: handlers.guideSeen?.() || {}, char: char || titleChar || run.char || 'pio', meetOn, fusions: uiKitCodexFusions(profile && profile.found), items: uiKitCodexItems(profile && profile.found) }), origin });
     const toggle = codex.querySelector('#codex-meet-toggle');
     if (toggle) toggle.addEventListener('click', () => {
       const value = toggle.getAttribute('aria-checked') !== 'true';
@@ -1648,7 +1648,7 @@ export function createUI(root, handlers) {
   // ── 소리 설정 스위치 ──
   // v0.23 처음 보는 것 설명(카드) 켜기/끄기: main.js가 settings.meet을 줄 때만(하네스는 옛 네 칸)
   function switchesBlock(settings) {
-    const list = [['music', '음악'], ['sfx', '효과음'], ['shake', '화면 흔들림'], ['vibrate', '진동'], ...('numbers' in settings ? [['numbers', '피해 숫자']] : []), ...('meet' in settings ? [['meet', '새 몬스터 안내']] : [])];
+    const list = [['music', '음악'], ['sfx', '효과음'], ['shake', '화면 흔들림'], ['vibrate', '진동'], ...('numbers' in settings ? [['numbers', '피해 숫자']] : []), ...('meet' in settings ? [['meet', '처음 보는 것 안내']] : [])];
     return `<div class="switches">
       ${list.map(([key, label]) => `
         <button class="switch" type="button" role="switch" data-toggle="${key}" aria-checked="${Boolean(settings[key])}">

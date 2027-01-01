@@ -9,6 +9,7 @@ import { ICONS, UI_ICON_ALIAS, icon, faceSvg } from './icons.js';
 import { picHas } from './paintIcons.js';
 import { GROWTH_COPY } from '../core/growthCopy.js';
 import { EMBER_BY_ID } from '../core/embers.js';
+import { GUIDE, GUIDE_BOOK } from '../core/guide.js';
 // v0.23 처음 보는 것 카드와 도감이 한 표를 읽는다(PM 추가 지시 1: 새 도감 화면을 만들지 않고 이 도감에 잇는다)
 import { UI_MEET_CARDS, UI_MEET_RULE_ORDER, uiMeetCard, uiMeetLit, uiMeetArt } from './meetCards.js';
 
@@ -597,13 +598,21 @@ export const uiFoundLine = counts => `진화 ${counts.evolutions.lit}/${counts.e
 // - "규칙과 물건" 칸을 하나 더한다(사람 · 등대 · 규칙 · 물건 · 판 중 사건).
 // - 몬스터 칸은 한 줄씩: 만난 것은 이름 · 무엇 · 어떻게(카드와 같은 글), 못 만난 것은 "???" · "아직 못 만났어".
 //   만났다 = 프로필 기록(found.monsters, 지난 판에 쓰러뜨림) 또는 본 카드(opts.seen). 규칙은 본 카드 또는 프로필 흔적(meetCards.uiMeetLit).
-// opts: seen(본 카드 { 열쇠: true }) · char(어떻게 줄을 고를 캐릭터) · meetOn(처음 보는 것 설명 켜짐, 있으면 칸 머리에 스위치)
-function uiCodexMeetRow(key, cat, fallbackName = '', fallbackIcon = 'moth') {
+// opts: seen(본 카드 { 열쇠: true }) · guided(안내를 본 보스 공격, guidePlay.seen) · char(어떻게 줄을 고를 캐릭터) · meetOn(처음 보는 것 설명 켜짐, 있으면 칸 머리에 스위치)
+function uiCodexMeetRow(key, cat, fallbackName = '', fallbackIcon = 'moth', more = '') {
   const card = uiMeetCard(key);
   const name = card ? card.name : fallbackName;
   const art = card ? uiMeetArt(card) : icon(fallbackIcon);
   const lines = card ? `<span class="cx-what">${uiEsc(card.what)}</span>${card.how ? `<span class="cx-how">${uiEsc(card.how)}</span>` : ''}` : '';
-  return `<li class="cx-item cx-row lit cat-${cat}" data-meet="${uiEsc(key)}"><i class="cx-glyph" aria-hidden="true">${art}</i><span class="cx-text"><b>${uiEsc(name)}</b>${lines}</span></li>`;
+  return `<li class="cx-item cx-row lit cat-${cat}" data-meet="${uiEsc(key)}"><i class="cx-glyph" aria-hidden="true">${art}</i><span class="cx-text"><b>${uiEsc(name)}</b>${lines}</span>${more}</li>`;
+}
+// v0.40 보스 칸: 겪어 본 공격마다 무엇이 오나 · 어떻게 피하나(판에서 처음 나올 때 뜨는 안내와 같은 글, core/guide.js). 못 본 공격은 수만 센다
+function uiCodexMoves(kind, guided) {
+  const ids = GUIDE_BOOK[kind];
+  if (!ids) return '';
+  const seen = ids.filter(id => guided[id]);
+  if (!seen.length) return '';
+  return `<details class="cx-moves"><summary>공격과 피하는 법 <small>${seen.length}/${ids.length}</small></summary><ul>${seen.map(id => `<li><span>${uiEsc(GUIDE[id].what)}</span><b>${uiEsc(GUIDE[id].order)}</b></li>`).join('')}</ul></details>`;
 }
 // 못 본 것은 줄을 차지하지 않고 물음표 칩으로만 센다
 const uiCodexRest = n => (n > 0 ? `<li class="cx-rest" aria-label="못 본 것 ${n}">${Array.from({ length: n }, () => `<i aria-hidden="true">${icon('question')}</i>`).join('')}</li>` : '');
@@ -626,7 +635,7 @@ export function uiCodexView(profile, opts = {}) {
   // 마을마다 묶는다: 아직 못 만난 수가 마을별로 보여야 다음에 갈 데가 생긴다
   const monsters = MONSTER_GROUPS.map(({ id, kinds }) => {
     const lit = kinds.filter(meet.monsters.isLit);
-    const rows = lit.map(kind => uiCodexMeetRow(kind, 'monster', MONSTER_NAMES[kind] || kind, uiIconName(kind) || 'moth')).join('') + uiCodexRest(kinds.length - lit.length);
+    const rows = lit.map(kind => uiCodexMeetRow(kind, 'monster', MONSTER_NAMES[kind] || kind, uiIconName(kind) || 'moth', uiCodexMoves(kind, opts.guided || {}))).join('') + uiCodexRest(kinds.length - lit.length);
     return `<li class="kx-group" data-village="${id}"><span class="cx-char">${id === 'any' ? '모든 마을' : uiEsc(nightName(id))} ${lit.length}/${kinds.length}</span><ul class="cx-list">${rows}</ul></li>`;
   }).join('');
   const rec = (profile && profile.records) || {};
@@ -640,7 +649,7 @@ export function uiCodexView(profile, opts = {}) {
   }).join('');
   // 처음 보는 것 설명 켜기/끄기(판 밖에서도 바꿀 수 있게. 멈춤 설정과 같은 값)
   const toggle = typeof opts.meetOn === 'boolean'
-    ? `<button class="switch cx-meet-switch" id="codex-meet-toggle" type="button" role="switch" data-meet-toggle="1" aria-checked="${opts.meetOn}"><span>새 몬스터 안내</span><i class="knob" aria-hidden="true"></i></button>`
+    ? `<button class="switch cx-meet-switch" id="codex-meet-toggle" type="button" role="switch" data-meet-toggle="1" aria-checked="${opts.meetOn}"><span>처음 보는 것 안내</span><i class="knob" aria-hidden="true"></i></button>`
     : '';
   return `<section class="cx-block" data-codex="records"><h3 class="cx-head">기록</h3>
       <div class="records" aria-label="기록">

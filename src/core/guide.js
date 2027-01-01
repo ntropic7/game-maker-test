@@ -78,6 +78,16 @@ export const GUIDE = Object.freeze({
   beams: gdRow('빛줄기 둘이 양쪽에서 모여듭니다', '이무기 머리 바로 아래로 가세요', 'go', 2.5, ['beam']),
 });
 
+// 도감의 보스 칸: 겪어 본 공격과 피하는 법(bag.js). 보스마다 나오는 공격의 차례
+export const GUIDE_BOOK = Object.freeze({
+  kingBurr: Object.freeze(['roll', 'nova', 'spiral', 'leap', 'rolls', 'burrRain', 'shadows', 'thorns']),
+  queenSpider: Object.freeze(['lash', 'fan', 'brood', 'swing', 'eggs', 'pounce', 'jail']),
+  beetle: Object.freeze(['charge', 'stone', 'stun', 'ash', 'wings', 'starRows', 'fireRun', 'quake']),
+  kingCrab: Object.freeze(['grip', 'slam', 'barrels', 'sweep', 'surge', 'dash']),
+  kingOcto: Object.freeze(['wrap', 'slap', 'pillars', 'ink', 'whirl']),
+  imugi: Object.freeze(['lunge', 'pass', 'spit', 'thunder', 'coil', 'beams']),
+});
+
 // ── 사건 → 열쇠 ──
 const GD_WARN = Object.freeze({
   shadowRoll: 'shadows', blade: 'wings', burrDrop: 'burrRain', webSnap: 'jail', starRow: 'starRows', quake: 'quake', queenSwing: 'swing',

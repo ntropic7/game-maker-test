@@ -7,7 +7,8 @@ import { STEP, chooseCard, drainEvents, startNight, stepNight } from '../../src/
 import { BOSSES, BOSS_SPECIAL } from '../../src/core/config.js';
 import { spawnBoss } from '../../src/core/boss.js';
 import { emberOpenIds } from '../../src/core/embers.js';
-import { GUIDE, guideFor, guideLive, guideOf, guideOpen, guideSpot, guideWatch } from '../../src/core/guide.js';
+import { GUIDE, GUIDE_BOOK, guideFor, guideLive, guideOf, guideOpen, guideSpot, guideWatch } from '../../src/core/guide.js';
+import { uiCodexView } from '../../src/ui/bag.js';
 import { spawnMidboss } from '../../src/core/midboss.js';
 import { callTwisters, twisterAt } from '../../src/core/twister.js';
 import { voyBossSpawn } from '../../src/core/voyageBoss.js';
@@ -289,4 +290,18 @@ test('알 · 석등 · 떨어진 별은 눈에 띄면 알려 준다', () => {
   assert.equal(guideWatch(state), 'pieceLand');
   const g = guideOpen(state, 'pieceLand', null);
   assert.deepEqual({ x: guideSpot(state, g).x, y: guideSpot(state, g).y }, { x: 800, y: 1300 });
+});
+
+test('도감의 보스 칸: 안내가 있는 보스 공격은 모두 어느 한 보스의 칸에 있고, 겪은 공격만 글로 보인다', () => {
+  const ids = Object.values(GUIDE_BOOK).flat();
+  assert.equal(new Set(ids).size, ids.length, '한 공격은 한 보스의 것');
+  const shared = ['red', 'star', 'twister', 'pieceLand', 'pieceSea', 'wave']; // 하늘이 하는 일
+  assert.deepEqual([...ids, ...shared].sort(), Object.keys(GUIDE).sort());
+  const profile = { found: { monsters: { kingBurr: 1, imugi: 1 } } };
+  const view = uiCodexView(profile, { guided: { roll: 1, nova: 2 } });
+  const row = view.slice(view.indexOf('data-meet="kingBurr"'), view.indexOf('</details>'));
+  assert.match(row, /공격과 피하는 법 <small>2\/8<\/small>/);
+  for (const id of ['roll', 'nova']) assert.ok(row.includes(GUIDE[id].what) && row.includes(GUIDE[id].order), id);
+  assert.ok(!row.includes(GUIDE.leap.what), '못 본 공격은 적지 않는다');
+  assert.equal(view.split('cx-moves').length - 1, 1, '겪은 공격이 없는 보스에는 칸이 없다');
 });

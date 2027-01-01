@@ -3267,7 +3267,7 @@ const V22_PROFILE = {
 };
 const v22Profile = (page, extra = {}) => page.evaluate(({ h, p, e }) => window.makeProfile(h, { ...p, ...e, meta: { ...p.meta, ...(e.meta || {}) } }), { h: V22_HISTORY, p: V22_PROFILE, e: extra });
 
-test('순수 함수(v0.22): 작가 v22 글(없으면 같은 사본) · 설명서 7쪽 · 강화 계약(임시 대체) · 판 기록 · 짧은 기록 복사 · 별 테두리 · 시험 칸 · 설명 카드', async () => {
+test('순수 함수(v0.22): 작가 v22 글(없으면 같은 사본) · 설명서 8쪽 · 강화 계약(임시 대체) · 판 기록 · 짧은 기록 복사 · 별 테두리 · 시험 칸 · 설명 카드', async () => {
   const { uiV22Text } = await import('../src/ui/v22copy.js');
   const { uiManualPages, UI_MANUAL_PAGES } = await import('../src/ui/manual.js');
   const stub = await import('../src/growth.js'); // v0.22 병합: 임시 대체(growthStub.js)를 지우고 Core-M growth.js를 쓴다
@@ -3284,12 +3284,12 @@ test('순수 함수(v0.22): 작가 v22 글(없으면 같은 사본) · 설명서
   assert.equal(uiV22Text('records.rescued', { n: 63 }), '구출 63명');
   assert.equal(uiV22Text('trial.got', { weapon: '회전 등불' }), '회전 등불 획득!');
   assert.equal(uiV22Text('없는.키'), '');
-  // 설명서(manual.js) 일곱 쪽(v0.31 등대 지키기 · v0.38 바다 건너기), 쪽마다 두세 줄(v0.30: 줄 수와 길이를 억지로 맞추지 않는다), 껍데기 · 포획자 없음
+  // 설명서(manual.js) 여덟 쪽(v0.31 등대 지키기 · v0.38 바다 건너기 · v0.40 화면 보는 법), 쪽마다 두세 줄(v0.30: 줄 수와 길이를 억지로 맞추지 않는다), 껍데기 · 포획자 없음
   const pages = uiManualPages();
-  assert.equal(pages.length, 7);
-  assert.deepEqual(pages.map(p => p.title), ['주민 구하기', '한꺼번에 데려가기', '보스', '무기 진화', '등대 지키기', '바다 건너기', '마을']);
+  assert.equal(pages.length, 8);
+  assert.deepEqual(pages.map(p => p.title), ['주민 구하기', '한꺼번에 데려가기', '화면 보는 법', '보스', '무기 진화', '등대 지키기', '바다 건너기', '마을']);
   for (const page of pages) assert.ok(page.lines.length >= 2 && page.lines.length <= 4 && page.lines.every(line => line.length <= 70), `${page.title} ${page.lines.length}줄`);
-  assert.equal(UI_MANUAL_PAGES.length, 7);
+  assert.equal(UI_MANUAL_PAGES.length, 8);
   assert.doesNotMatch(JSON.stringify(pages), /껍데기|망태|포획/);
   assert.match(pages[0].lines.join(' '), /구출 목표를 채우고 누리까지 데려오면 클리어/, '클리어 조건(PM 추가 지시 2)');
   // 별마다 바뀌는 것(v0.36): 값은 META.forge에서 읽고, ★3은 무기마다 다르다
@@ -3485,7 +3485,7 @@ for (const [width, height] of [[320, 568], [412, 915]]) {
       assert.equal(await page.evaluate(() => window.ui.panelOpen()), 'manual');
       assert.equal(await t('#codex-title'), '설명서');
       const seen = [];
-      for (let i = 0; i < 7; i++) {
+      for (let i = 0; i < 8; i++) {
         seen.push(await page.evaluate(() => ({
           page: document.querySelector('#manual').dataset.page, title: document.querySelector('#manual-title').textContent.replace(/\s+/g, ' ').trim(),
           lines: document.querySelectorAll('.mn-lines li').length, icons: document.querySelectorAll('.mn-icons .mn-icon :is(svg, img)').length,
@@ -3496,21 +3496,21 @@ for (const [width, height] of [[320, 568], [412, 915]]) {
         for (const r of list) assert.ok(!r.missing && r.y >= -0.5 && r.bottom <= height + 0.5 && r.x >= -0.5 && r.right <= width + 0.5, `${i + 1}쪽 ${r.sel} 화면 안 ${JSON.stringify(r)}`);
         for (const r of list.slice(1)) assert.ok(r.h >= 44, `${r.sel} 높이 ${r.h}`);
         assert.deepEqual(await overflowX(page), [], `${i + 1}쪽 가로 넘침`);
-        if (i < 6) await page.click('#manual-next');
+        if (i < 7) await page.click('#manual-next');
       }
-      assert.deepEqual(seen.map(s => s.title), ['1주민 구하기', '2한꺼번에 데려가기', '3보스', '4무기 진화', '5등대 지키기', '6바다 건너기', '7마을']);
-      assert.deepEqual(seen.map(s => s.lines), [3, 3, 3, 3, 3, 3, 3], 'v0.32 데려가기 쪽에 단계마다 하트를 채우는 사람 수가 늘었다');
+      assert.deepEqual(seen.map(s => s.title), ['1주민 구하기', '2한꺼번에 데려가기', '3화면 보는 법', '4보스', '5무기 진화', '6등대 지키기', '7바다 건너기', '8마을']);
+      assert.deepEqual(seen.map(s => s.lines), [3, 3, 3, 3, 3, 3, 3, 3], 'v0.32 데려가기 쪽에 단계마다 하트를 채우는 사람 수가 늘었다');
       assert.ok(seen.every(s => s.icons === 3), '쪽마다 그림 셋');
-      assert.deepEqual(seen.map(s => s.count), ['1/7', '2/7', '3/7', '4/7', '5/7', '6/7', '7/7']);
-      assert.deepEqual(seen.map(s => s.dots.indexOf(true)), [0, 1, 2, 3, 4, 5, 6]);
-      assert.deepEqual([seen[0].prev, seen[0].next, seen[6].prev, seen[6].next], [true, false, false, true], '처음은 이전, 끝은 다음이 꺼진다');
+      assert.deepEqual(seen.map(s => s.count), ['1/8', '2/8', '3/8', '4/8', '5/8', '6/8', '7/8', '8/8']);
+      assert.deepEqual(seen.map(s => s.dots.indexOf(true)), [0, 1, 2, 3, 4, 5, 6, 7]);
+      assert.deepEqual([seen[0].prev, seen[0].next, seen[7].prev, seen[7].next], [true, false, false, true], '처음은 이전, 끝은 다음이 꺼진다');
       assert.doesNotMatch(await page.textContent('#codex'), /[→✓★●○♥✕]/);
       // 키보드 ← → 로도 넘긴다, 닫기 → 단추로 포커스
       await page.focus('#manual-prev');
       await page.keyboard.press('ArrowLeft');
-      assert.equal(await page.evaluate(() => document.querySelector('#manual').dataset.page), '5');
-      await page.keyboard.press('ArrowRight');
       assert.equal(await page.evaluate(() => document.querySelector('#manual').dataset.page), '6');
+      await page.keyboard.press('ArrowRight');
+      assert.equal(await page.evaluate(() => document.querySelector('#manual').dataset.page), '7');
       await page.click('#codex-close');
       assert.equal(await page.evaluate(() => window.ui.panelOpen()), null);
       assert.equal(await page.evaluate(() => document.activeElement?.id), 'manual-btn');
@@ -4016,6 +4016,88 @@ for (const [width, height] of [[320, 568], [412, 915]]) {
   });
 }
 
+// v0.40 처음 겪는 공격의 안내(오너 테스트 #16 "처음나오는 패턴은 어떻게 하라는 가이드는 있어야해"): 진짜 보스가 진짜로 공격할 때 뜨는가, 읽을 수 있는 자리인가, 한 번뿐인가
+for (const [width, height] of [[320, 568], [411, 829]]) {
+  test(`${width}×${height} 통합 공격 안내(v0.40): 보스가 처음 쓰는 공격이면 시간이 느려지고 무엇이 오는지 · 어떻게 하는지 두 줄이 보스 막대 아래에 뜬다 → 읽고 나면 작아지고 시간이 다시 흐른다 → 같은 공격에는 다시 뜨지 않는다`, async () => {
+    const env = await open({ width, height });
+    const { page } = env;
+    const guide = () => page.evaluate(() => window.__afterlight.guide());
+    const t = () => page.evaluate(() => window.__afterlight.state.t);
+    // 보스를 곁에 세우고 가시를 뿜게 한다(다른 공격은 미뤄 둔다)
+    const nova = () => page.evaluate(() => {
+      const s = window.__afterlight.state;
+      const b = s.director.midboss;
+      s.hazards.length = 0;
+      if (s.enemyShots) s.enemyShots.length = 0;
+      for (const key of ['chargeCd', 'spiralCd', 'leapCd', 'spCd']) b[key] = 99;
+      Object.assign(b, { state: 'walk', timer: 0, novaCd: 0, x: s.player.x, y: s.player.y - 190, hp: b.maxHp });
+    });
+    try {
+      await page.evaluate(() => {
+        const a = window.__afterlight;
+        a.setCine(false);
+        a.guideClear();
+        a.setGuide(true);
+        a.start({ seed: 11, firstNight: false, night: 'orchard', step: 1, anyStep: true, event: 'none' });
+      });
+      await page.waitForFunction(() => window.__afterlight.state.phase === 'cards', null, { timeout: 8000 });
+      await page.evaluate(() => window.__afterlight.card(0));
+      await page.waitForFunction(() => window.__afterlight.state.phase === 'playing', null, { timeout: 8000 });
+      await page.evaluate(() => {
+        const a = window.__afterlight;
+        a.debug.boss('kingBurr');
+        window.__keep = setInterval(() => { const s = a.state; if (!s) return; s.player.hearts = s.player.maxHearts; s.lighthouse.hp = s.lighthouse.maxHp; if (s.phase === 'cards') a.card(0); }, 60);
+      });
+      await page.waitForFunction(() => { const b = window.__afterlight.state.director.midboss; return b && !b.dead && b.state !== 'enter'; }, null, { timeout: 12000 });
+      await nova();
+      await page.waitForFunction(() => window.__afterlight.guide().open === 'nova', null, { timeout: 8000 });
+      await page.waitForTimeout(260);
+      const t0 = await t();
+      const at0 = Date.now();
+      const view = await page.evaluate(() => {
+        const box = sel => { const r = document.querySelector(sel).getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left, right: r.right, h: r.height }; };
+        return {
+          hidden: document.querySelector('#guide-band').hidden, what: document.querySelector('.gb-what').textContent, order: document.querySelector('.gb-order').textContent,
+          size: parseFloat(getComputedStyle(document.querySelector('.gb-order')).fontSize), band: box('#guide-band'), boss: box(document.querySelector('#midboss-row').hidden ? '#boss-row' : '#midboss-row'), on: document.querySelector('#hud').classList.contains('guide-on'),
+        };
+      });
+      assert.deepEqual([view.hidden, view.on, view.what, view.order], [false, true, '가시가 사방으로 날아옵니다', '가시와 가시 사이로 피하세요']);
+      assert.ok(view.size >= 19, `할 일은 크게 ${view.size}px`);
+      assert.ok(view.band.left >= 0 && view.band.right <= width && view.band.top >= view.boss.bottom - 1 && view.band.bottom <= height * 0.45, `보스 막대 아래, 화면 위쪽 ${JSON.stringify(view)}`);
+      assert.deepEqual(await overflowX(page), [], '가로 넘침');
+      const open1 = await guide();
+      assert.ok(open1.slow && open1.spot, '읽는 동안 느려지고, 갈 곳을 가리킨다');
+      await page.waitForTimeout(500);
+      const ran = ((await t()) - t0) / ((Date.now() - at0) / 1000);
+      assert.ok(ran < 0.35, `읽는 동안 판은 거의 서 있다(${ran.toFixed(2)}배)`);
+      // 읽고 나면 큰 줄만 작게 남고 시간이 다시 흐른다
+      await page.waitForFunction(() => document.querySelector('#guide-band').classList.contains('small'), null, { timeout: 6000 });
+      await page.waitForFunction(() => document.querySelector('#guide-band').hidden, null, { timeout: 15000 });
+      assert.equal(await page.evaluate(() => document.querySelector('#hud').classList.contains('guide-on')), false);
+      const seen = (await guide()).seen;
+      // 같은 공격을 다시 한다: 맞지 않았다면 다시 안내하지 않는다(보는 동안 하트를 채우므로 맞은 기록은 지운다)
+      if (seen.nova === 1) {
+        await page.evaluate(() => { const raw = JSON.parse(localStorage.getItem('afterlight-guide-v1')); window.__owed = raw.owed; });
+        const owed = await page.evaluate(() => Boolean(window.__owed && window.__owed.nova));
+        if (!owed) {
+          await nova();
+          await page.waitForTimeout(1500);
+          assert.notEqual((await guide()).open, 'nova', '같은 공격에는 다시 뜨지 않는다');
+        }
+      }
+      // "처음 보는 것 안내"를 끄면 안내도 없다
+      await page.evaluate(() => { const a = window.__afterlight; clearInterval(window.__keep); a.guideClear(); a.setMeet(false); });
+      await page.evaluate(() => { window.__keep = setInterval(() => { const s = window.__afterlight.state; s.player.hearts = s.player.maxHearts; if (s.phase === 'cards') window.__afterlight.card(0); }, 60); });
+      await nova();
+      await page.waitForTimeout(1500);
+      assert.deepEqual([(await guide()).open, await page.evaluate(() => document.querySelector('#guide-band').hidden)], [null, true], '꺼 두면 뜨지 않는다');
+      assert.deepEqual(env.errors, []);
+    } finally {
+      await env.close();
+    }
+  });
+}
+
 for (const [width, height] of [[320, 568], [412, 915], [749, 702]]) {
   test(`${width}×${height} 통합 처음 보는 것(v0.24): 첫 판은 카드 없이 할 일 줄로 이끈다 · 보통 판에서 특수몹(꼬리물이)이 화면에 들면 판이 멈추고 카드가 진짜 그 적을 가리킨다 → "알겠어"(0.5초 뒤)로 다시 흐른다 · 같은 프로필은 두 번 안 뜬다 · 보스 · 보통 적 · 규칙은 카드가 없다 · 설정을 끄면 안 뜬다`, async () => {
     const env = await open({ width, height }, { meet: true });
@@ -4112,14 +4194,14 @@ for (const [width, height] of [[320, 568], [412, 915], [749, 702]]) {
       assert.ok(!(await meetState()).queue.includes('biter'));
       // 보스 · 보이는 대로 피하는 적 · 규칙은 카드가 없다(코어가 알려도 줄에 서지 않는다)
       for (const key of ['kingBurr', 'beetle', 'enrage', 'lump', 'moth', 'goal', 'lost']) assert.equal(await page.evaluate(k => window.__afterlight.debug.meet(k), key), false, `${key}: 카드 없음`);
-      // 설정을 끄면 안 뜬다: 멈춤 → 설정 → 새 몬스터 안내
+      // 설정을 끄면 안 뜬다: 멈춤 → 설정 → 처음 보는 것 안내
       // (다른 카드가 떠 있어도) Esc로 멈춘다: 멈춤 화면은 카드 위에 뜬다
       await page.keyboard.press('Escape');
       assert.ok(await visible(page, '.pause-sheet'));
       await page.click('#tab-set');
       const sw = '[data-toggle="meet"]';
       assert.equal(await page.getAttribute(sw, 'aria-checked'), 'true');
-      assert.match(await page.textContent(sw), /새 몬스터 안내/);
+      assert.match(await page.textContent(sw), /처음 보는 것 안내/);
       const swRect = (await rects(page, [sw]))[0];
       assert.ok(swRect.h >= 44, `스위치 ${JSON.stringify(swRect)}`);
       await page.click(sw);
