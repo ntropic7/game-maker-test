@@ -469,7 +469,7 @@ const VOYAGE_RANK = Object.freeze({ saved: 190 });
 // soak = 1초에 이 몫보다 많이 들어오는 피해는 크게 줄인다(순식간에 녹지 않게. damage.soakBoss). deck = 차례로 쓰는 공격, deck2 = 반쯤 다친 뒤
 // 등대를 치는 공격(grip · wrap · lunge)은 힘을 모으는 동안 weak만큼(최대 체력의 몫) 맞으면 끊긴다: 끊기면 stun초 휘청인다
 const VOYAGE_BOSS = Object.freeze({
-  kingCrab: Object.freeze({ hp: 6000, soak: 0.031, radius: 92, size: 1.62, y: -312, cam: -150, sway: 96, touch: 92, enter: 2.2, gap: 0.95, enrage: 46,
+  kingCrab: Object.freeze({ hp: 6700, soak: 0.0285, radius: 92, size: 1.62, y: -312, cam: -150, sway: 96, touch: 92, enter: 2.2, gap: 0.95, enrage: 46,
     deck: Object.freeze(['slam', 'grip', 'barrels', 'slam', 'sweep', 'grip', 'surge', 'slam', 'dash']), deck2: Object.freeze(['grip', 'slam', 'barrels', 'dash', 'grip', 'sweep', 'slam', 'surge']),
     grip: Object.freeze({ warn: 1.7, weak: 0.045, hold: 2.6, bite: 3, stun: 2.4 }),
     slam: Object.freeze({ warn: 0.98, again: 0.72, r: 78, reach: 520, stuck: 0.9, lead: 0.3 }),
@@ -484,7 +484,7 @@ const VOYAGE_BOSS = Object.freeze({
     pillars: Object.freeze({ warn: 0.86, n: 5, every: 0.36, r: 46 }),
     ink: Object.freeze({ dur: 3.4, squids: 4 }),
     spin: Object.freeze({ sink: 0.6, warn: 1.25, r: 210, arms: 3, len: 250, half: 22, from: 0, turn: 0.62, time: 5.2, back: 0.8 }) }),
-  imugi: Object.freeze({ hp: 60000, soak: 0.0205, radius: 84, size: 1.4, y: -268, cam: -206, sway: 90, touch: 82, enter: 2.6, gap: 0.8, enrage: 62,
+  imugi: Object.freeze({ hp: 62000, soak: 0.0205, radius: 84, size: 1.4, y: -268, cam: -206, sway: 90, touch: 82, enter: 2.6, gap: 0.8, enrage: 62,
     deck: Object.freeze(['lunge', 'pass', 'spit', 'lunge', 'thunder', 'coil', 'spit', 'beams']), deck2: Object.freeze(['lunge', 'pass', 'beams', 'lunge', 'thunder', 'coil', 'pass', 'spit', 'surge']),
     lunge: Object.freeze({ warn: 1.9, again: 1.4, weak: 0.04, bite: 11, stun: 2.8 }),
     pass: Object.freeze({ sink: 0.55, warn: 1.1, again: 0.95, from: 480, len: 1000, half: 52, run: 1.05, tail: 520, stun: 1 }),
@@ -708,7 +708,7 @@ const ENEMIES = Object.freeze({
   // 목표는 피오 preferNear 안(화면 근처)의 길 잃은 주민을 먼저 고른다: 보지도 못한 곳에서 채 가지 않게(없으면 줄 꼬리, 그다음 먼 주민).
   owl: { hp: 60, speed: 85, radius: 14, carrySpeed: 55, mark: 0.9, markR: 24, reach: 12, edgeOut: 40, retry: 1.2, hang: 18, preferNear: 420 },
   // 중간 보스 왕밤송이(적 목록 안의 특별한 적, 패턴은 MIDBOSS)
-  kingBurr: { hp: 1950, speed: 60, radius: 54 }, // v0.27 몸집 36 → 54(오너 테스트 #7 웅장함). // v0.21 QA(docs/qa/afterlight-v021-balance.md): 1800 → 1400(2:50 등장 뒤 3:40 막 쉼표 전에 쓰러지게). v0.22 QA 2차(docs/qa/afterlight-v022-balance.md): 1400 → 2600(껍데기 깨기 12% × 3 · 머금기로 왕밤송이전 13~43초 → 목표 40~80초). v0.23(docs/qa/afterlight-v023-balance.md): 2600 → 1700(껍데기 깨기 12% × 3이 빠지자 중반 왕밤송이전이 50초였다 → 29초, 목표 25~40초, 오너 '피로감')
+  kingBurr: { hp: 2200, speed: 60, radius: 54 }, // v0.27 몸집 36 → 54(오너 테스트 #7 웅장함). // v0.21 QA(docs/qa/afterlight-v021-balance.md): 1800 → 1400(2:50 등장 뒤 3:40 막 쉼표 전에 쓰러지게). v0.22 QA 2차(docs/qa/afterlight-v022-balance.md): 1400 → 2600(껍데기 깨기 12% × 3 · 머금기로 왕밤송이전 13~43초 → 목표 40~80초). v0.23(docs/qa/afterlight-v023-balance.md): 2600 → 1700(껍데기 깨기 12% × 3이 빠지자 중반 왕밤송이전이 50초였다 → 29초, 목표 25~40초, 오너 '피로감')
   // ── v0.21 10분 과수원 새 적(Core-R, docs/design/afterlight-v021-growth.md §3.2). 행동은 beasts.js, 수치는 가정치(QA 조정) ──
   // 체력 성장: hpGrowthFrom초부터 90초마다 hpGrowthPer90s씩(처음 나오는 순간은 설계 체력 그대로, 판이 깊어질수록 단단해진다).
   // 밤거미: 피오와 keepMin~keepMax를 지키다 spitRange 안이면 cooldown초마다 telegraph초 예고('aim') 뒤 거미줄 덩이를 피오가 갈 자리
@@ -738,7 +738,7 @@ const ENEMIES = Object.freeze({
   kingCrab: { hp: 1900, speed: 70, radius: 56 },
   kingOcto: { hp: 5600, speed: 46, radius: 60 },
   ...VOYAGE_ENEMIES, // 갯마을 바다의 적(수치 voyageTable.js, 움직임 voyageFoes.js)
-  queenSpider: { hp: 7000, speed: 54, radius: 58 }, // v0.27 몸집 40 → 58. // v0.21 QA(docs/qa/afterlight-v021-balance.md): 3500 → 5500(왕거미전 16~18초 → 20~45초). v0.22 QA 2차(docs/qa/afterlight-v022-balance.md): 5500 → 8500(중간 보스전 40~80초). v0.23(docs/qa/afterlight-v023-balance.md): 8500 → 6200(껍데기를 빼고 목표 30~45초. 마지막 측정 46초: 피오 54 · 다올 41 · 도담 37초. 더 내리면 중반 새벽이 위 끝을 넘는다)
+  queenSpider: { hp: 7300, speed: 54, radius: 58 }, // v0.27 몸집 40 → 58. // v0.21 QA(docs/qa/afterlight-v021-balance.md): 3500 → 5500(왕거미전 16~18초 → 20~45초). v0.22 QA 2차(docs/qa/afterlight-v022-balance.md): 5500 → 8500(중간 보스전 40~80초). v0.23(docs/qa/afterlight-v023-balance.md): 8500 → 6200(껍데기를 빼고 목표 30~45초. 마지막 측정 46초: 피오 54 · 다올 41 · 도담 37초. 더 내리면 중반 새벽이 위 끝을 넘는다)
 });
 
 const ENEMY_CAP = 200;
