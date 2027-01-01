@@ -27,7 +27,7 @@ import { weaponPower, weaponHaste } from './items.js';
 import { KIT_BUILD_EVERY, KIT_BUILD_WALK, KIT_CROW, KIT_HAMMER, KIT_SPLIT_PIERCE, evoSpec, fuseExtra, fusedEl, hammerShare } from './kit.js';
 import { castArea } from './casts.js';
 import { updateFireTower, fireTowerHud } from './legend.js';
-import { fireShell, scatterBomblets, swirlTotem, walkScarecrow } from './evoForms.js';
+import { fireShell, giantLand, scatterBomblets, swirlTotem, walkScarecrow } from './evoForms.js';
 
 const buildQuery = [];
 // 멈춰 서서 세우는 설치물(준비 시각이 같으면 이 순서)
@@ -214,10 +214,12 @@ function raiseBuild(state, kind, still = true) {
     // 멈춰 세운 설치물이 모두 발밑 한 점에 겹치지 않게 종류마다 살짝 비켜 세운다(포탑 뒤, 토템 왼쪽 앞, 허수아비 오른쪽 앞. Art-2 제안)
     const off = BUILD_OFFSET[kind] || BUILD_OFFSET.turret;
     aimWho(state, kind);
-    const dive = kind === 'scarecrow' && crowEager(state) ? tlCrowd(state, player.x, player.y, KIT_CROW.look, crowBlast(state, level)) : null; // 떼 한가운데로 뛰어든다
+    const giant = kind === 'scarecrow' && state.draft && !crowEager(state) ? giantLand(state) : null; // v0.40 거신은 제 자리에 바로 내려선다
+    const dive = giant || (kind === 'scarecrow' && crowEager(state) ? tlCrowd(state, player.x, player.y, KIT_CROW.look, crowBlast(state, level)) : null); // 떼 한가운데로 뛰어든다
     const x = Math.round(Math.max(20, Math.min(state.world.width - 20, dive ? dive.x : player.x + off[0])));
     const y = Math.round(Math.max(30, Math.min(state.world.height - 16, dive ? dive.y : player.y + off[1])));
     placeBuild(state, kind, level, x, y, still && builds.built === 1);
+    if (giant) Object.assign(list[list.length - 1], { mob: giant.mob, side: giant.side, sideOf: giant.sideOf });
   }
 }
 

@@ -260,7 +260,7 @@ export const EVO_AWAKE = Object.freeze({
   cart: Object.freeze({ cars: 9, r: 50, power: 1.35, what: '기차가 두 배로 길어집니다' }),
   turret: Object.freeze({ body: 1.22, shells: 3, what: '포탄을 세 발씩 쏩니다' }),
   totem: Object.freeze({ body: 1.3, echo: 1.4, what: '더 커져서 두 번씩 내리찍습니다' }),
-  scarecrow: Object.freeze({ body: 1.3, size: 1.6, echo: 1.5, power: 1.3, what: '커지고, 땅울림이 두 번 퍼집니다' }),
+  scarecrow: Object.freeze({ body: 1.15, size: 1.6, echo: 1.5, power: 1.3, what: '커지고, 땅울림이 두 번 퍼집니다' }),
   gatling: Object.freeze({ arms: 5, what: '소용돌이가 다섯 갈래가 됩니다' }),
   ringshot: Object.freeze({ rings: 9, gap: 0.16, boom: 290, what: '빛 고리가 아홉 번 퍼집니다' }),
   grenade: Object.freeze({ rows: 3, what: '폭탄이 세 줄로 떨어집니다' }),

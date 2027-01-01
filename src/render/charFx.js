@@ -13,6 +13,7 @@ import { GAIT_STRIDE, gaitTurn } from './gait.js';
 import { arPut, arSprite } from './armoryArt.js';
 import { avCut, avCutLine, avNova, avPlunge, avRoar, avSlash, avTrail, avWarm } from './armoryVfx.js';
 import { afChain } from './afflictArt.js';
+import { aimBodyOf } from './aimFx.js';
 import { buPuff, buRails } from './buildArt.js';
 import { vqFoam } from './voyageBits.js';
 import { chAurora, chFlare, chReticle, chSpiritPut, chWarm } from './charArt.js';
@@ -493,15 +494,31 @@ export function createCharFx({ ctx, camera, particles, strikes }) {
         const s = standing(it, state);
         const stomp = it.stompedAt === undefined ? 0 : clamp(1 - (state.t - it.stompedAt) / 0.24, 0, 1);
         const shaky = it.touching > 0 ? Math.sin(clock * 34 + it.id) * 0.16 : 0;
-        hvStatue(ctx, el ? 'titan' : 'knight', it.x, it.y, (el ? 38 * evoSpec(state, 'scarecrow').body : 25) * s, clock + it.id, colorOf(state, 'scarecrow'), lookOf(state, 'scarecrow'), { stomp, walk: it.walking && !stomp ? Math.sin(clock * 8 + it.id) : shaky, flip: Boolean(it.flip) });
+        const u = (el ? 38 * evoSpec(state, 'scarecrow').body : 25) * s;
+        if (el) ctx.globalAlpha *= 1 - 0.6 * overBoss(state, it, u);
+        hvStatue(ctx, el ? 'titan' : 'knight', it.x, it.y, u, clock + it.id, colorOf(state, 'scarecrow'), lookOf(state, 'scarecrow'), { stomp, walk: it.walking && !stomp ? Math.sin(clock * 8 + it.id) : shaky, flip: Boolean(it.flip) });
         seaFoot(state, it.x, it.y, el ? 46 : 26, it.id);
-        if (it.maxHp && it.hp < it.maxHp) health(it, el ? 124 * s : 66 * s, colorOf(state, 'scarecrow'));
+        if (it.maxHp && it.hp < it.maxHp) health(it, el ? 3.5 * u : 66 * s, colorOf(state, 'scarecrow'));
         break;
       }
       default:
         break;
     }
     ctx.globalAlpha = 1;
+  }
+  // v0.40 거신(크기 u)이 보스 앞에 겹쳐 선 몫 0~1. 떼를 맡은 거신이 보스 앞을 지날 때 그만큼 비친다
+  function overBoss(state, it, u) {
+    const last = state.boss && state.boss.state !== 'dead' ? state.boss : null;
+    const mid = state.director && state.director.midboss;
+    let most = 0;
+    for (const foe of [last, mid]) {
+      if (!foe || foe.dead || it.y < foe.y) continue;
+      const { half, top, bottom } = aimBodyOf(foe);
+      const w = Math.min(it.x + u * 1.7, foe.x + half) - Math.max(it.x - u * 1.7, foe.x - half);
+      const h = Math.min(it.y, foe.y + bottom) - Math.max(it.y - u * 3.5, foe.y + top);
+      if (w > 0 && h > 0) most = Math.max(most, clamp((w * h) / (half * 2 * (bottom - top)) / 0.3, 0, 1));
+    }
+    return most;
   }
   function health(it, up, color) {
     const k = clamp(it.hp / it.maxHp, 0, 1);

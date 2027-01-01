@@ -2424,7 +2424,7 @@ const EVO_AWAKE = Object.freeze({
   cart: Object.freeze({ cars: 9, r: 50, power: 1.35, what: '기차가 두 배로 길어집니다' }),
   turret: Object.freeze({ body: 1.22, shells: 3, what: '포탄을 세 발씩 쏩니다' }),
   totem: Object.freeze({ body: 1.3, echo: 1.4, what: '더 커져서 두 번씩 내리찍습니다' }),
-  scarecrow: Object.freeze({ body: 1.3, size: 1.6, echo: 1.5, power: 1.3, what: '커지고, 땅울림이 두 번 퍼집니다' }),
+  scarecrow: Object.freeze({ body: 1.15, size: 1.6, echo: 1.5, power: 1.3, what: '커지고, 땅울림이 두 번 퍼집니다' }),
   gatling: Object.freeze({ arms: 5, what: '소용돌이가 다섯 갈래가 됩니다' }),
   ringshot: Object.freeze({ rings: 9, gap: 0.16, boom: 290, what: '빛 고리가 아홉 번 퍼집니다' }),
   grenade: Object.freeze({ rows: 3, what: '폭탄이 세 줄로 떨어집니다' }),
@@ -6997,16 +6997,17 @@ function evBlast(state, x, y, r, damage, cause, { knock = 0, bossScale = 1, onHi
 
 // (x, y)에서 range 안 적 가운데 둘레 r 안에 다른 적이 가장 많은 적(가까운 순 tries마리만 견준다). 없으면 null
 // v0.40 보스가 닿는 곳에 있으면 떼와 번갈아 보스를 고른다(aim.aimSpot)
-function evCrowded(state, x, y, range, r, tries) {
-  const foe = state.draft ? aimSpot(state, x, y, range, r) : null;
+// mob = true면 보스를 빼고 떼만 본다(떼를 맡은 거신)
+function evCrowded(state, x, y, range, r, tries, mob = false) {
+  const foe = state.draft && !mob ? aimSpot(state, x, y, range, r) : null;
   if (foe) return { x: foe.x, y: aimBody(foe), n: 5 };
   evNear.length = 0;
   for (const enemy of state.grid.query(x, y, range, evQuery)) {
-    if (!evHits(enemy)) continue;
+    if (!evHits(enemy) || (mob && enemy.midboss)) continue;
     const d2 = dist2(enemy.x, enemy.y, x, y);
     if (d2 <= range * range) evNear.push({ x: enemy.x, y: enemy.y, d2, weight: enemy.midboss ? 5 : enemy.hull ? 4 : 1 });
   }
-  const boss = evBoss(state);
+  const boss = mob ? null : evBoss(state);
   if (boss && dist2(boss.x, boss.y, x, y) <= range * range) evNear.push({ x: boss.x, y: boss.y - 20, d2: dist2(boss.x, boss.y, x, y), weight: 5 });
   if (!evNear.length) return null;
   evNear.sort((a, b) => a.d2 - b.d2);
@@ -7356,27 +7357,63 @@ function swirlTotem(state, totem, dt) {
   }
 }
 
-// 걷는 허수아비: 적이 몰린 쪽으로 걸어가되 도담 곁(near)으로는 오지 않는다(적을 도담에게 끌고 오면 약해진다, v0.21 QA).
-// stomp초마다 발을 굴러 둘레를 때린다. 반환: 쓰러뜨린 수
+// v0.40 거신이 설 자리. 몸이 보스만큼 커서, 보스 자리로 곧장 걸어가면 나와 보스 사이를 막고 서서 보스가 절반 가까이 가려졌다
+// (시험장 46~53%. 다른 무기 서른여섯은 모두 14% 아래다). 그래서 일을 나눈다:
+// - 첫째는 보스의 어깨 뒤에서 밟는다(보스가 앞에 그려져 온몸이 보인다). 둘째는 떼 한가운데, 셋째는 보스의 반대쪽 어깨
+// - 보스가 없으면 모두 떼로 간다
+const GIANT = Object.freeze({ side: 1.6, back: 0.6, reach: 0.84, leap: 260 }); // 어깨 자리(보스 몸집의 배수) · 밟아서 닿는 거리의 몫 · 이 안의 보스 곁에는 바로 내려선다
+const giantStomp = state => WEAPON_FORMS.scarecrow.stompR * gearMult(state, 'area') * forgeSize(state, 'scarecrow') * elMold(state, 'scarecrow', 'size') * (state.draft ? evoSpec(state, 'scarecrow').size : 1);
+
+function giantSpot(state, crow, look) {
+  const { player } = state;
+  const { near } = WEAPON_FORMS.scarecrow;
+  aimWho(state, 'scarecrow');
+  const foe = state.draft && !crow.mob ? aimPart(state, crow.x, crow.y, look) || aimBoss(state, crow.x, crow.y, look) : null;
+  let x = player.x + near;
+  let y = player.y;
+  if (foe) {
+    const key = foe.id ?? foe.type;
+    if (crow.sideOf !== key) {
+      const mate = state.builds.scarecrows.find(other => other !== crow && other.sideOf === key);
+      crow.sideOf = key;
+      crow.side = mate ? -mate.side : crow.x < foe.x ? -1 : 1;
+    }
+    x = foe.x + crow.side * Math.min(foe.radius * GIANT.side, (giantStomp(state) + foe.radius * 0.6) * GIANT.reach);
+    y = foe.y - foe.radius * GIANT.back;
+  } else {
+    crow.sideOf = undefined;
+    const spot = evCrowded(state, crow.x, crow.y, look, 110, 10, Boolean(crow.mob));
+    if (spot) ({ x, y } = spot);
+  }
+  // 도담 곁(near)으로는 오지 않는다: 적을 도담에게 끌고 오면 약해진다(v0.21 QA)
+  const dx = x - player.x;
+  const dy = y - player.y;
+  const d = Math.hypot(dx, dy);
+  if (d < near) {
+    x = player.x + (d > 1 ? dx / d : 1) * near;
+    y = player.y + (d > 1 ? dy / d : 0) * near;
+  }
+  return { x, y };
+}
+
+// 새 거신이 내려설 곳. 발밑에서 걸어 나가면 내 둘레와 보스를 한참 가린다. 반환에 맡은 일(mob)과 쪽(side)이 함께 있다(builder.raiseBuild가 싣는다)
+function giantLand(state) {
+  const { player } = state;
+  const list = state.builds.scarecrows;
+  const mobs = list.filter(crow => crow.mob).length;
+  const seat = { x: player.x, y: player.y, mob: mobs < list.length - mobs };
+  const { x, y } = giantSpot(state, seat, GIANT.leap);
+  return { ...seat, x, y };
+}
+
+// 걷는 허수아비(거신): 맡은 자리로 걸어가며 stomp초마다 발을 굴러 둘레를 때린다. 반환: 쓰러뜨린 수
 function walkScarecrow(state, crow, dt) {
   const spec = WEAPON_FORMS.scarecrow;
-  const { player } = state;
   if (crow.walkAt === undefined || state.t >= crow.walkAt) {
     crow.walkAt = state.t + spec.retarget;
-    aimWho(state, 'scarecrow');
-    const spot = evCrowded(state, crow.x, crow.y, spec.look, 110, 10);
-    crow.tx = spot ? spot.x : player.x + 150;
-    crow.ty = spot ? spot.y : player.y;
-    // 가려는 곳이 도담 곁이면 도담에게서 near만큼 떨어진 자리로 돌린다
-    const dx = crow.tx - player.x;
-    const dy = crow.ty - player.y;
-    const d = Math.hypot(dx, dy);
-    if (d < spec.near) {
-      const ux = d > 1 ? dx / d : 1;
-      const uy = d > 1 ? dy / d : 0;
-      crow.tx = player.x + ux * spec.near;
-      crow.ty = player.y + uy * spec.near;
-    }
+    const spot = giantSpot(state, crow, spec.look);
+    crow.tx = spot.x;
+    crow.ty = spot.y;
   }
   const dx = crow.tx - crow.x;
   const dy = crow.ty - crow.y;
@@ -7399,9 +7436,9 @@ function walkScarecrow(state, crow, dt) {
   }
   if (state.t < crow.stompAt) return 0;
   crow.stompAt = state.t + spec.stomp * gearMult(state, 'cooldown') * weaponHaste(state) * forgePace(state, 'scarecrow') * elMold(state, 'scarecrow', 'every');
-  const { size, push, toss, stun, echo, echoAt } = evoSpec(state, 'scarecrow');
+  const { push, toss, stun, echo, echoAt } = evoSpec(state, 'scarecrow');
   crow.stompedAt = state.t;
-  const r = spec.stompR * gearMult(state, 'area') * forgeSize(state, 'scarecrow') * elMold(state, 'scarecrow', 'size') * (state.draft ? size : 1);
+  const r = giantStomp(state);
   const damage = spec.stompDamage * gearMult(state, 'damage') * weaponPower(state, 'scarecrow');
   const before = state.stats.kills;
   if (state.draft) castArea(state, crow.x, crow.y, r, r * 0.86, damage, 'stomp', { push, toss, stun });
@@ -10348,10 +10385,12 @@ function raiseBuild(state, kind, still = true) {
     // 멈춰 세운 설치물이 모두 발밑 한 점에 겹치지 않게 종류마다 살짝 비켜 세운다(포탑 뒤, 토템 왼쪽 앞, 허수아비 오른쪽 앞. Art-2 제안)
     const off = BUILD_OFFSET[kind] || BUILD_OFFSET.turret;
     aimWho(state, kind);
-    const dive = kind === 'scarecrow' && crowEager(state) ? tlCrowd(state, player.x, player.y, KIT_CROW.look, crowBlast(state, level)) : null; // 떼 한가운데로 뛰어든다
+    const giant = kind === 'scarecrow' && state.draft && !crowEager(state) ? giantLand(state) : null; // v0.40 거신은 제 자리에 바로 내려선다
+    const dive = giant || (kind === 'scarecrow' && crowEager(state) ? tlCrowd(state, player.x, player.y, KIT_CROW.look, crowBlast(state, level)) : null); // 떼 한가운데로 뛰어든다
     const x = Math.round(Math.max(20, Math.min(state.world.width - 20, dive ? dive.x : player.x + off[0])));
     const y = Math.round(Math.max(30, Math.min(state.world.height - 16, dive ? dive.y : player.y + off[1])));
     placeBuild(state, kind, level, x, y, still && builds.built === 1);
+    if (giant) Object.assign(list[list.length - 1], { mob: giant.mob, side: giant.side, sideOf: giant.sideOf });
   }
 }
 
@@ -72058,6 +72097,164 @@ function createCastFx({ ctx, camera, particles, strikes }) {
   return { reset, handle, update, drawUnder, collect, drawItem, addLights, drawWorld, drawFx };
 }
 
+// ── src/render/aimFx.js ──
+// v0.40 표식 둘: 금빛 과녁(지금 겨누는 적)과 하늘빛 점(내 몸이 맞는 자리). 설계 docs/design/afterlight-v040-clear-eyes.md §2
+// 오너 테스트 #16: "살짝 어느게 적이고 적탄환이고 나의 타격점은 어디인지 햇갈려 표기가 되었으면 좋겠음".
+// 화면의 색 약속은 셋뿐이다.
+//   빨간 테 = 피할 것(적의 탄 · 예고 장판 · 남은 불). 해롭지 않은 것과 내 것에는 쓰지 않는다
+//   금빛 표식 = 때릴 것(겨누는 보스 둘레의 모서리 · 끊어야 하는 집게와 다리의 고리)
+//   하늘빛 점 = 나. 이 점이 빨간 곳에 닿으면 다친다(core의 판정과 같은 크기: PLAYER.hurtRadius)
+// 과녁은 core/aim.js의 state.aim을 읽는다. 벌레는 한 방에 쓰러져 과녁이 쉴 새 없이 옮겨 다니므로, 잠깐이라도 계속 겨누고 있는 적에게만 그린다
+
+
+
+
+const AIMX_INK = 'rgba(20,10,26,0.82)';
+const AIMX_GOLD = '#ffd24a';
+const AIMX_LIT = '#fff3b8';
+const AIMX_SELF = '#57e6ff';
+const AIMX_STAY = 1.25; // 마지막으로 겨눈 뒤 이만큼은 표시가 남는다(쿨타임이 긴 무기)
+const AIMX_HOLD = 0.28; // 작은 적은 이만큼 계속 겨눠야 표시한다
+// 보스의 몸이 차지하는 자리 [가로 반폭, 위, 아래](발밑에서)
+const AIMX_BODY = Object.freeze({
+  kingBurr: [76, -132, 14],
+  queenSpider: [84, -104, 20],
+  beetle: [84, -124, 18],
+  kingCrab: [104, -112, 26],
+  kingOcto: [88, -128, 24],
+  imugi: [74, -128, 20],
+});
+
+// 보스의 몸이 차지하는 자리: 가로 반폭 half · 위 top · 아래 bottom(발밑에서)
+function aimBodyOf(foe) {
+  const [half, top, bottom] = AIMX_BODY[foe.kind === 'boss' ? foe.type : foe.kind] || [foe.radius * 1.4, -foe.radius * 2, foe.radius * 0.4];
+  const s = foe.axScale || 1;
+  return { half: half * s, top: top * s, bottom: bottom * s };
+}
+
+function createAimFx({ ctx, camera }) {
+  let big = null; // 지금 모서리를 두른 보스
+  let bigK = 0; // 보이는 정도
+  let lockT = 0; // 겨눈 뒤 흐른 시간(모서리가 바깥에서 조여 든다)
+  let small = null;
+  let smallT = 0;
+  let clock = 0;
+  let calm = 0; // 위험이 곁에 있으면 1
+
+  function reset() {
+    big = null;
+    small = null;
+    bigK = 0;
+    lockT = 0;
+    smallT = 0;
+    calm = 0;
+  }
+  const gone = foe => !foe || foe.dead || foe.state === 'dead' || foe.airborne || foe.state === 'enter';
+
+  function update(dt, state) {
+    clock += dt;
+    const aim = state && state.aim;
+    if (!aim) { reset(); return; }
+    const fresh = aim.big && !aim.big.bossPart && !gone(aim.big) && state.t - aim.bigAt < AIMX_STAY;
+    if (fresh && aim.big !== big) {
+      big = aim.big;
+      lockT = 0;
+    }
+    lockT += dt;
+    bigK = clamp(bigK + (fresh ? dt / 0.14 : -dt / 0.3), 0, 1);
+    if (gone(big)) bigK = 0;
+    const foe = aim.foe;
+    if (foe && !gone(foe) && state.t - aim.foeAt < 0.6) {
+      if (foe !== small) { small = foe; smallT = 0; } else smallT += dt;
+    } else small = null;
+    calm += ((threat(state) ? 1 : 0) - calm) * Math.min(1, dt * 12);
+  }
+  // 적의 탄이나 예고가 곁에 있는가
+  function threat(state) {
+    const { player, hazards, enemyShots, moves } = state;
+    for (const s of enemyShots) if (Math.abs(s.x - player.x) < 130 && Math.abs(s.y - player.y) < 130) return true;
+    for (const h of hazards) if (!h.resolved && Math.hypot(h.x - player.x, h.y - player.y) < h.r + 40) return true;
+    return Boolean(moves && (moves.lanes.length || moves.cones.length || moves.arcs.length || moves.rings.length));
+  }
+
+  function corners(x0, y0, x1, y1, arm) {
+    ctx.beginPath();
+    ctx.moveTo(x0, y0 + arm); ctx.lineTo(x0, y0); ctx.lineTo(x0 + arm, y0);
+    ctx.moveTo(x1 - arm, y0); ctx.lineTo(x1, y0); ctx.lineTo(x1, y0 + arm);
+    ctx.moveTo(x1, y1 - arm); ctx.lineTo(x1, y1); ctx.lineTo(x1 - arm, y1);
+    ctx.moveTo(x0 + arm, y1); ctx.lineTo(x0, y1); ctx.lineTo(x0, y1 - arm);
+  }
+  function stroke(w, color) {
+    ctx.lineWidth = w;
+    ctx.strokeStyle = color;
+    ctx.stroke();
+  }
+
+  function drawTarget(state) {
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    if (big && bigK > 0.01) {
+      const { half, top, bottom } = aimBodyOf(big);
+      const wide = (1 - easeOutCubic(clamp(lockT / 0.22, 0, 1))) * 34 + Math.sin(clock * 5) * 1.6;
+      const x = big.x;
+      const y = big.y;
+      if (isOnScreen(camera, x, y - 50, 190)) {
+        corners(x - half - wide, y + top - wide, x + half + wide, y + bottom + wide, 19);
+        ctx.globalAlpha = bigK;
+        stroke(7.4, AIMX_INK);
+        stroke(4, AIMX_GOLD);
+        stroke(1.5, AIMX_LIT);
+      }
+    }
+    if (small && smallT > AIMX_HOLD && !small.dead && isOnScreen(camera, small.x, small.y, 40)) {
+      const r = small.radius + 5 + Math.sin(clock * 6) * 0.7;
+      const y = small.y - small.radius * 0.8;
+      corners(small.x - r, y - r, small.x + r, y + r, 6.5);
+      ctx.globalAlpha = clamp((smallT - AIMX_HOLD) / 0.12, 0, 1) * (bigK > 0.5 ? 0.55 : 0.9);
+      stroke(4.2, AIMX_INK);
+      stroke(2, AIMX_GOLD);
+    }
+    ctx.restore();
+  }
+
+  // 내 몸이 맞는 자리. 무엇보다 위에 그린다
+  function drawSelf(state) {
+    const { player } = state;
+    if (state.phase === 'fallen' || state.result === 'fallen' || player.dead) return;
+    const r = PLAYER.hurtRadius;
+    const { x, y } = player;
+    ctx.save();
+    ctx.globalAlpha = player.inv > 0 ? 0.4 : 1; // 방금 맞아 잠깐 안 다치는 동안은 옅다
+    if (calm > 0.02) {
+      const q = (clock * 1.7) % 1;
+      const a = ctx.globalAlpha;
+      ctx.globalAlpha = a * calm * 0.55 * (1 - q);
+      ctx.beginPath();
+      ctx.arc(x, y, r + 4 + 11 * q, 0, TAU);
+      stroke(2, AIMX_SELF);
+      ctx.globalAlpha = a;
+    }
+    ctx.fillStyle = `rgba(87,230,255,${0.16 + 0.18 * calm})`;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, TAU);
+    ctx.fill();
+    stroke(4.4, AIMX_INK);
+    stroke(2.2, AIMX_SELF);
+    ctx.beginPath();
+    ctx.arc(x, y, 3.4, 0, TAU);
+    ctx.fillStyle = AIMX_INK;
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(x, y, 2.2, 0, TAU);
+    ctx.fillStyle = '#ffffff';
+    ctx.fill();
+    ctx.restore();
+  }
+
+  return { reset, update, drawTarget, drawSelf };
+}
+
 // ── src/render/buildArt.js ──
 // v0.31 도담만 드는 무기와 그 진화의 모습(움직임 core/charTools.js, 놓는 자리 charFx.js): 모루 → 초가집, 수레 → 철마.
 // 규칙은 castArt.js와 같다: 먹선 없이 하얀 속 → 색 테 → 번짐. color = 'light' 또는 속성 색.
@@ -72133,6 +72330,7 @@ function buPuff(g, x, y, k, color) {
 // v0.36 오너 테스트 #13 "저격나가고 그거 창형태로되는거?말곤 무기진화해도 멋도없고" → 모두 몸이 있는 무기로 새로 그리고, 때리는 순간 굵고 하얀 것 하나가 지나간다.
 // 층: 눕는 것(장판 · 연꽃 · 철길 · 그림자)은 인물 아래, 서 있는 것(분신 · 설치물 · 바위)은 몹과 앞뒤를 가리고, 나머지는 조명 위.
 // evoFx.js가 castFx.js와 함께 부른다. 인터페이스도 castFx와 같다. 상태는 읽기만 한다.
+
 
 
 
@@ -72622,15 +72820,31 @@ function createCharFx({ ctx, camera, particles, strikes }) {
         const s = standing(it, state);
         const stomp = it.stompedAt === undefined ? 0 : clamp(1 - (state.t - it.stompedAt) / 0.24, 0, 1);
         const shaky = it.touching > 0 ? Math.sin(clock * 34 + it.id) * 0.16 : 0;
-        hvStatue(ctx, el ? 'titan' : 'knight', it.x, it.y, (el ? 38 * evoSpec(state, 'scarecrow').body : 25) * s, clock + it.id, colorOf(state, 'scarecrow'), lookOf(state, 'scarecrow'), { stomp, walk: it.walking && !stomp ? Math.sin(clock * 8 + it.id) : shaky, flip: Boolean(it.flip) });
+        const u = (el ? 38 * evoSpec(state, 'scarecrow').body : 25) * s;
+        if (el) ctx.globalAlpha *= 1 - 0.6 * overBoss(state, it, u);
+        hvStatue(ctx, el ? 'titan' : 'knight', it.x, it.y, u, clock + it.id, colorOf(state, 'scarecrow'), lookOf(state, 'scarecrow'), { stomp, walk: it.walking && !stomp ? Math.sin(clock * 8 + it.id) : shaky, flip: Boolean(it.flip) });
         seaFoot(state, it.x, it.y, el ? 46 : 26, it.id);
-        if (it.maxHp && it.hp < it.maxHp) health(it, el ? 124 * s : 66 * s, colorOf(state, 'scarecrow'));
+        if (it.maxHp && it.hp < it.maxHp) health(it, el ? 3.5 * u : 66 * s, colorOf(state, 'scarecrow'));
         break;
       }
       default:
         break;
     }
     ctx.globalAlpha = 1;
+  }
+  // v0.40 거신(크기 u)이 보스 앞에 겹쳐 선 몫 0~1. 떼를 맡은 거신이 보스 앞을 지날 때 그만큼 비친다
+  function overBoss(state, it, u) {
+    const last = state.boss && state.boss.state !== 'dead' ? state.boss : null;
+    const mid = state.director && state.director.midboss;
+    let most = 0;
+    for (const foe of [last, mid]) {
+      if (!foe || foe.dead || it.y < foe.y) continue;
+      const { half, top, bottom } = aimBodyOf(foe);
+      const w = Math.min(it.x + u * 1.7, foe.x + half) - Math.max(it.x - u * 1.7, foe.x - half);
+      const h = Math.min(it.y, foe.y + bottom) - Math.max(it.y - u * 3.5, foe.y + top);
+      if (w > 0 && h > 0) most = Math.max(most, clamp((w * h) / (half * 2 * (bottom - top)) / 0.3, 0, 1));
+    }
+    return most;
   }
   function health(it, up, color) {
     const k = clamp(it.hp / it.maxHp, 0, 1);
@@ -75834,164 +76048,6 @@ function createMoveFx({ ctx, camera, particles }) {
     if (step >= 4) mfShade();
   };
   return { reset, handle, update, addLights, drawUnder, drawWorld, drawShots: drawBlades, drawTele, hidesPlayer, warm };
-}
-
-// ── src/render/aimFx.js ──
-// v0.40 표식 둘: 금빛 과녁(지금 겨누는 적)과 하늘빛 점(내 몸이 맞는 자리). 설계 docs/design/afterlight-v040-clear-eyes.md §2
-// 오너 테스트 #16: "살짝 어느게 적이고 적탄환이고 나의 타격점은 어디인지 햇갈려 표기가 되었으면 좋겠음".
-// 화면의 색 약속은 셋뿐이다.
-//   빨간 테 = 피할 것(적의 탄 · 예고 장판 · 남은 불). 해롭지 않은 것과 내 것에는 쓰지 않는다
-//   금빛 표식 = 때릴 것(겨누는 보스 둘레의 모서리 · 끊어야 하는 집게와 다리의 고리)
-//   하늘빛 점 = 나. 이 점이 빨간 곳에 닿으면 다친다(core의 판정과 같은 크기: PLAYER.hurtRadius)
-// 과녁은 core/aim.js의 state.aim을 읽는다. 벌레는 한 방에 쓰러져 과녁이 쉴 새 없이 옮겨 다니므로, 잠깐이라도 계속 겨누고 있는 적에게만 그린다
-
-
-
-
-const AIMX_INK = 'rgba(20,10,26,0.82)';
-const AIMX_GOLD = '#ffd24a';
-const AIMX_LIT = '#fff3b8';
-const AIMX_SELF = '#57e6ff';
-const AIMX_STAY = 1.25; // 마지막으로 겨눈 뒤 이만큼은 표시가 남는다(쿨타임이 긴 무기)
-const AIMX_HOLD = 0.28; // 작은 적은 이만큼 계속 겨눠야 표시한다
-// 보스의 몸이 차지하는 자리 [가로 반폭, 위, 아래](발밑에서)
-const AIMX_BODY = Object.freeze({
-  kingBurr: [76, -132, 14],
-  queenSpider: [84, -104, 20],
-  beetle: [84, -124, 18],
-  kingCrab: [104, -112, 26],
-  kingOcto: [88, -128, 24],
-  imugi: [74, -128, 20],
-});
-
-// 보스의 몸이 차지하는 자리: 가로 반폭 half · 위 top · 아래 bottom(발밑에서)
-function aimBodyOf(foe) {
-  const [half, top, bottom] = AIMX_BODY[foe.kind === 'boss' ? foe.type : foe.kind] || [foe.radius * 1.4, -foe.radius * 2, foe.radius * 0.4];
-  const s = foe.axScale || 1;
-  return { half: half * s, top: top * s, bottom: bottom * s };
-}
-
-function createAimFx({ ctx, camera }) {
-  let big = null; // 지금 모서리를 두른 보스
-  let bigK = 0; // 보이는 정도
-  let lockT = 0; // 겨눈 뒤 흐른 시간(모서리가 바깥에서 조여 든다)
-  let small = null;
-  let smallT = 0;
-  let clock = 0;
-  let calm = 0; // 위험이 곁에 있으면 1
-
-  function reset() {
-    big = null;
-    small = null;
-    bigK = 0;
-    lockT = 0;
-    smallT = 0;
-    calm = 0;
-  }
-  const gone = foe => !foe || foe.dead || foe.state === 'dead' || foe.airborne || foe.state === 'enter';
-
-  function update(dt, state) {
-    clock += dt;
-    const aim = state && state.aim;
-    if (!aim) { reset(); return; }
-    const fresh = aim.big && !aim.big.bossPart && !gone(aim.big) && state.t - aim.bigAt < AIMX_STAY;
-    if (fresh && aim.big !== big) {
-      big = aim.big;
-      lockT = 0;
-    }
-    lockT += dt;
-    bigK = clamp(bigK + (fresh ? dt / 0.14 : -dt / 0.3), 0, 1);
-    if (gone(big)) bigK = 0;
-    const foe = aim.foe;
-    if (foe && !gone(foe) && state.t - aim.foeAt < 0.6) {
-      if (foe !== small) { small = foe; smallT = 0; } else smallT += dt;
-    } else small = null;
-    calm += ((threat(state) ? 1 : 0) - calm) * Math.min(1, dt * 12);
-  }
-  // 적의 탄이나 예고가 곁에 있는가
-  function threat(state) {
-    const { player, hazards, enemyShots, moves } = state;
-    for (const s of enemyShots) if (Math.abs(s.x - player.x) < 130 && Math.abs(s.y - player.y) < 130) return true;
-    for (const h of hazards) if (!h.resolved && Math.hypot(h.x - player.x, h.y - player.y) < h.r + 40) return true;
-    return Boolean(moves && (moves.lanes.length || moves.cones.length || moves.arcs.length || moves.rings.length));
-  }
-
-  function corners(x0, y0, x1, y1, arm) {
-    ctx.beginPath();
-    ctx.moveTo(x0, y0 + arm); ctx.lineTo(x0, y0); ctx.lineTo(x0 + arm, y0);
-    ctx.moveTo(x1 - arm, y0); ctx.lineTo(x1, y0); ctx.lineTo(x1, y0 + arm);
-    ctx.moveTo(x1, y1 - arm); ctx.lineTo(x1, y1); ctx.lineTo(x1 - arm, y1);
-    ctx.moveTo(x0 + arm, y1); ctx.lineTo(x0, y1); ctx.lineTo(x0, y1 - arm);
-  }
-  function stroke(w, color) {
-    ctx.lineWidth = w;
-    ctx.strokeStyle = color;
-    ctx.stroke();
-  }
-
-  function drawTarget(state) {
-    ctx.save();
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-    if (big && bigK > 0.01) {
-      const { half, top, bottom } = aimBodyOf(big);
-      const wide = (1 - easeOutCubic(clamp(lockT / 0.22, 0, 1))) * 34 + Math.sin(clock * 5) * 1.6;
-      const x = big.x;
-      const y = big.y;
-      if (isOnScreen(camera, x, y - 50, 190)) {
-        corners(x - half - wide, y + top - wide, x + half + wide, y + bottom + wide, 19);
-        ctx.globalAlpha = bigK;
-        stroke(7.4, AIMX_INK);
-        stroke(4, AIMX_GOLD);
-        stroke(1.5, AIMX_LIT);
-      }
-    }
-    if (small && smallT > AIMX_HOLD && !small.dead && isOnScreen(camera, small.x, small.y, 40)) {
-      const r = small.radius + 5 + Math.sin(clock * 6) * 0.7;
-      const y = small.y - small.radius * 0.8;
-      corners(small.x - r, y - r, small.x + r, y + r, 6.5);
-      ctx.globalAlpha = clamp((smallT - AIMX_HOLD) / 0.12, 0, 1) * (bigK > 0.5 ? 0.55 : 0.9);
-      stroke(4.2, AIMX_INK);
-      stroke(2, AIMX_GOLD);
-    }
-    ctx.restore();
-  }
-
-  // 내 몸이 맞는 자리. 무엇보다 위에 그린다
-  function drawSelf(state) {
-    const { player } = state;
-    if (state.phase === 'fallen' || state.result === 'fallen' || player.dead) return;
-    const r = PLAYER.hurtRadius;
-    const { x, y } = player;
-    ctx.save();
-    ctx.globalAlpha = player.inv > 0 ? 0.4 : 1; // 방금 맞아 잠깐 안 다치는 동안은 옅다
-    if (calm > 0.02) {
-      const q = (clock * 1.7) % 1;
-      const a = ctx.globalAlpha;
-      ctx.globalAlpha = a * calm * 0.55 * (1 - q);
-      ctx.beginPath();
-      ctx.arc(x, y, r + 4 + 11 * q, 0, TAU);
-      stroke(2, AIMX_SELF);
-      ctx.globalAlpha = a;
-    }
-    ctx.fillStyle = `rgba(87,230,255,${0.16 + 0.18 * calm})`;
-    ctx.beginPath();
-    ctx.arc(x, y, r, 0, TAU);
-    ctx.fill();
-    stroke(4.4, AIMX_INK);
-    stroke(2.2, AIMX_SELF);
-    ctx.beginPath();
-    ctx.arc(x, y, 3.4, 0, TAU);
-    ctx.fillStyle = AIMX_INK;
-    ctx.fill();
-    ctx.beginPath();
-    ctx.arc(x, y, 2.2, 0, TAU);
-    ctx.fillStyle = '#ffffff';
-    ctx.fill();
-    ctx.restore();
-  }
-
-  return { reset, update, drawTarget, drawSelf };
 }
 
 // ── src/render/bossPane.js ──
