@@ -614,7 +614,7 @@ export function createRenderer(canvas) {
         // 한 명 들어갈 때마다 등실이 톡 켜진다. 전에는 큰 흰빛을 겹쳐 탑 머리가 통째로 하얘졌다
         p.spawn({ kind: 'glow', x: lh.x, y: lh.y - 116, size: 17 + event.index, life: 0.26, color: '#ffc45a', alpha: 0.6 });
         p.spawn({ kind: 'image', image: starSprite(event.named ? 'warm' : 'gold', event.index % 6), x: lh.x, y: lh.y - 116, size: 15 + Math.min(8, event.index), endSize: 5, life: 0.3, additive: false });
-        p.spawn({ kind: 'ring', x: lh.x, y: lh.y - 116, size: 10, endSize: 40 + event.index * 3, life: 0.35, color: event.named ? '#ffb0d0' : '#ffe08a', width: 2.5 });
+        p.spawn({ kind: 'ring', x: lh.x, y: lh.y - 116, size: 10, endSize: 40 + event.index * 3, life: 0.35, color: event.named ? '#a6f2da' : '#ffe08a', width: 2.5 });
         p.burst(lh.x, lh.y - 116, 6, { kind: 'spark', color: '#fff0c0', speed: 160, life: 0.3, size: 1.8 });
         break;
       }
@@ -747,8 +747,8 @@ export function createRenderer(canvas) {
         break;
       case 'nuriFreed':
         p.burst(event.x, event.y - 50, 16, { kind: 'shard', color: '#7a4a30', speed: 200, life: 0.8, size: 3, gravity: 380, spin: 10, additive: false });
-        p.burst(event.x, event.y - 30, 24, { kind: 'glow', color: '#ffb0c8', speed: 130, life: 1, size: 7, gravity: -50 });
-        p.spawn({ kind: 'ring', x: event.x, y: event.y - 30, size: 10, endSize: 70, life: 0.6, color: '#ffc0d8', width: 3 });
+        p.burst(event.x, event.y - 30, 24, { kind: 'glow', color: '#ffe3ae', speed: 130, life: 1, size: 7, gravity: -50 });
+        p.spawn({ kind: 'ring', x: event.x, y: event.y - 30, size: 10, endSize: 70, life: 0.6, color: '#fff0cc', width: 3 });
         break;
       case 'dawn':
         p.clearTexts?.();
@@ -1120,7 +1120,7 @@ export function createRenderer(canvas) {
           seals.drawAbsorb(ref, pos.x, pos.y, pos.k); // v0.21 맡긴 봉인 상자가 등대로 빨려 든다
           break;
         }
-        if (Math.random() < 0.8) particles.spawn({ kind: 'glow', x: pos.x, y: pos.y - 12, size: 7, life: 0.35, color: ref.named || ref.captive ? '#ffc0d8' : ref.kid ? '#ffc8a0' : '#ffe6a0' });
+        if (Math.random() < 0.8) particles.spawn({ kind: 'glow', x: pos.x, y: pos.y - 12, size: 7, life: 0.35, color: ref.named || ref.captive ? '#c6f6e6' : ref.kid ? '#ffc8a0' : '#ffe6a0' });
         if (ref.kid) sprites.draw(ctx, 'kid', pos.x, pos.y, { time: clock, moving: true, variant: ref.variant, lit: true, pose: 'cheer', air: true, scale: (1 - pos.k * 0.55) * 0.75 });
         else sprites.draw(ctx, 'villager', pos.x, pos.y, { time: clock * 1.5, moving: true, variant: ref.variant, named: ref.named, lit: true, scale: 1 - pos.k * 0.55, pose: 'cheer', air: true });
         break;

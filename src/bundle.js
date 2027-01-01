@@ -28968,14 +28968,15 @@ function itDrop(g, x, y, r, tall = 1.8) {
   g.closePath();
 }
 
-// ── 빛 방울(경험치): 값이 클수록 크고, 색이 민트 → 하늘 → 금 → 주황 → 분홍으로 바뀐다 ──
+// ── 빛 방울(경험치): 값이 클수록 크고, 색이 민트 → 하늘 → 금 → 주황 → 하얗게 달아오른 빛으로 바뀐다 ──
+// v0.40 가장 큰 방울은 분홍이었다. 분홍 테는 적이라는 뜻이 되었으므로(pen.js) 주울 것은 분홍을 쓰지 않는다
 // [둘레 · 밝은 색 · 가운데 · 그늘 · 테 · 번짐]
 const IT_MOTE_TONE = [
   ['#ffffff', '#b4ffe2', '#46d6ae', '#0b3a3e', '#8dffd8'],
   ['#f4fcff', '#7fd0ff', '#3a86e6', '#122c5e', '#6cc8ff'],
   ['#fff8d0', '#ffd042', '#e0891c', '#5c2f0c', '#ffc94a'],
   ['#fff0cc', '#ff9e3e', '#d25a1c', '#571f0c', '#ff9a3a'],
-  ['#fff2fa', '#ff8fd0', '#c4469c', '#4e1746', '#ffb0d8'],
+  ['#ffffff', '#fff3c4', '#ffc65a', '#6a3a0e', '#ffe9a6'],
 ];
 const IT_MOTE_R = [3.4, 3.9, 4.5, 5.3, 6.6];
 const IT_MOTE_BOX = [15, 17, 20, 24, 32]; // 그리는 한 변(월드 단위)
@@ -28995,7 +28996,7 @@ function itMoteSprite(tier) {
   g.fillRect(-S / 2, -S, S, S * 2);
   if (tier >= 4) {
     // 큰 방울: 네 갈래 빛살(대장이 떨군 것)
-    g.fillStyle = '#fff2fa';
+    g.fillStyle = '#fffdf2';
     for (let i = 0; i < 4; i++) {
       const a = (i * TAU) / 4 + TAU / 8;
       g.beginPath();
@@ -49723,7 +49724,7 @@ function createPracticeFx({ ctx, camera, particles }) {
 //    - 몸을 감싼 어두운 껍질 한 장(미리 구움, 조명 아래 몸과 함께), 조명 위에는 옅은 보랏빛 테(어둠에서도 읽히게)와 금 간 자리의 금빛 금.
 //    - 사건: shellClose(조각이 모여 닫힌다) · shellPing(작은 "팅", 코어가 0.15초에 한 번까지) · shellCrack(금이 간다) · shellBreak(큰 조각·빛·흔들림 = 절정).
 // 3) 우리(cages = [{ n, named, open }]): 보스마다 모양(왕밤송이 = 밤송이 껍질 우리, 왕거미 = 거미줄 고치, 장수풍뎅이 = 나무 우리, 작은 포획자 "망태 대장" = 매단 짚 망태).
-//    사건 cageOpen이면 조각이 튀고 사람이 포물선으로 쏟아진다(renderer가 dropOffset만큼 옮겨 그린다). 붙잡혔던 사람(captive)은 6초 동안 분홍 금빛 고리.
+//    사건 cageOpen이면 조각이 튀고 사람이 포물선으로 쏟아진다(renderer가 dropOffset만큼 옮겨 그린다). 붙잡혔던 사람(captive)은 6초 동안 발밑에 민트빛 자리.
 // 4) 성난 보스(state.actBoss.enraged 또는 보스 객체 enraged): 붉은 기운과 붉은 윤곽 고리. 사건 bossEnrage에 붉은 김.
 // 5) 금빛 예고 원 "보스 들어옴"(state.lighthouse.preview.bossIn): 원이 금빛으로 고동치고 보스 쪽 호가 밝아지며 보스 표지가 켜진다.
 // 6) 진화 번쩍임(사건 evolved): 0.5초 동안 주인공 흰빛(rosterFx가 heroGlow()로 겹쳐 그린다) + 퍼지는 고리.
@@ -49744,6 +49745,7 @@ function createPracticeFx({ ctx, camera, particles }) {
 const SG_PX = 2; // 굽기 해상도(월드 1단위당 픽셀)
 const SG_INK = '#140f1f';
 const SG_GOLD = '#ffd23f';
+const SG_FREED = '#a6f2da'; // 풀려난 사람의 빛. v0.40 분홍이었는데 분홍 테는 적이라는 뜻이 되어(pen.js), 등대의 색인 민트로 바꿨다
 const SG_RING_BLINK = 1.5; // 머금기가 끝나기 이 초 전부터 고리가 깜빡인다(설계 §2)
 const SG_CLOSE = 0.38; // 껍데기가 닫히는 연출 시간
 const SG_ARC = 0.62; // 우리에서 쏟아진 사람이 날아 내려앉는 시간
@@ -50224,7 +50226,7 @@ function createSignatureFx({ ctx, camera, particles, sprites }) {
       sgCrackSprite();
       for (const style of ['husk', 'cocoon', 'crate', 'sack']) for (const part of ['back', 'front', 'open']) sgCageSprite(style, part);
       // 머금기 금빛(빛탄·반딧불·장판·포탑·토템이 쓰는 색)과 껍데기·우리·성남 빛
-      for (const color of [SG_GOLD, '#ffcc22', '#ffb43a', '#fffbe8', '#fff0a0', '#ffe08a', '#fff0c0', '#ffb0d8', '#ff3a2a', '#b8a0ff']) glowSprite(color);
+      for (const color of [SG_GOLD, '#ffcc22', '#ffb43a', '#fffbe8', '#fff0a0', '#ffe08a', '#fff0c0', SG_FREED, '#ff3a2a', '#b8a0ff']) glowSprite(color);
       glowSprite('#ff3a2a', 128);
       for (let i = 0; i < 6; i++) starSprite('gold', i);
     });
@@ -50290,7 +50292,7 @@ function createSignatureFx({ ctx, camera, particles, sprites }) {
             p.spawn({ kind: 'image', image: starSprite('gold', i % 6), x: pl.x, y: pl.y - 22, vx: Math.cos(a) * 220, vy: Math.sin(a) * 220, drag: 2.2, size: 9, endSize: 2, life: 0.8, additive: false });
           }
         }
-        if (event.captives > 0) p.burst(pl.x, pl.y - 24, n(10), { kind: 'spark', color: '#ffb0d8', speed: 180, life: 0.6, size: 2.2 });
+        if (event.captives > 0) p.burst(pl.x, pl.y - 24, n(10), { kind: 'spark', color: SG_FREED, speed: 180, life: 0.6, size: 2.2 });
         light(pl.x, pl.y - 20, 180 * big, 0.6, '#ffd27a');
         addFlash(camera, infuseGold ? 0.22 : 0.14, '#ffe08a');
         return true;
@@ -50375,9 +50377,9 @@ function createSignatureFx({ ctx, camera, particles, sprites }) {
         const style = boss ? SG_CAGE_STYLE[sgKindOf(boss)] : 'crate';
         const chip = style === 'cocoon' ? '#e8e4f4' : style === 'husk' ? '#8a5a2a' : '#a8743e';
         p.burst(sx, sy, n(14), { kind: 'shard', color: chip, speed: 220, life: 0.9, size: 3.2, gravity: 460, spin: 9, additive: false });
-        p.spawn({ kind: 'ring', x: sx, y: sy, size: 10, endSize: 70, life: 0.45, color: '#ffb0d8', width: 3 });
-        p.burst(sx, sy, n(10), { kind: 'spark', color: '#ffe0f0', speed: 200, life: 0.5, size: 2.2 });
-        light(sx, sy, 160, 0.6, '#ffc0d8');
+        p.spawn({ kind: 'ring', x: sx, y: sy, size: 10, endSize: 70, life: 0.45, color: SG_FREED, width: 3 });
+        p.burst(sx, sy, n(10), { kind: 'spark', color: '#e6fff6', speed: 200, life: 0.5, size: 2.2 });
+        light(sx, sy, 160, 0.6, '#c6f6e6');
         for (const id of Array.isArray(event.ids) ? event.ids : []) {
           const v = findVillager(state, id);
           const d = v ? Math.hypot(v.x - sx, v.y - sy) : 80;
@@ -50387,10 +50389,10 @@ function createSignatureFx({ ctx, camera, particles, sprites }) {
         return true;
       }
       case 'captiveBanked': {
-        // 붙잡혔던 사람을 맡겼다: 등실에서 분홍 금빛 불티(머금기 +0.5초가 여기서 온다)
+        // 붙잡혔던 사람을 맡겼다: 등실에서 민트빛 불티(머금기 +0.5초가 여기서 온다)
         const lh = state.lighthouse;
-        p.burst(lh.x, lh.y - 116, n(8 + Math.min(10, (event.n || 1) * 2)), { kind: 'spark', color: '#ffb0d8', speed: 200, life: 0.6, size: 2.4 });
-        p.spawn({ kind: 'ring', x: lh.x, y: lh.y - 116, size: 10, endSize: 70, life: 0.45, color: '#ffd0e8', width: 3 });
+        p.burst(lh.x, lh.y - 116, n(8 + Math.min(10, (event.n || 1) * 2)), { kind: 'spark', color: SG_FREED, speed: 200, life: 0.6, size: 2.4 });
+        p.spawn({ kind: 'ring', x: lh.x, y: lh.y - 116, size: 10, endSize: 70, life: 0.45, color: '#d2faec', width: 3 });
         return true;
       }
       case 'bossInRange': {
@@ -50687,9 +50689,9 @@ function createSignatureFx({ ctx, camera, particles, sprites }) {
     ctx.globalAlpha = 1;
   }
 
-  // 붙잡혔던 사람: 풀려난 뒤 6초 동안 발밑 분홍 금빛 고리와 머리 위 작은 반짝임(줄에 서도 이어진다)
+  // 붙잡혔던 사람: 풀려난 뒤 6초 동안 발밑 민트빛 자리와 머리 위 작은 반짝임(줄에 서도 이어진다)
   function paintCaptives(state) {
-    const ring = glowSprite('#ffb0d8');
+    const ring = glowSprite(SG_FREED);
     for (const list of [state.lost, state.line]) {
       for (const v of list) {
         if (!v.captive) continue;
@@ -50698,7 +50700,7 @@ function createSignatureFx({ ctx, camera, particles, sprites }) {
         const age = clock - t0;
         const fade = clamp((SG_CAPTIVE_SHOW - age) / 1, 0, 1);
         const pulse = 0.7 + 0.3 * Math.sin(clock * 6 + v.id);
-        // 발밑 분홍 자리 + 머리 위 금별. 몸을 덮는 빛은 두지 않는다(열 명이 한자리에 쏟아지면 겹쳐서 하얗게 탔다)
+        // 발밑 민트빛 자리 + 머리 위 금별. 몸을 덮는 빛은 두지 않는다(열 명이 한자리에 쏟아지면 겹쳐서 하얗게 탔다)
         ctx.globalCompositeOperation = 'source-over';
         ctx.globalAlpha = 0.5 * fade * pulse;
         ctx.drawImage(ring, v.x - 18, v.y - 7, 36, 14);
@@ -77667,7 +77669,7 @@ function createRenderer(canvas) {
         // 한 명 들어갈 때마다 등실이 톡 켜진다. 전에는 큰 흰빛을 겹쳐 탑 머리가 통째로 하얘졌다
         p.spawn({ kind: 'glow', x: lh.x, y: lh.y - 116, size: 17 + event.index, life: 0.26, color: '#ffc45a', alpha: 0.6 });
         p.spawn({ kind: 'image', image: starSprite(event.named ? 'warm' : 'gold', event.index % 6), x: lh.x, y: lh.y - 116, size: 15 + Math.min(8, event.index), endSize: 5, life: 0.3, additive: false });
-        p.spawn({ kind: 'ring', x: lh.x, y: lh.y - 116, size: 10, endSize: 40 + event.index * 3, life: 0.35, color: event.named ? '#ffb0d0' : '#ffe08a', width: 2.5 });
+        p.spawn({ kind: 'ring', x: lh.x, y: lh.y - 116, size: 10, endSize: 40 + event.index * 3, life: 0.35, color: event.named ? '#a6f2da' : '#ffe08a', width: 2.5 });
         p.burst(lh.x, lh.y - 116, 6, { kind: 'spark', color: '#fff0c0', speed: 160, life: 0.3, size: 1.8 });
         break;
       }
@@ -77800,8 +77802,8 @@ function createRenderer(canvas) {
         break;
       case 'nuriFreed':
         p.burst(event.x, event.y - 50, 16, { kind: 'shard', color: '#7a4a30', speed: 200, life: 0.8, size: 3, gravity: 380, spin: 10, additive: false });
-        p.burst(event.x, event.y - 30, 24, { kind: 'glow', color: '#ffb0c8', speed: 130, life: 1, size: 7, gravity: -50 });
-        p.spawn({ kind: 'ring', x: event.x, y: event.y - 30, size: 10, endSize: 70, life: 0.6, color: '#ffc0d8', width: 3 });
+        p.burst(event.x, event.y - 30, 24, { kind: 'glow', color: '#ffe3ae', speed: 130, life: 1, size: 7, gravity: -50 });
+        p.spawn({ kind: 'ring', x: event.x, y: event.y - 30, size: 10, endSize: 70, life: 0.6, color: '#fff0cc', width: 3 });
         break;
       case 'dawn':
         p.clearTexts?.();
@@ -78173,7 +78175,7 @@ function createRenderer(canvas) {
           seals.drawAbsorb(ref, pos.x, pos.y, pos.k); // v0.21 맡긴 봉인 상자가 등대로 빨려 든다
           break;
         }
-        if (Math.random() < 0.8) particles.spawn({ kind: 'glow', x: pos.x, y: pos.y - 12, size: 7, life: 0.35, color: ref.named || ref.captive ? '#ffc0d8' : ref.kid ? '#ffc8a0' : '#ffe6a0' });
+        if (Math.random() < 0.8) particles.spawn({ kind: 'glow', x: pos.x, y: pos.y - 12, size: 7, life: 0.35, color: ref.named || ref.captive ? '#c6f6e6' : ref.kid ? '#ffc8a0' : '#ffe6a0' });
         if (ref.kid) sprites.draw(ctx, 'kid', pos.x, pos.y, { time: clock, moving: true, variant: ref.variant, lit: true, pose: 'cheer', air: true, scale: (1 - pos.k * 0.55) * 0.75 });
         else sprites.draw(ctx, 'villager', pos.x, pos.y, { time: clock * 1.5, moving: true, variant: ref.variant, named: ref.named, lit: true, scale: 1 - pos.k * 0.55, pose: 'cheer', air: true });
         break;
