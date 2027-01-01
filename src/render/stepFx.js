@@ -342,7 +342,8 @@ export function createStepFx({ ctx, camera, particles }) {
   // 회오리바람: 지나갈 길(붉은 띠) → 흙먼지 깔때기. 길은 물결치고, 지나간 데는 지워진다
   function drawTwisters(state) {
     const list = sfTwisters(state);
-    if (!list.length) return;
+    const calm = state.phase === 'dawn' ? clamp(1 - state.endTimer / 0.9, 0, 1) : 1; // 날이 새면 바람도 잦아든다: 이긴 화면에 붉은 길이 그대로 남아 있었다
+    if (!list.length || calm <= 0) return;
     const frames = twFrames();
     ctx.save();
     ctx.lineCap = 'round';
@@ -360,12 +361,12 @@ export function createStepFx({ ctx, camera, particles }) {
         }
       };
       const edge = STEP_TWISTER.r + 6;
-      ctx.globalAlpha = tw.on ? 0.15 : 0.16 + 0.12 * shown;
+      ctx.globalAlpha = calm * (tw.on ? 0.15 : 0.16 + 0.12 * shown);
       ctx.strokeStyle = '#ff2f3c';
       ctx.lineWidth = edge * 2;
       line(0);
       ctx.stroke();
-      ctx.globalAlpha = tw.on ? 0.55 : 0.5 + 0.4 * shown;
+      ctx.globalAlpha = calm * (tw.on ? 0.55 : 0.5 + 0.4 * shown);
       ctx.lineWidth = 1.8;
       ctx.strokeStyle = '#ff5a5e';
       line(-edge);
@@ -387,7 +388,7 @@ export function createStepFx({ ctx, camera, particles }) {
     }
     for (const tw of list) {
       if (!tw.on || !isOnScreen(camera, tw.x, tw.y - 80, 130)) continue;
-      const grow = clamp(tw.s / 90, 0, 1) * clamp((tw.len - tw.s) / 90, 0, 1);
+      const grow = calm * clamp(tw.s / 90, 0, 1) * clamp((tw.len - tw.s) / 90, 0, 1);
       const r = STEP_TWISTER.r + 7;
       ctx.globalAlpha = 0.5 * grow;
       ctx.fillStyle = '#2a0d12';

@@ -124,7 +124,9 @@ export function createGuideFx({ ctx, camera }) {
     const size = (20 * s) / camera.zoom;
     const sprite = pfTextSprite(text, color, 'rgba(12,10,30,0.92)', 0.3);
     if (!sprite) return;
-    ctx.drawImage(sprite.canvas, x - (sprite.w * size) / 2, y - (sprite.h * size) / 2, sprite.w * size, sprite.h * size);
+    const side = Math.max(0, camera.viewW / 2 - (sprite.w * size) / 2 - 10 / camera.zoom); // 보스가 화면 끝에 걸쳐도 글자는 잘리지 않는다
+    const cx = clamp(x, camera.x - side, camera.x + side);
+    ctx.drawImage(sprite.canvas, cx - (sprite.w * size) / 2, y - (sprite.h * size) / 2, sprite.w * size, sprite.h * size);
   }
   // 화면 밖이면 가장자리로 당긴다(위쪽 줄들 아래로). 돌려주는 값 = 당겼나
   const edge = { x: 0, y: 0, out: false };
