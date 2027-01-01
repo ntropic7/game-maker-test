@@ -37,8 +37,8 @@ function forgeProfile(shards = 2000) {
 }
 
 // ── 버전 ──
-test('버전: GAME_VERSION = 0.38.0이고 package.json·package-lock·기록 복사(main.js getLog)가 같은 값을 쓴다', () => {
-  assert.equal(GAME_VERSION, '0.38.0');
+test('버전: GAME_VERSION = 0.39.0이고 package.json·package-lock·기록 복사(main.js getLog)가 같은 값을 쓴다', () => {
+  assert.equal(GAME_VERSION, '0.39.0');
   const pkg = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8'));
   assert.equal(pkg.version, GAME_VERSION);
   const lock = JSON.parse(readFileSync(new URL('../../package-lock.json', import.meta.url), 'utf8'));
@@ -89,12 +89,12 @@ test('forgeCost: ★마다 200·400·800·1500·2500, 전설 × 1.5 · 아직 �
   const profile = forgeProfile();
   assert.deepEqual(META.forge.costs, [200, 400, 800, 1500, 2500]);
   assert.equal(forgeCost(profile, 'pio', 'split'), 200, '기본 무기');
-  assert.equal(forgeCost(profile, 'pio', 'orbit'), 200, '함께 쓰는 무기');
+  assert.equal(forgeCost(profile, 'daol', 'orbit'), 200, '사 둔 무기');
   assert.equal(forgeCost(profile, 'pio', 'meteor'), 200, '상자로 찾아 연 무기');
   assert.equal(forgeCost(profile, 'pio', 'milkyway'), 300, '푼 전설 × 1.5');
   assert.equal(forgeCost(profile, 'daol', 'moonHalo'), null, '아직 안 푼 전설');
   assert.equal(forgeCost(profile, 'pio', 'bubble'), null, '아직 안 열린 무기');
-  assert.equal(forgeCost(profile, 'pio', 'silk'), null, '다른 캐릭터 무기');
+  for (const id of ['silk', 'orbit', 'turret']) assert.equal(forgeCost(profile, 'pio', id), null, '다른 캐릭터 무기');
   assert.equal(forgeCost(profile, 'zed', 'split'), null, '모르는 캐릭터');
   profile.meta.forge = { split: 2, milkyway: 4 };
   assert.equal(forgeCost(profile, 'pio', 'split'), 800);
@@ -113,19 +113,19 @@ test('forgeCost: ★마다 200·400·800·1500·2500, 전설 × 1.5 · 아직 �
   assert.equal(spent, 8100);
 });
 
-test('forgeWeapon: ★ 하나 올리고 엽전을 쓴다(함께 쓰는 무기는 다른 캐릭터에서도 같은 ★) · 대장간 닫힘(locked)·안 열림(sealed)·최대(max)·모자람(shards)·모르는 무기(unknown) · 받은 프로필은 그대로', () => {
+test('forgeWeapon: ★ 하나 올리고 엽전을 쓴다(v0.39 무기마다 주인이 하나라 다른 캐릭터의 목록에는 없다) · 대장간 닫힘(locked)·안 열림(sealed)·최대(max)·모자람(shards)·모르는 무기(unknown) · 받은 프로필은 그대로', () => {
   const profile = forgeProfile(500);
   const frozen = JSON.stringify(profile);
-  const one = forgeWeapon(profile, 'pio', 'orbit');
+  const one = forgeWeapon(profile, 'pio', 'meteor');
   assert.deepEqual(pick(one, ['ok', 'star', 'cost', 'reason']), { ok: true, star: 1, cost: 200, reason: null });
   assert.deepEqual(pick(one.profile.meta, ['shards', 'spentTotal']), { shards: 300, spentTotal: 200 });
-  assert.deepEqual(one.profile.meta.forge, { orbit: 1 });
-  assert.equal(forgeWeapons(one.profile, 'dodam').find(item => item.id === 'orbit').star, 1, '도담이 봐도 ★1');
+  assert.deepEqual(one.profile.meta.forge, { meteor: 1 });
+  for (const char of ['daol', 'dodam']) assert.equal(forgeWeapons(one.profile, char).some(item => item.id === 'meteor'), false, `${char}의 대장간에는 피오 무기가 없다`);
   assert.equal(JSON.stringify(profile), frozen, '원본 그대로');
-  const short = forgeWeapon(one.profile, 'pio', 'orbit');
+  const short = forgeWeapon(one.profile, 'pio', 'meteor');
   assert.deepEqual(pick(short, ['ok', 'star', 'cost', 'reason']), { ok: false, star: 1, cost: 400, reason: 'shards' });
   assert.equal(short.profile, one.profile, '못 하면 받은 프로필 그대로');
-  assert.equal(canForge(one.profile, 'pio', 'orbit'), false);
+  assert.equal(canForge(one.profile, 'pio', 'meteor'), false);
   assert.equal(canForge(one.profile, 'pio', 'firefly'), true, '200은 남았다');
   assert.deepEqual(pick(forgeWeapon(profile, 'pio', 'bubble'), ['ok', 'reason']), { ok: false, reason: 'sealed' });
   assert.deepEqual(pick(forgeWeapon(profile, 'pio', 'silk'), ['ok', 'reason']), { ok: false, reason: 'unknown' });
@@ -154,15 +154,15 @@ test('forgeWeapons에 star·forgeCost·canForge가 있고, affordableCount(마�
 
 test('판 옵션: metaFor가 ★(stars)를 싣고, applyMeta가 그 판에서 쓸 수 있는 무기의 ★만 state.meta.forge에 둔다(대장간이 닫혀 있으면 null)', () => {
   const profile = forgeProfile();
-  profile.meta.forge = { split: 3, orbit: 1, meteor: 2, silk: 5, moonHalo: 2 };
+  profile.meta.forge = { split: 3, orbit: 1, meteor: 2, silk: 5, moonHalo: 2, turret: 4 };
   const meta = metaFor(profile, 'pio');
   assert.deepEqual(meta.stars, profile.meta.forge);
   assert.equal(meta.forge, true);
   const state = startNight({ seed: 3, firstNight: false, meta, draft: draftOptions(profile) });
   assert.equal(state.meta.forgeOpen, true);
-  assert.deepEqual(state.meta.forge, { split: 3, orbit: 1, meteor: 2 }, '다른 캐릭터 무기 ★는 판에 쓰지 않는다');
+  assert.deepEqual(state.meta.forge, { split: 3, meteor: 2 }, '다른 캐릭터 무기 ★는 판에 쓰지 않는다');
   const daol = startNight({ seed: 3, firstNight: false, experiment: 'weaver', meta: metaFor(profile, 'daol'), draft: draftOptions(profile) });
-  assert.deepEqual(daol.meta.forge, { silk: 5, orbit: 1, meteor: 2 }, '함께 쓰는 무기 ★는 다올도 그대로, 안 푼 전설은 뺀다');
+  assert.deepEqual(daol.meta.forge, { silk: 5, orbit: 1 }, '다올은 다올 무기의 ★만, 안 푼 전설은 뺀다');
   // 대장간이 닫힌 프로필: forge null(★도 대장간에서만 사므로 없다), 옛 판 옵션(forge 불)도 그대로 받는다
   const closed = startNight({ seed: 3, firstNight: false, meta: { char: 'pio', train: {}, forge: false } });
   assert.deepEqual([closed.meta.forgeOpen, closed.meta.forge], [false, null]);
@@ -255,7 +255,7 @@ test('사기와 강화는 따로다: 산 무기와 전설은 ★0에서 시작�
   const opened = buyWeapon(profile, 'pio', 'milkyway').profile;
   assert.deepEqual(pick(forgeWeapons(opened, 'pio').at(-1), ['id', 'state', 'star', 'canForge']), { id: 'milkyway', state: 'open', star: 0, canForge: true });
   assert.equal(WEAPON_SEALS.pio.seals.at(-1).legend, true);
-  assert.equal(canForge(profile, 'pio', 'gong'), false);
-  const gong = buyWeapon(profile, 'pio', 'gong').profile;
-  assert.deepEqual(pick(forgeWeapons(gong, 'pio').find(item => item.id === 'gong'), ['state', 'star', 'canForge']), { state: 'open', star: 0, canForge: true });
+  assert.equal(canForge(profile, 'daol', 'gong'), false);
+  const gong = buyWeapon(profile, 'daol', 'gong').profile;
+  assert.deepEqual(pick(forgeWeapons(gong, 'daol').find(item => item.id === 'gong'), ['state', 'star', 'canForge']), { state: 'open', star: 0, canForge: true });
 });

@@ -15,9 +15,9 @@ import { quietNight, placePlayer, FROZEN } from './helpers12.js';
 const HP = 1e6;
 const OPEN = { x: 700, y: 1250 };
 const HERE = { x: OPEN.x + 260, y: OPEN.y }; // 때리는 자리
-// 진화한 파리채(거인의 손)를 쥐여 놓고 무기는 쉬게 한 뒤, 맞은 것처럼 피해만 넣는다
+// 다올에게 진화한 대검을 쥐여 놓고 무기는 쉬게 한 뒤, 맞은 것처럼 피해만 넣는다
 function scene(el) {
-  const state = quietNight({ seed: 5, draft: { open: null } });
+  const state = quietNight({ seed: 5, experiment: 'weaver', draft: { open: null } });
   state.director.openingDone = 99;
   state.draft.start = false;
   state.player.fireCd = 1e9;
@@ -46,7 +46,7 @@ const hit = (state, enemy, amount = 300) => damageEnemy(state, enemy, amount, 's
 const lost = enemy => HP - enemy.hp;
 const of = (events, type) => events.filter(e => e.type === type);
 
-test('무기 28종 × 속성 6종: 번개는 더 자주, 얼음은 더 크게, 바람은 더 멀리. 수치가 실제로 다르다', () => {
+test('무기 서른일곱 × 속성 여섯: 번개는 더 자주, 얼음은 더 크게, 바람은 더 멀리. 수치가 실제로 다르다', () => {
   for (const def of KIT_WEAPONS) {
     for (const el of KIT_ELEMENTS) {
       const state = { draft: { fused: { [def.id]: { el: el.id, plus: 0 } } } };

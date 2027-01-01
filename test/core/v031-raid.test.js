@@ -70,9 +70,10 @@ test('습격: 6초 예고 → 화면 밖에서 떼가 나와 등대로 온다 �
   for (const bug of bugs(state)) assert.ok(Math.abs(bug.x - state.player.x) > 250 || Math.abs(bug.y - state.player.y) > 380, `화면 밖 ${Math.round(bug.x)},${Math.round(bug.y)}`);
   const quest = hudSnapshot(state).quest;
   assert.deepEqual([quest.id, quest.done, quest.total, quest.left, quest.tone], ['raid', 0, RAID.counts[0][0], null, 'danger']);
-  // 10초쯤이면 등대에 닿아 갉는다
-  run(state, 12);
-  assert.ok(bugs(state).some(e => e.state === 'gnaw'), '갉는다');
+  // 10초쯤이면 등대에 닿아 갉는다(2단계의 돌풍이 불면 잠깐 밀려났다가 다시 온다)
+  let gnawed = false;
+  run(state, 12, () => { gnawed ||= bugs(state).some(e => e.state === 'gnaw'); return false; });
+  assert.ok(gnawed, '갉는다');
   const hurt = state.lighthouse.hp;
   assert.ok(hurt < state.lighthouse.maxHp);
   for (const bug of bugs(state)) { bug.dead = true; }

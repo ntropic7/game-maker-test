@@ -2810,6 +2810,24 @@ button.stb-row:active { transform: translateY(2px); }
 .start-button.deep { background: linear-gradient(180deg, #ff9f86 0 47%, #f26a54 47%); box-shadow: inset 0 3px 0 #ffd8c8, inset 0 -5px 0 #a02a30, 0 0 0 3px var(--ink2), 0 6px 0 1px rgba(14, 10, 32, 0.5); }
 .start-button.deep .sb-sub { color: #5a1018; }
 @keyframes deep-glow { 50% { filter: brightness(1.12); } }
+/* v0.39 "갯마을 2단계 출동"은 좁은 폰에서도 한 줄이다: 두 줄이 되면 단추가 24px 높아져 맨 아래 칸이 화면 밖으로 밀린다 */
+.start-char .sb-main { white-space: nowrap; }
+@media (max-width: 400px) { .start-button.start-char { gap: 9px; padding-left: 10px; padding-right: 8px; font-size: 22px; } .start-char .sb-main { gap: 5px; } }
+@media (max-width: 370px) { .start-button.start-char { font-size: 20.5px; letter-spacing: -0.02em; } .start-char .sb-main i { display: none; } }
+@media (max-width: 340px) { .many .step-mob small { display: none; } .start-button.start-char { gap: 7px; font-size: 18px; } .sb-sky { width: 38px; height: 38px; } .char-start .start-button .sb-sky svg { width: 27px; height: 27px; } }
+/* 키 작은 폰(667 · 640 · 568): 마을이 둘이고 깬 단계를 고르면 줄이 가장 많다. 캐릭터 한 줄 설명을 비우고 칸을 조금씩 낮춰 맨 아래 칸까지 한 화면에 둔다 */
+@media (max-height: 700px) {
+  .char-start:has(.step-pick.many) .char-desc { display: none; }
+  .step-pick.many { gap: 5px; padding-bottom: 9px; background: linear-gradient(180deg, #171d48 0 41px, #26306a 41px); }
+  .many .sp-tabs { height: 41px; }
+  .many .sp-tabs .step-node { height: 36px; }
+  .many .sp-village { height: 38px; }
+  .many .sp-penalty { gap: 6px; font-size: 13px; letter-spacing: -0.03em; white-space: nowrap; }
+  .many .sp-penalty small { padding: 1px 5px 2px; font-size: 11px; }
+  .char-start .start-shop { min-height: 43px; padding-top: 2px; padding-bottom: 4px; }
+  .start-button.start-char, .start-button.start-char.has-sub { min-height: 58px; padding-bottom: 7px; }
+}
+@media (max-height: 600px) { .many .sp-heroes { display: none; } }
 .char-info { width: 58px; border-radius: 16px; background: #3e6fd8; box-shadow: inset 0 3px 0 #9cc2ff, inset 0 -5px 0 #27479a, 0 0 0 3px var(--ink2), 0 6px 0 1px rgba(14, 10, 32, 0.5); }
 .char-info svg { width: 36px; height: 36px; }
 /* 맨 아래 줄: 마을(나무) · 도감(청록) · 도전(보라). 그림이 칸 위로 솟는다 */
@@ -3552,6 +3570,7 @@ button.fw-btn:active { transform: translateY(2px); box-shadow: inset 0 2.5px 0 #
 .em-kind:is([data-kind='몸'], [data-kind='배']) { background: #2f7d5a; }
 .em-kind:is([data-kind='마을'], [data-kind='등대']) { background: #b97a14; }
 @media (max-width: 350px) {  .em-pips svg { width: 22px; height: 22px; } }
+@media (max-height: 600px) { .em-tip { display: none; } } /* v0.39 갈래 이름표가 붙어 카드가 높아졌다: 키 작은 폰에서는 덧붙인 한 줄을 비워 세 장이 다 들어오게 한다 */
 /* 진화 갈래 · 장터 카드(옛 등불 카드)도 같은 틀 */
 .form-card { border-radius: 17px; box-shadow: inset 0 0 0 3.5px rgb(var(--fm)), 0 0 0 3px var(--ink2), 0 7px 0 1px rgba(14, 10, 32, 0.5); }
 .fm-art { box-shadow: 0 0 0 2.5px var(--ink2); }

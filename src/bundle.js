@@ -552,7 +552,7 @@ const SHIP_GEAR = Object.freeze({
 
 // v0.22 게임 판(버전) 하나. 기록 복사(main.js getLog)·판 요약(summary.version)·package.json이 같은 값을 쓴다(설계 v022 §12.5).
 // 판을 올릴 때는 여기와 package.json을 함께 고친다.
-const GAME_VERSION = '0.38.0';
+const GAME_VERSION = '0.39.0';
 
 // v0.31(오너 테스트 #10 "맵은 좀더 크게하면 좋을것같고"): 1000×1400 → 1600×2200. 등대 둘레의 옛 마을은 그대로 두고(모두 +300, +400) 사방으로 넓혔다.
 const WORLD = Object.freeze({
@@ -99111,6 +99111,7 @@ function startRun(overrides = {}) {
 }
 
 // ── v0.36 시험장(core/arena.js, 화면 ui/arena.js): 무기와 진화를 바로 바꿔 들고 휘둘러 본다. 판 밖이라 기록 · 보상이 없다 ──
+const ARENA_FIRST = Object.freeze({ pio: 'snipe', daol: 'coil', dodam: 'pylon' });
 const arenaFits = (weapon, char) => { const def = KIT_WEAPON_BY_ID[weapon]; return Boolean(def) && def.chars.includes(char); };
 function dressArena(prev) {
   const { char, weapon, el, star, awake } = arena;
@@ -99120,9 +99121,9 @@ function dressArena(prev) {
 }
 function openArena(pick) {
   if (scene === 'night' || scene === 'intro') return;
-  const weapon = KIT_WEAPON_BY_ID[pick.weapon] ? pick.weapon : 'coil';
-  const { chars } = KIT_WEAPON_BY_ID[weapon];
   const wanted = pick.char || 'pio';
+  const weapon = KIT_WEAPON_BY_ID[pick.weapon] ? pick.weapon : ARENA_FIRST[wanted]; // 고른 캐릭터의 무기부터 들고 선다
+  const { chars } = KIT_WEAPON_BY_ID[weapon];
   arena = { weapon, char: arenaFits(weapon, wanted) ? wanted : chars[0], el: pick.el === undefined ? KIT_EVOLVED[weapon].show : pick.el, star: Number(pick.star) || 0, awake: Boolean(pick.awake), from: pick.from || 'title' };
   audio.unlock();
   audio.play('ui');
