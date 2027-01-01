@@ -7,11 +7,11 @@ import { hsDense, hsHas, hsPin, hsPut } from './heroSheet.js';
 
 const HF_DENSE = 3.7; // 화면 점이 그림 단위보다 이만큼 촘촘하면 큰 장을 쓴다(시작 화면 · 카드 · 결과)
 // 물건을 쥔 자리에서 빛나는 곳까지: 등불 불꽃 · 바늘 끝 · 망치 머리 · 휘두르는 망치 머리
-const HF_FLAME = Object.freeze({ x: -3.4, y: -17.8 });
-const HF_TIP = Object.freeze({ x: 4, y: -32.6 });
-const HF_HAMMER = Object.freeze({ x: -6.1, y: -12.4 });
+export const HF_FLAME = Object.freeze({ x: -3.4, y: -17.8 });
+export const HF_TIP = Object.freeze({ x: 4, y: -32.6 });
+export const HF_HAMMER = Object.freeze({ x: -6.1, y: -12.4 });
 const HF_SWING = -32.6;
-const HF_LIFT = 24; // 지팡이가 자라면 이만큼 비례해 들어 올린다(발치가 땅에 남게)
+export const HF_LIFT = 24; // 지팡이가 자라면 이만큼 비례해 들어 올린다(발치가 땅에 남게)
 // 판에서 도담이 망치를 쥔 자리(발밑 기준, 월드 단위. rosterFx와 소개 그림이 이 점을 축으로 망치를 돌린다)
 export const HERO_GRIP = Object.freeze({ x: 4, y: -24.8 });
 
@@ -55,16 +55,16 @@ function hfHang(g, who, name, x, y, turn, k = 1) {
   hsPut(g, who, 'play', name);
   g.restore();
 }
-function hfWorn(g, who, gear, pin, f, moving) {
+export function hfWorn(g, who, gear, pin, f, moving) {
   const swing = hfSway(f) * (moving ? 0.24 : 0.05);
   if (gear.bell) hfHang(g, who, 'magnet', pin[8], pin[9], -0.18 + swing * 0.6);
   if (gear.bottle) hfHang(g, who, 'sand', pin[10], pin[11], swing);
   if (gear.bigEmber) hfHang(g, who, 'lens', pin[5], pin[6], pin[7]);
 }
 // 이가 여덟이라 한 바퀴에 45도씩 돌면 걸음이 되풀이될 때 이어진다
-const hfCog = (g, who, gear, f, moving) => { if (gear.oil) hfHang(g, who, 'cog', HF_COG[who][0], HF_COG[who][1], (f / CH_FRAMES) * (TAU / 8) * (moving ? 2 : 1), HF_COG[who][2]); };
+export const hfCog = (g, who, gear, f, moving) => { if (gear.oil) hfHang(g, who, 'cog', HF_COG[who][0], HF_COG[who][1], (f / CH_FRAMES) * (TAU / 8) * (moving ? 2 : 1), HF_COG[who][2]); };
 // 숫돌로 간 무기: 끝에서 별 모양 빛이 반짝인다
-function hfGlint(g, gear, x, y, f) {
+export function hfGlint(g, gear, x, y, f) {
   if (!gear.flint) return;
   const r = 3 + 4.6 * Math.max(0, Math.sin((f / CH_FRAMES) * TAU + 0.6));
   penHaze(g, x, y, r * 1.7, '#ffffff', 0.7);
@@ -124,7 +124,7 @@ export function heroDrawPio(g, f, moving, pose, guard, look = '') {
 
 // ───────────── 다올 ─────────────
 // 빛실은 몸을 두르므로 뒤쪽 반은 몸보다 먼저, 앞쪽 반은 나중에 긋는다
-function hfThread(g, el, bob, front) {
+export function hfThread(g, el, bob, front) {
   g.save();
   g.translate(-1, -17.6 - bob);
   g.rotate(0.25);

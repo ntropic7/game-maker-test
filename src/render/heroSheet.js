@@ -21,7 +21,7 @@ async function hsFetch(set, src) {
   const answer = await fetch(src);
   if (!answer.ok) throw new Error(`${answer.status}`);
   const blob = await answer.blob();
-  if (set === 'play' && typeof createImageBitmap === 'function') return createImageBitmap(blob);
+  if (set !== 'big' && typeof createImageBitmap === 'function') return createImageBitmap(blob);
   return hsElement(URL.createObjectURL(blob));
 }
 async function hsLoad(who, set) {
@@ -32,8 +32,8 @@ async function hsLoad(who, set) {
     try { hsImages.set(key, await hsFetch(set, src)); } catch { try { hsImages.set(key, await hsElement(src)); } catch { /* 다시 */ } } // file://은 fetch가 막힌다
   }
 }
-const hsAll = set => Promise.all(Object.keys(HERO_SHEETS).map(who => hsLoad(who, set)));
-export const heroSheetsReady = typeof Image === 'undefined' ? Promise.resolve() : Promise.all([hsAll('play'), Promise.race([hsAll('big'), hsPause(HS_WAIT_MS)])]);
+const hsAll = set => Promise.all(Object.keys(HERO_SHEETS).filter(who => HERO_SHEETS[who][set]).map(who => hsLoad(who, set)));
+export const heroSheetsReady = typeof Image === 'undefined' ? Promise.resolve() : Promise.all([hsAll('play'), Promise.race([Promise.all([hsAll('big'), hsAll('act')]), hsPause(HS_WAIT_MS)])]); // 몸짓 장(act)은 못 받아도 판의 장으로 논다
 
 export const hsHas = (who, set) => hsImages.has(`${who}/${set}`);
 // 그림 단위 하나가 차지하는 화면 점 수(크게 그리는 화면은 큰 장을 쓴다)
