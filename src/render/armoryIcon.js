@@ -127,7 +127,7 @@ export const AI_EVO = Object.freeze({
   split: (g, t, c) => aiIn(g, 10, 54, 0.3, () => avBeam(g, 0, 0, -0.79, 210, 25, t, c, 1)),
   scatter(g, t, c) {
     for (let i = 0; i < 8; i++) avCut(g, 32 + Math.cos(i * TAU / 8 + 0.2) * 15, 32 + Math.sin(i * TAU / 8 + 0.2) * 15, i * TAU / 8 + 0.2, 32, 2.6, 0.2, c);
-    aiIn(g, 32, 32, 0.24, () => avNova(g, 0, 0, 74, 0.16, c, 0.4));
+    aiIn(g, 32, 32, 0.24, () => avNova(g, 0, 0, 74, 0.16, c, 0.4, true));
   },
   snipe: (g, t, c, look) => arPut(g, 'spear', 31, 33, 25, -0.82, c, look),
   pong: (g, t, c, look) => hvConstellation(g, AI_STARS, t, 8.6, c, look, 1),

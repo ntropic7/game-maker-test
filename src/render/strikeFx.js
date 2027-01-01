@@ -12,6 +12,7 @@ const SK_MAX = 14;
 const SK_FULL = 4; // 온전히 그리는 큰 한 방의 수
 const SK_LIFE = 0.34;
 const SK_MARK = 0.75; // 땅에 남는 자국
+const SK_AGAIN = 0.4; // 이 안에 같은 자리에서 또 터지면 잇단 한 방
 
 const skSprites = new Map();
 function skBake(key, side, draw) {
@@ -112,7 +113,9 @@ export function createStrikeFx({ ctx, camera, particles }) {
     let busy = 0;
     for (const it of list) if (it.full && it.t < 0.2) busy++;
     const full = busy < SK_FULL;
-    list.push({ x, y, r, color, t: -delay, seed: Math.floor(Math.random() * 3), full, turn: Math.random() * TAU, ground: ground && full && !water, rays, power, dust: full && !water ? dust : 0, a, hit: false });
+    // 방금 번쩍인 자리에서 또 터지면 섬광은 옅게: 쉬지 않고 때리는 무기가 보스를 하얀 덩어리로 덮었다(v0.40)
+    const again = list.some(it => it.t < SK_AGAIN && Math.hypot(it.x - x, it.y - y) < Math.max(r, it.r) * 0.8);
+    list.push({ x, y, r, color, t: -delay, seed: Math.floor(Math.random() * 3), full, turn: Math.random() * TAU, ground: ground && full && !water, rays, power, dust: full && !water ? dust : 0, a, hit: false, flash: again ? 0.38 : 1 });
     if (!delay) land(list[list.length - 1]);
   }
   function land(it) {
@@ -154,7 +157,7 @@ export function createStrikeFx({ ctx, camera, particles }) {
       const f = 1 - it.t / 0.085;
       if (f > 0) {
         const s = r * 2.2 * (0.74 + 0.36 * Math.min(1, it.t / 0.04));
-        ctx.globalAlpha = Math.min(1, f * 1.5) * Math.min(1, 0.7 + it.power * 0.2);
+        ctx.globalAlpha = Math.min(1, f * 1.5) * Math.min(1, 0.7 + it.power * 0.2) * it.flash;
         ctx.drawImage(skFlash(color), x - s / 2, y - s / 2, s, s);
       }
       const e = easeOutCubic(Math.min(1, it.t / 0.2));

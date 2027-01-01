@@ -5,6 +5,7 @@
 // 난수는 쓰지 않는다: 자리는 적이 몰린 곳이나 좌표에서 정해 같은 판이 그대로 재현된다. 그림은 render/formFx.js.
 import { WEAPON_FORMS, PIO_WEAPONS } from './config.js';
 import { dist2, distToSegment, clamp } from './math.js';
+import { aimBody, aimBoss, aimPart, aimSpot, aimWho } from './aim.js';
 import { emit } from './run.js';
 import { damageEnemy, damageBoss } from './damage.js';
 import { forgePace, forgeSize, gearMult, metaMult, metaAdd, isFormB, weaponPower, weaponHaste } from './items.js';
@@ -39,15 +40,19 @@ function evBlast(state, x, y, r, damage, cause, { knock = 0, bossScale = 1, onHi
   return kills;
 }
 
-// (x, y)에서 range 안 적 가운데 둘레 r 안에 다른 적이 가장 많은 적(가까운 순 tries마리만 견준다). 보스는 5마리로 친다. 없으면 null
-function evCrowded(state, x, y, range, r, tries) {
+// (x, y)에서 range 안 적 가운데 둘레 r 안에 다른 적이 가장 많은 적(가까운 순 tries마리만 견준다). 없으면 null
+// v0.40 보스가 닿는 곳에 있으면 떼와 번갈아 보스를 고른다(aim.aimSpot)
+// mob = true면 보스를 빼고 떼만 본다(떼를 맡은 거신)
+function evCrowded(state, x, y, range, r, tries, mob = false) {
+  const foe = state.draft && !mob ? aimSpot(state, x, y, range, r) : null;
+  if (foe) return { x: foe.x, y: aimBody(foe), n: 5 };
   evNear.length = 0;
   for (const enemy of state.grid.query(x, y, range, evQuery)) {
-    if (!evHits(enemy)) continue;
+    if (!evHits(enemy) || (mob && enemy.midboss)) continue;
     const d2 = dist2(enemy.x, enemy.y, x, y);
     if (d2 <= range * range) evNear.push({ x: enemy.x, y: enemy.y, d2, weight: enemy.midboss ? 5 : enemy.hull ? 4 : 1 });
   }
-  const boss = evBoss(state);
+  const boss = mob ? null : evBoss(state);
   if (boss && dist2(boss.x, boss.y, x, y) <= range * range) evNear.push({ x: boss.x, y: boss.y - 20, d2: dist2(boss.x, boss.y, x, y), weight: 5 });
   if (!evNear.length) return null;
   evNear.sort((a, b) => a.d2 - b.d2);
@@ -340,6 +345,7 @@ export function netFields(state, dt) {
 export function fireShell(state, turret) {
   const spec = WEAPON_FORMS.turret;
   const r = spec.radius * gearMult(state, 'area') * forgeSize(state, 'turret') * elMold(state, 'turret', 'size') * (state.draft ? evoSpec(state, 'turret').size : 1);
+  aimWho(state, 'turret');
   const spot = evCrowded(state, turret.x, turret.y, spec.range * elMold(state, 'turret', 'reach'), r * 0.8, spec.tries);
   if (!spot) return 0;
   const x = Math.round(spot.x);
@@ -396,26 +402,63 @@ export function swirlTotem(state, totem, dt) {
   }
 }
 
-// 걷는 허수아비: 적이 몰린 쪽으로 걸어가되 도담 곁(near)으로는 오지 않는다(적을 도담에게 끌고 오면 약해진다, v0.21 QA).
-// stomp초마다 발을 굴러 둘레를 때린다. 반환: 쓰러뜨린 수
+// v0.40 거신이 설 자리. 몸이 보스만큼 커서, 보스 자리로 곧장 걸어가면 나와 보스 사이를 막고 서서 보스가 절반 가까이 가려졌다
+// (시험장 46~53%. 다른 무기 서른여섯은 모두 14% 아래다). 그래서 일을 나눈다:
+// - 첫째는 보스의 어깨 뒤에서 밟는다(보스가 앞에 그려져 온몸이 보인다). 둘째는 떼 한가운데, 셋째는 보스의 반대쪽 어깨
+// - 보스가 없으면 모두 떼로 간다
+const GIANT = Object.freeze({ side: 1.6, back: 0.6, reach: 0.84, leap: 260 }); // 어깨 자리(보스 몸집의 배수) · 밟아서 닿는 거리의 몫 · 이 안의 보스 곁에는 바로 내려선다
+const giantStomp = state => WEAPON_FORMS.scarecrow.stompR * gearMult(state, 'area') * forgeSize(state, 'scarecrow') * elMold(state, 'scarecrow', 'size') * (state.draft ? evoSpec(state, 'scarecrow').size : 1);
+
+function giantSpot(state, crow, look) {
+  const { player } = state;
+  const { near } = WEAPON_FORMS.scarecrow;
+  aimWho(state, 'scarecrow');
+  const foe = state.draft && !crow.mob ? aimPart(state, crow.x, crow.y, look) || aimBoss(state, crow.x, crow.y, look) : null;
+  let x = player.x + near;
+  let y = player.y;
+  if (foe) {
+    const key = foe.id ?? foe.type;
+    if (crow.sideOf !== key) {
+      const mate = state.builds.scarecrows.find(other => other !== crow && other.sideOf === key);
+      crow.sideOf = key;
+      crow.side = mate ? -mate.side : crow.x < foe.x ? -1 : 1;
+    }
+    x = foe.x + crow.side * Math.min(foe.radius * GIANT.side, (giantStomp(state) + foe.radius * 0.6) * GIANT.reach);
+    y = foe.y - foe.radius * GIANT.back;
+  } else {
+    crow.sideOf = undefined;
+    const spot = evCrowded(state, crow.x, crow.y, look, 110, 10, Boolean(crow.mob));
+    if (spot) ({ x, y } = spot);
+  }
+  // 도담 곁(near)으로는 오지 않는다: 적을 도담에게 끌고 오면 약해진다(v0.21 QA)
+  const dx = x - player.x;
+  const dy = y - player.y;
+  const d = Math.hypot(dx, dy);
+  if (d < near) {
+    x = player.x + (d > 1 ? dx / d : 1) * near;
+    y = player.y + (d > 1 ? dy / d : 0) * near;
+  }
+  return { x, y };
+}
+
+// 새 거신이 내려설 곳. 발밑에서 걸어 나가면 내 둘레와 보스를 한참 가린다. 반환에 맡은 일(mob)과 쪽(side)이 함께 있다(builder.raiseBuild가 싣는다)
+export function giantLand(state) {
+  const { player } = state;
+  const list = state.builds.scarecrows;
+  const mobs = list.filter(crow => crow.mob).length;
+  const seat = { x: player.x, y: player.y, mob: mobs < list.length - mobs };
+  const { x, y } = giantSpot(state, seat, GIANT.leap);
+  return { ...seat, x, y };
+}
+
+// 걷는 허수아비(거신): 맡은 자리로 걸어가며 stomp초마다 발을 굴러 둘레를 때린다. 반환: 쓰러뜨린 수
 export function walkScarecrow(state, crow, dt) {
   const spec = WEAPON_FORMS.scarecrow;
-  const { player } = state;
   if (crow.walkAt === undefined || state.t >= crow.walkAt) {
     crow.walkAt = state.t + spec.retarget;
-    const spot = evCrowded(state, crow.x, crow.y, spec.look, 110, 10);
-    crow.tx = spot ? spot.x : player.x + 150;
-    crow.ty = spot ? spot.y : player.y;
-    // 가려는 곳이 도담 곁이면 도담에게서 near만큼 떨어진 자리로 돌린다
-    const dx = crow.tx - player.x;
-    const dy = crow.ty - player.y;
-    const d = Math.hypot(dx, dy);
-    if (d < spec.near) {
-      const ux = d > 1 ? dx / d : 1;
-      const uy = d > 1 ? dy / d : 0;
-      crow.tx = player.x + ux * spec.near;
-      crow.ty = player.y + uy * spec.near;
-    }
+    const spot = giantSpot(state, crow, spec.look);
+    crow.tx = spot.x;
+    crow.ty = spot.y;
   }
   const dx = crow.tx - crow.x;
   const dy = crow.ty - crow.y;
@@ -438,9 +481,9 @@ export function walkScarecrow(state, crow, dt) {
   }
   if (state.t < crow.stompAt) return 0;
   crow.stompAt = state.t + spec.stomp * gearMult(state, 'cooldown') * weaponHaste(state) * forgePace(state, 'scarecrow') * elMold(state, 'scarecrow', 'every');
-  const { size, push, toss, stun, echo, echoAt } = evoSpec(state, 'scarecrow');
+  const { push, toss, stun, echo, echoAt } = evoSpec(state, 'scarecrow');
   crow.stompedAt = state.t;
-  const r = spec.stompR * gearMult(state, 'area') * forgeSize(state, 'scarecrow') * elMold(state, 'scarecrow', 'size') * (state.draft ? size : 1);
+  const r = giantStomp(state);
   const damage = spec.stompDamage * gearMult(state, 'damage') * weaponPower(state, 'scarecrow');
   const before = state.stats.kills;
   if (state.draft) castArea(state, crow.x, crow.y, r, r * 0.86, damage, 'stomp', { push, toss, stun });

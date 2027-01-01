@@ -1,7 +1,8 @@
-// 자동 사격: 피오와 행렬의 주민이 가장 가까운 적을 쏜다. 줄이 길수록 탄이 늘어나는 것이 곧 성장의 모습이다.
+// 자동 사격: 피오는 aim.js의 차례대로(보스가 보이면 보스 먼저), 행렬의 주민은 가장 가까운 적을 쏜다. 줄이 길수록 탄이 늘어나는 것이 곧 성장의 모습이다.
 import { villagersResting, heatFromKill } from './heat.js';
 import { PLAYER, LINE, EVOLVE, EXPERIMENT, OVERDRIVE, PIO_WEAPONS, WEAPON_FORMS } from './config.js';
 import { dist2 } from './math.js';
+import { AIM, aimFoe, aimWho } from './aim.js';
 import { emit, overdriveOn } from './run.js';
 import { damageEnemy, damageBoss } from './damage.js';
 import { forgeMore, forgePace, forgeSize, gearMult, isEvolved, isFormB, itemLevel } from './items.js';
@@ -58,7 +59,8 @@ function fire(state, x, y, target, damage, from, angleOffset = 0, radius = 0) {
   // 별가루 부채(빛탄 진화): 피오의 탄이 적 1마리를 꿰뚫는다.
   const pierce = from !== 'pio' ? 0 : isEvolved(state, 'split') ? EVOLVE.star.pierce : state.draft ? byLevel(KIT_SPLIT_PIERCE, state.cards.owned.split || 1) + fuseExtra(state, 'split', 'pierce', 0) + (metaAdd(state, 'pioExtra') >= 2 ? 1 : 0) : 0; // v0.28 진화한 탄환은 하나 더 꿰뚫는다
   // v0.21 빛탄 5단계는 굵은 탄(radius). 0이면 예전 크기(피오 5 · 주민 4). 피오 특기 멀리 쏘기(pioRange)는 사거리만큼 탄 수명도 늘린다
-  const life = from === 'pio' ? PLAYER.shotLife * metaMult(state, 'pioRange') : PLAYER.shotLife;
+  // v0.40 멀리 있는 보스를 겨눈 탄은 보스까지 날아간다
+  const life = from === 'pio' ? Math.max(PLAYER.shotLife * metaMult(state, 'pioRange'), (Math.hypot(target.x - x, ty - y) + 24) / speed) : PLAYER.shotLife;
   state.shots.push({ x, y: y - 6, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, life, damage, from, r: radius || (from === 'pio' ? 5 : 4), pierce, hitId: 0 });
 }
 
@@ -99,7 +101,9 @@ export function updateFiring(state, dt) {
   player.fireCd -= dt;
   if (player.fireCd <= 0) {
     // v0.21 피오 특기 멀리 쏘기: 빛탄 사거리 × pioRange(meta 없으면 1)
-    const target = nearestEnemy(state, player.x, player.y, PLAYER.shotRange * metaMult(state, 'pioRange'));
+    const reach = PLAYER.shotRange * metaMult(state, 'pioRange');
+    aimWho(state, 'base');
+    const target = state.experiment ? nearestEnemy(state, player.x, player.y, reach) : aimFoe(state, player.x, player.y, reach, null, AIM.far);
     if (target) {
       // v0.19 빛탄은 1단계로 시작한다(1 = 한 줄기, 2 = 3갈래, 3 = 5갈래). 옛 카드 값(0~2)도 같게 읽는다(owned 0이면 1단계).
       // v0.21 단계표는 PIO_WEAPONS.split(4단계 7갈래, 5단계 굵은 탄). 1~3단계 값은 예전 그대로다.

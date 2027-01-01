@@ -5,11 +5,12 @@
 // 난수는 판의 시드 난수(state.rng)만 쓴다.
 import { TOOL_SPEC, evoSpec, fusedEl } from './kit.js';
 import { clamp, dist2, distToSegment, lerp, wrapAngle } from './math.js';
+import { aimFoe, aimNote, aimWeak } from './aim.js';
 import { emit } from './run.js';
 import { damageEnemy, damageBoss } from './damage.js';
 import { forgeMore, gearMult, metaAdd, metaMult } from './items.js';
 import { castAdd, castArea, castFire, castHit, castLine, castPatch, castReady, castSector, castSpots, castStart, castTurn } from './casts.js';
-import { TL_TAU, tlAgain, tlArea, tlBig, tlBlast, tlBoss, tlCrowd, tlDamage, tlHitBoss, tlLevel, tlLift, tlLive, tlNearest, tlPace, tlPush, tlStun, tlSweepHits, tlToss } from './toolBase.js';
+import { TL_TAU, tlAgain, tlAhead, tlArea, tlBig, tlBlast, tlBoss, tlCrowd, tlDamage, tlHitBoss, tlLevel, tlLift, tlLive, tlNearest, tlPace, tlPush, tlStun, tlSweepHits, tlToss } from './toolBase.js';
 
 const ctNear = [];
 const ctArea = tlArea;
@@ -49,14 +50,16 @@ export function ctFly(state, list, dt, id, push, big = 1) {
   }
 }
 
-// range 안에서 가장 튼튼한 적 n마리(보스가 있으면 먼저)
+// range 안에서 가장 튼튼한 적 n마리. 보스의 금빛 몸(집게 · 다리)과 알 → 보스 → 체력 순
 const ctTough = [];
 export function ctStrongest(state, x, y, range, n) {
   ctTough.length = 0;
   for (const enemy of state.grid.query(x, y, range, ctNear)) if (tlLive(enemy) && dist2(enemy.x, enemy.y, x, y) < range * range) ctTough.push(enemy);
-  ctTough.sort((a, b) => b.hp - a.hp || a.id - b.id);
   const boss = tlBoss(state);
-  if (boss && dist2(boss.x, boss.y, x, y) < (range + 60) ** 2) ctTough.unshift(boss);
+  if (boss && dist2(boss.x, boss.y, x, y) < (range + 60) ** 2) ctTough.push(boss);
+  const rank = foe => (aimWeak(foe) ? 2 : foe.midboss || foe === boss ? 1 : 0);
+  ctTough.sort((a, b) => rank(b) - rank(a) || b.hp - a.hp || a.id - b.id);
+  if (ctTough.length) aimNote(state, ctTough[0]);
   return ctTough.slice(0, n);
 }
 export const ctAim = (x, y, target) => Math.atan2(target.y - (target.kind === 'boss' || target.midboss ? 30 : 0) - y, target.x - x);
@@ -82,7 +85,7 @@ export const CHAR_RUN = Object.freeze({
     ctFly(state, fx.list, dt, 'scatter', spec.push, spec.boss);
     if (!castReady(state, fx, dt)) return;
     const { player } = state;
-    const near = tlNearest(state, player.x, player.y, spec.look);
+    const near = aimFoe(state, player.x, player.y, spec.look);
     if (!near) {
       fx.cd = 0.12;
       return;
@@ -196,7 +199,7 @@ export const CHAR_RUN = Object.freeze({
     const taken = [];
     const { x, y } = player;
     for (let i = 0; i < balls; i++) {
-      const target = tlNearest(state, x, y, spec.look, enemy => taken.includes(enemy)) || taken[0];
+      const target = aimFoe(state, x, y, spec.look, enemy => taken.includes(enemy)) || taken[0];
       if (!target) {
         fx.cd = 0.15;
         return;
@@ -232,7 +235,7 @@ export const CHAR_RUN = Object.freeze({
       if (state.phase !== 'playing') return;
       twin.cd -= dt;
       if (twin.cd > 0) return;
-      const near = tlNearest(state, nx, ny, spec.range);
+      const near = aimFoe(state, nx, ny, spec.range);
       if (!near) {
         twin.cd = 0.1;
         return;
@@ -281,7 +284,7 @@ export const CHAR_RUN = Object.freeze({
     const range = tlLevel(spec.range, level) * Math.sqrt(ctArea(state, 'needle'));
     const taken = [];
     for (let i = 0; i < count; i++) {
-      const target = tlNearest(state, player.x, player.y, range, enemy => taken.some(other => other === enemy || dist2(other.x, other.y, enemy.x, enemy.y) < 60 ** 2)) || (i ? null : tlNearest(state, player.x, player.y, range));
+      const target = aimFoe(state, player.x, player.y, range, enemy => taken.some(other => other === enemy || dist2(other.x, other.y, enemy.x, enemy.y) < 60 ** 2)) || (i ? null : aimFoe(state, player.x, player.y, range));
       if (!target) break;
       taken.push(target);
       const a = ctAim(player.x, player.y - 14, target);
@@ -374,7 +377,7 @@ export const CHAR_RUN = Object.freeze({
     const spots = [];
     const r = tlLevel(spec.r, level) * Math.sqrt(ctArea(state, 'cart'));
     for (let i = 0; i < ctMany(state, 'cart', spec.count, level); i++) {
-      const spot = tlCrowd(state, player.x, player.y, spec.look, 80, spots);
+      const spot = i ? tlCrowd(state, player.x, player.y, spec.look, 80, spots) : tlAhead(state, spec.look, 80);
       if (!spot) break;
       spots.push(spot);
       const a = Math.atan2(spot.y - player.y, spot.x - player.x);
@@ -497,7 +500,7 @@ export const CHAR_EVO = Object.freeze({
     if (fx.cd === undefined) fx.cd = 0.5;
     if (!castReady(state, fx, dt)) return;
     const { player } = state;
-    const spot = tlCrowd(state, player.x, player.y, evo.look, 90);
+    const spot = tlAhead(state, evo.look, 90);
     if (!spot) {
       fx.cd = 0.15;
       return;

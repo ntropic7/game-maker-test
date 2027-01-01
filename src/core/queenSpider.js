@@ -2,7 +2,8 @@
 // 왕밤송이처럼 적 목록 안의 특별한 적(kind 'queenSpider', enemy.midboss = true)이라 모든 무기·등대 폭발이 그대로 맞힌다.
 // 등장·자리 고정(밀림 없음)·기절 상한·2단계 문턱·몸통 접촉·처치 보상은 midboss.js(왕밤송이와 같은 길)가 맡고, 여기서는 패턴만 한다.
 // 패턴(예고 0.9초 이상): ① 거미줄 부채 fanAim → fan(덩이 5개, 떨어진 자리마다 거미줄 판)
-//   ② 실 당기기 pullAim(예고선 1초) → pull(선 안의 피오를 왕거미 쪽으로 120 끈다) ③ 새끼 거미 6마리 summon(12초마다, 2단계 8초)
+//   ② 실 채찍 pullAim(예고선 1초) → pull: 선 안이면 다치고 발밑에 거미줄이 깔린다 ③ 새끼 거미 6마리 summon(12초마다, 2단계 8초)
+//   v0.40: 전에는 실이 나를 왕거미 쪽으로 120 끌었다. 나를 움직이는 것은 엄지뿐이라는 규칙(오너 테스트 #14)에 맞춰 끌지 않는다
 // 체력 50% 아래(2단계)는 거미줄 판이 커지고 소환이 잦아진다.
 // 사건(왕밤송이 사건 이름 규칙 + kind): midbossFanAim {x, y, aim, targets, r, dur} · midbossFan {x, y, targets, r}
 //   · midbossPullAim {x, y, tx, ty, dur, width} · midbossPull {x, y, tx, ty, hit} · midbossSummon {x, y, count, dur}
@@ -11,6 +12,7 @@ import { MIDBOSS, PLAYER, ENRAGE, BOSS_SPECIAL, ENEMIES } from './config.js';
 import { clamp, distToSegment } from './math.js';
 import { emit } from './run.js';
 import { spawnEnemy, fieldSlow } from './enemies.js';
+import { hurtPlayer } from './player.js';
 import { addWeb } from './webs.js';
 import { pounceStart } from './bossLeap.js';
 import { bossSeen, bossStride, specialEnd, specialTry } from './bossSpecial.js';
@@ -20,7 +22,7 @@ const QUEEN_SPIDERLING_MAX = 14; // 살아 있는 새끼 거미가 이만큼이�
 // 등장할 때 왕거미만의 칸(midboss.spawnMidboss가 overrides에 섞는다)
 export function queenSpawnFields() {
   const spec = MIDBOSS.queenSpider;
-  return { fanCd: spec.fanFirst, pullCd: spec.pullFirst, summonCd: spec.summonFirst, aim: 0, targets: [], tx: 0, ty: 0, pulling: null };
+  return { fanCd: spec.fanFirst, pullCd: spec.pullFirst, summonCd: spec.summonFirst, aim: 0, targets: [], tx: 0, ty: 0 };
 }
 
 // 2단계에 들어선 순간(midboss.updateMidboss가 한 번 부른다): 곧 한 번 부르고, 그 뒤로 더 자주 부른다
@@ -28,9 +30,8 @@ export function queenPhase2(state, mb) {
   mb.summonCd = Math.min(mb.summonCd, 1.5);
 }
 
-// 기절로 패턴이 끊길 때(midboss.js): 끌던 실을 놓는다
+// 기절로 패턴이 끊길 때(midboss.js)
 export function queenInterrupt(state, mb) {
-  mb.pulling = null;
   mb.laying = false;
 }
 
@@ -83,11 +84,7 @@ export function queenStep(state, mb, dt) {
       if (mb.timer <= 0) queenPullFire(state, mb);
       break;
     case 'pull':
-      queenPullDrag(state, mb, dt);
-      if (mb.timer <= 0) {
-        mb.pulling = null;
-        setQueenState(mb, 'recover', spec.recover);
-      }
+      if (mb.timer <= 0) setQueenState(mb, 'recover', spec.recover);
       break;
     case 'summon':
       if (mb.timer <= 0) {
@@ -107,7 +104,7 @@ export function queenStep(state, mb, dt) {
   }
 }
 
-// 걷기: 피오 쪽으로 다가가다(keep에서 멈춤) 준비된 패턴을 하나 고른다. 우선순위 실 당기기 > 소환 > 거미줄 부채.
+// 걷기: 피오 쪽으로 다가가다(keep에서 멈춤) 준비된 패턴을 하나 고른다. 우선순위 실 채찍 > 소환 > 거미줄 부채.
 function queenWalk(state, mb, dt) {
   const spec = MIDBOSS.queenSpider;
   const { player } = state;
@@ -177,31 +174,16 @@ function queenAimFan(state, mb, aim, d) {
   }
 }
 
-// 실 당기기: 예고가 끝나는 순간 실이 예고선을 따라 뻗는다. 선 안(pullWidth + 피오 피격 반지름)이면 끌려간다.
+// 실 채찍: 예고가 끝나는 순간 실이 예고선을 따라 뻗는다. 선 안(pullWidth + 피오 피격 반지름)이면 하트를 잃고, 그 자리에 거미줄이 깔려 느려진다
 function queenPullFire(state, mb) {
   const spec = MIDBOSS.queenSpider;
   const { player } = state;
   const hit = state.phase === 'playing' && distToSegment(player.x, player.y, mb.x, mb.y, mb.tx, mb.ty) < spec.pullWidth + PLAYER.hurtRadius;
-  mb.pulling = hit ? { left: spec.pullDist } : null;
   setQueenState(mb, 'pull', spec.pullTime);
   emit(state, 'midbossPull', { x: mb.x, y: mb.y, tx: mb.tx, ty: mb.ty, hit, id: mb.id, kind: mb.kind });
-}
-
-// 끌기: pullTime초 동안 pullDist를 왕거미 쪽으로. 몸 앞 pullStop에서 멈춘다(끌려와 바로 몸에 닿지는 않게). 맵 밖으로는 안 간다.
-function queenPullDrag(state, mb, dt) {
-  const pull = mb.pulling;
-  if (!pull || pull.left <= 0) return;
-  const spec = MIDBOSS.queenSpider;
-  const { player } = state;
-  const dx = mb.x - player.x;
-  const dy = mb.y - player.y;
-  const d = Math.hypot(dx, dy) || 1;
-  const room = d - (mb.radius + spec.pullStop);
-  const step = Math.min(pull.left, (spec.pullDist / spec.pullTime) * dt, Math.max(0, room));
-  if (step <= 0) return;
-  pull.left -= step;
-  player.x = clamp(player.x + (dx / d) * step, 20, state.world.width - 20);
-  player.y = clamp(player.y + (dy / d) * step, 30, state.world.height - 16);
+  if (!hit) return;
+  hurtPlayer(state, 'thread');
+  addWeb(state, player.x, player.y, spec.pullWebR, spec.pullWebLife);
 }
 
 // 알 낳기(3단계 특기): 시간 안에 깨면 새끼가 나오지 않는다(부화는 stepBoss.hatchEggs)

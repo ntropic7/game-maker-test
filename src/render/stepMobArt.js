@@ -2,14 +2,14 @@
 // mobArt.js의 몹과 같은 재료로 그린다(굵은 먹선 · 두 톤 명암 · 금빛 발톱 · 제 색 테). 멀리서도 갈리는 윤곽: 메뚜기 = 등보다 높이 솟은 뒷다리,
 // 별벌레 = 등에 진 별, 박쥐 = 우산살 날개와 큰 귀, 알 = 실로 매단 주머니. 원점은 발밑 가운데, 오른쪽을 본다(박쥐는 앞모습). f는 0~8.
 import { TAU } from '../core/math.js';
-import { penFigure, penPart, penBlob, penLimb, penOnly, penSide, penDot, penLine, penFill, penShadow, penBall, penSpike, penGlow } from './pen.js';
+import { PEN_FOE, penFigure, penPart, penBlob, penLimb, penOnly, penSide, penDot, penLine, penFill, penShadow, penBall, penSpike, penGlow } from './pen.js';
 
 const SM_BONE = Object.freeze(['#c08a3c', '#f2d48a', '#fff6d6']);
 const SM_SIDES = Object.freeze([-1, 1]);
 const smPhase = f => (f / 8) * TAU;
 
 // ───────────── 메뚜기: 자세 0 앉기 · 1 웅크리기 · 2 뛰기 ─────────────
-const SM_HOP = Object.freeze({ body: '#c6d448', shade: '#6f8020', light: '#f0f59a', belly: '#f3dc8e', leg: '#f08a34', legDark: '#9c4416', legLight: '#ffc27a', wing: '#a9e0c4', wingShade: '#5f9c86', halo: '#93a83a' });
+const SM_HOP = Object.freeze({ body: '#c6d448', shade: '#6f8020', light: '#f0f59a', belly: '#f3dc8e', leg: '#f08a34', legDark: '#9c4416', legLight: '#ffc27a', wing: '#a9e0c4', wingShade: '#5f9c86', halo: PEN_FOE });
 const smHopRise = (pose, f) => (pose === 1 ? 4.6 : pose === 2 ? -3 : Math.max(0, Math.sin(smPhase(f))) * -0.9);
 export const smHopperEye = (pose, f) => (pose === 2 ? [13.1, -24.6] : [15.8, -19.2 + smHopRise(pose, f)]);
 function smHopperLeg(g, pose, near) {
@@ -77,7 +77,7 @@ export function mbDrawHopper(g, pose, f) {
 }
 
 // ───────────── 박쥐: 앞모습. 우산살 날개를 크게 친다 ─────────────
-const SM_BAT = Object.freeze({ wing: '#6c4fc4', wingShade: '#3a2676', wingLight: '#a58cf4', finger: '#2a1a58', body: '#8f73dc', bodyShade: '#4a3390', bodyLight: '#c8b6ff', ear: '#ff9db8', halo: '#6a55c0' });
+const SM_BAT = Object.freeze({ wing: '#6c4fc4', wingShade: '#3a2676', wingLight: '#a58cf4', finger: '#2a1a58', body: '#8f73dc', bodyShade: '#4a3390', bodyLight: '#c8b6ff', ear: '#ff9db8', halo: PEN_FOE });
 const smFlap = f => Math.sin(smPhase(f));
 export const smBatBob = f => smFlap(f - 0.8) * 3.6 - 24;
 export function mbDrawBat(g, pose, f) {
@@ -123,7 +123,7 @@ export function mbDrawBat(g, pose, f) {
 }
 
 // ───────────── 별벌레: 떨어진 별을 통째로 등에 진 딱정벌레. 자세 0 걷기 · 1 별 부르기(앞을 들고 별이 커진다) ─────────────
-const SM_STAR = Object.freeze({ shell: '#4c56c0', shellShade: '#252b72', shellLight: '#8f9cff', head: '#6a50b8', headShade: '#35266e', leg: '#8a78e0', star: '#ffd84a', starShade: '#e48a1e', starLight: '#fffbd8', halo: '#5f6ad0' });
+const SM_STAR = Object.freeze({ shell: '#4c56c0', shellShade: '#252b72', shellLight: '#8f9cff', head: '#6a50b8', headShade: '#35266e', leg: '#8a78e0', star: '#ffd84a', starShade: '#e48a1e', starLight: '#fffbd8', halo: PEN_FOE });
 const smBugTilt = pose => (pose === 1 ? -0.3 : 0);
 const smBugBob = (pose, f) => (pose === 1 ? 0 : -Math.abs(Math.sin(smPhase(f))) * 1.2);
 export function smStarbugEye(pose, f) {
@@ -209,5 +209,5 @@ export function mbDrawSpiderEgg(g, pose, f) {
     // 꼭지 매듭
     penLimb(g, '#efe6ff', 2, p => { p.moveTo(-3.4, -36.4); p.quadraticCurveTo(0, -39.6, 3.4, -36.4); p.moveTo(0, -37); p.lineTo(-1.6, -41.6); }, { inner: 0.6 });
     g.restore();
-  }, 1.8, 0.9, '#8a70c4');
+  }, 1.8, 0.9, PEN_FOE);
 }

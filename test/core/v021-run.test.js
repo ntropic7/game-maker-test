@@ -455,11 +455,12 @@ test('왕거미 패턴 ① 거미줄 부채: 0.9초 예고(fanAim, 떨어질 자
   for (const spot of q.targets) assert.ok(state.webs.some(w => w.x === spot.x && w.y === spot.y));
 });
 
-test('왕거미 패턴 ② 실 당기기: 1초 예고선(pullAim) → 선 안의 피오를 왕거미 쪽으로 120 끈다(몸 앞에서 멈춘다, 하트는 그대로) · 선 밖이면 빗나간다', () => {
+test('왕거미 패턴 ② 실 채찍: 1초 예고선(pullAim) → 선 안의 피오는 하트를 잃고 발밑에 작은 거미줄이 깔린다(자리는 옮기지 않는다) · 선 밖이면 빗나간다', () => {
+  const M = MIDBOSS.queenSpider;
   const state = calmNight();
   placePlayer(state, 500, 1100);
   const q = spawnMidboss(state, 'queenSpider');
-  run(state, MIDBOSS.queenSpider.enterTime + 0.05);
+  run(state, M.enterTime + 0.05);
   Object.assign(q, { fanCd: 99, summonCd: 99, pullCd: 0 });
   q.x = q.holdX = 500;
   q.y = q.holdY = 700;
@@ -467,26 +468,31 @@ test('왕거미 패턴 ② 실 당기기: 1초 예고선(pullAim) → 선 안의
   const aim = runUntil(state, 0.5, () => q.state === 'pullAim');
   const pullAim = first(aim, 'midbossPullAim');
   assert.ok(pullAim && pullAim.dur >= 1.0 && pullAim.kind === 'queenSpider');
-  assert.ok(Math.abs(Math.hypot(pullAim.tx - pullAim.x, pullAim.ty - pullAim.y) - MIDBOSS.queenSpider.pullRange) < 1);
+  assert.ok(Math.abs(Math.hypot(pullAim.tx - pullAim.x, pullAim.ty - pullAim.y) - M.pullRange) < 1);
   assert.equal(state.midboss.state, 'pullAim');
   const hearts = state.player.hearts;
-  const pulled = runUntil(state, 2, () => q.state === 'recover');
-  assert.equal(first(pulled, 'midbossPull').hit, true);
-  const d = Math.hypot(state.player.x - q.x, state.player.y - q.y);
-  assert.ok(Math.abs(d - (300 - MIDBOSS.queenSpider.pullDist)) < 2, `끌린 뒤 거리 ${d.toFixed(1)}`);
-  assert.equal(state.player.hearts, hearts, '당기기는 하트를 깎지 않는다');
-  // 가까우면 몸 앞(반지름 + pullStop)에서 멈춘다
-  Object.assign(q, { pullCd: 0, state: 'walk' });
-  placePlayer(state, 500, 860);
-  runUntil(state, 3, (s, list) => list.some(e => e.type === 'midbossPull') && q.state === 'recover');
-  assert.ok(Math.hypot(state.player.x - q.x, state.player.y - q.y) >= q.radius + MIDBOSS.queenSpider.pullStop - 1);
+  const webs = state.webs.length;
+  state.player.hurtCd = 0;
+  state.player.invuln = 0;
+  const lashed = runUntil(state, 2, () => q.state === 'recover');
+  assert.equal(first(lashed, 'midbossPull').hit, true);
+  assert.equal(state.player.hearts, hearts - 1, '채찍에 맞으면 하트 하나');
+  assert.equal(first(lashed, 'playerHit').cause, 'thread');
+  assert.equal(state.webs.length, webs + 1);
+  const web = state.webs[state.webs.length - 1];
+  assert.equal(web.r, M.pullWebR);
+  assert.ok(Math.hypot(web.x - 500, web.y - 1000) < 1, '거미줄은 맞은 자리에');
+  // 엄지 말고는 아무것도 주인공을 옮기지 않는다(오너 테스트 #14)
+  assert.ok(Math.hypot(state.player.x - 500, state.player.y - 1000) < 1, `옮겨지지 않는다 (${state.player.x.toFixed(1)}, ${state.player.y.toFixed(1)})`);
   // 예고선 밖으로 비키면 빗나간다
   Object.assign(q, { pullCd: 0, state: 'walk' });
   placePlayer(state, 500, 1000);
   runUntil(state, 0.5, () => q.state === 'pullAim');
   placePlayer(state, 700, 1000);
+  const after = state.player.hearts;
   const miss = runUntil(state, 2, () => q.state === 'recover');
   assert.equal(first(miss, 'midbossPull').hit, false);
+  assert.equal(state.player.hearts, after);
   assert.deepEqual({ x: state.player.x, y: state.player.y }, { x: 700, y: 1000 });
 });
 

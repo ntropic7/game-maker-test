@@ -30,6 +30,7 @@ import { UI_MEET_CARDS, UI_MEET_POPUP, uiMeetRead, uiMeetWrite, uiMeetBlank } fr
 import { uiRunLogsRead, uiRunLogsWrite, uiRunLogsAdd, uiRunLogFind, uiRunLogHistory, uiRunLogFromHistory, uiRunLogText } from './ui/runLog.js';
 import { uiStoryAll, uiStoryQueue, uiStoryRead, uiStoryWrite } from './ui/storyText.js';
 import { heroSheetsReady } from './render/heroSheet.js';
+import { createGuide } from './guidePlay.js';
 
 // 얼굴 그림은 한 번 구워 계속 쓰므로, 인물 그림을 다 받은 뒤에 화면을 만든다
 await heroSheetsReady;
@@ -161,6 +162,8 @@ const ui = createUI(root, {
     withStory('start', at, 'start', () => withIntro(at, () => startRun({ night: id, startPath, experiment: experiment || undefined, step: opts.step || undefined, items: opts.items && opts.items.length ? opts.items : undefined })));
   },
   storySeen: () => storySeen,
+  guideSeen: () => guide.seen(),
+  stepBest: id => (profile.steps[id] ? profile.steps[id].best : 0),
   // v0.22 PM: 설명서의 "첫 판 안내 다시 하기"(튜토리얼을 마친 프로필). 진짜 첫 판과 같은 계획으로 피오 첫 판(firstNight)을 연다.
   // 키운 힘(meta)·엽전·기록은 보통 판처럼 이어진다(첫 판 안내 6단계를 다시 보는 길: 오너 테스트 #4)
   onReplayTutorial: () => { if (scene === 'title') startRun({ firstNight: true, slot80: 'dodam', startPath: 'tutorial' }); },
@@ -237,6 +240,10 @@ const ui = createUI(root, {
     // v0.23 처음 보는 것 설명은 프로필 설정이 아니라 카드 저장(meetCards.js)에 둔다(프로필 정규화가 모르는 칸을 지운다)
     if (key === 'meet') {
       meetSetOn(Boolean(value));
+      return;
+    }
+    if (key === 'guide') { // v0.40 처음 겪는 공격의 안내(guidePlay.js가 저장한다)
+      guide.setOn(Boolean(value));
       return;
     }
     profile.settings[key] = value;
@@ -316,6 +323,7 @@ addEventListener('keydown', unlock, true);
 function showTitle() {
   meetReset();
   cineReset();
+  guide.reset();
   ui.hideVictory();
   scene = 'title';
   arena = null;
@@ -390,6 +398,7 @@ function startRun(overrides = {}) {
   // v0.23 판마다 새로: 처음 보는 것 줄 · 지금 할 일 · 안내 줄 고르기
   meetReset();
   cineReset(); // v0.27 보스 연출
+  guide.reset();
   objMemo = createObjectivePace();
   hintPace = createHintPace();
   ui.closeStory(); // 이야기 창이 열려 있었으면 닫는다(본 것으로 적힌다)
@@ -421,6 +430,7 @@ function openArena(pick) {
   audio.play('ui');
   meetReset();
   cineReset();
+  guide.reset();
   ui.closeStory();
   ui.clearScreen();
   ui.hideCards();
@@ -466,8 +476,8 @@ function pause(value) {
   root.classList.toggle('paused', paused);
   // 일시정지 중에는 음악을 끄지 않고 낮게 걸러 들려준다(탭 숨김일 때만 오디오 전체를 멈춘다).
   if (paused) {
-    // v0.23 설정에 "처음 보는 것 설명"(카드 저장의 켜짐)
-    ui.showPause({ ...profile.settings, meet: meetData.on });
+    // v0.23 설정에 "처음 보는 적 안내"(카드 저장의 켜짐), v0.40 "처음 보는 공격 안내"
+    ui.showPause({ ...profile.settings, meet: meetData.on, guide: guide.on() });
     audio.setFocus(true);
   } else {
     ui.clearScreen();
@@ -530,7 +540,7 @@ function meetSpot(ev) {
 }
 
 function meetReady() {
-  return scene === 'night' && Boolean(state) && !paused && !meet.open && !cine.wait && !cineHolding() && meet.queue.length > 0 && state.phase === 'playing'
+  return scene === 'night' && Boolean(state) && !paused && !meet.open && !cine.wait && !cineHolding() && !guide.busy() && meet.queue.length > 0 && state.phase === 'playing'
     && state.t >= MEET_FROM && !ui.cardsVisible() && !ui.chestVisible();
 }
 
@@ -725,6 +735,32 @@ function debugToBossRun() {
   return { act: state.act, t: state.t, boss: state.boss ? state.boss.type : null };
 }
 
+// ── v0.40 처음 겪는 공격의 안내(guidePlay.js): 시간이 잠깐 느려지고 무엇이 오는지 · 어떻게 하는지가 뜬다 ──
+// 봇 · 빨리 감기 · 디버그 도우미 · 시험장에서는 쉰다. force = 시험용 스위치(setGuide)
+const guideOpt = { force: null };
+const guide = createGuide({
+  store,
+  allowed: st => scene === 'night' && !arena && !meet.muted && st.phase !== 'ended' && (guideOpt.force === null ? !autoBot : guideOpt.force),
+  held: () => renderer.fusing(),
+  onOpen: view => {
+    ui.guide(view);
+    if (!view.first) return;
+    audio.setFocus(true);
+    playCue(audio, { type: 'guideOpen' }, state);
+  },
+  onSettle: () => {
+    ui.guideSettle();
+    guideUnfocus();
+  },
+  onClose: () => {
+    ui.guide(null);
+    guideUnfocus();
+  },
+});
+function guideUnfocus() {
+  if (!paused && !meet.open && !(state && (state.phase === 'cards' || state.phase === 'chest'))) audio.setFocus(false);
+}
+
 // ── v0.27 보스 연출(render/bossStage.js) ──
 // 막 보스가 나오면(사건 midbossSpawn · bossArrive) 판을 멈추고 등장을 보여 준다: 어둠 속으로 카메라가 가고, 포효하는 순간 이름 카드 · 소리 · 보스곡이 함께 온다.
 // 처음 만난 보스는 길게, 다시 만나면 짧게(본 것은 프로필과 따로 저장). 화면을 새로 누르면 넘긴다. 봇 · 빨리 감기 · 디버그 도우미에서는 나오지 않는다.
@@ -839,6 +875,7 @@ root.addEventListener('pointerdown', cineSkip, true);
 function endRun() {
   meetReset();
   cineReset();
+  guide.reset();
   const summary = runSummary(state);
   lastSummary = summary;
   const result = applyRun(profile, summary);
@@ -926,6 +963,7 @@ function route(events) {
     if (!later) haptic(event);
     ui.handleEvent?.(event); // v0.19 경고 띠(우두머리·중간 보스·등대 위험·물결 등)
     if (event.type === 'meet') meetOffer(event); // v0.23 처음 보는 것(프로필에 본 적 없으면 줄에 선다)
+    guide.offer(state, event); // v0.40 처음 겪는 공격
     if (event.type === 'dawn') victoryStart();
   }
 }
@@ -945,18 +983,23 @@ function frame(now) {
   }
   if (scene === 'intro') {
     introTick();
-    requestAnimationFrame(frame);
-    return;
+    // v0.40 소개를 걷은 프레임은 그대로 이어서 첫 그림까지 그린다(여기서 돌아가면 한 프레임 동안 HUD 아래가 까맣게 번쩍였다)
+    if (scene === 'intro') {
+      requestAnimationFrame(frame);
+      return;
+    }
   }
   const simStart = performance.now();
   // v0.23 처음 보는 것 카드가 열려 있으면 시뮬레이션을 멈춘다(멈춤과 같다: 걸음 · 보간 · 렌더 시간이 흐르지 않는다)
   // v0.27 보스 연출이 판을 멈춘 동안도 같다(다만 렌더 시간은 흐른다)
   cineTick();
   const frozen = paused || Boolean(meet.open) || cineHolding();
+  // v0.40 처음 겪는 공격의 안내를 읽는 동안은 판의 시간이 느리게 간다
+  const pace = scene === 'night' && state ? guide.tick(dt, state, frozen || state.phase !== 'playing') : 1;
   if (scene === 'night' && state && !frozen) {
     frameTimes.push(dt * 1000);
     if (frameTimes.length > 3600) frameTimes.shift();
-    accumulator += dt;
+    accumulator += dt * pace;
     let steps = 0;
     while (accumulator >= STEP && steps < 6) {
       let move = autoBot ? autoBot.input(state) : input.vector();
@@ -1012,14 +1055,19 @@ function frame(now) {
     hudInset = ui.hudBottom();
   }
   if (scene !== 'village') {
-    renderer.render(scene === 'night' || scene === 'result' ? state : null, paused || meet.open ? 0 : dt, {
+    renderer.render(scene === 'night' || scene === 'result' ? state : null, paused || meet.open ? 0 : dt * pace, {
       hudInset,
+      bannerBottom: scene === 'night' ? ui.bannerBottom() : 0,
+      guide: scene === 'night' ? guide.view() : null,
+      guideDt: paused || meet.open ? 0 : dt,
       stick: scene === 'night' ? input.stick : null,
       villageLit: profile.windows,
       reduceMotion: !profile.settings.shake || Boolean(reducedMotionQuery && reducedMotionQuery.matches),
     });
   }
   if (interpOn) restoreInterpolation();
+  ui.seeThrough(scene === 'night' && renderer.bossBehind());
+  ui.fusing(scene === 'night' && renderer.fusing());
   const renderMs = performance.now() - renderStart;
   fps.renderMs = fps.renderMs * 0.95 + renderMs * 0.05;
   fps.lastRender = renderMs;
@@ -1144,7 +1192,7 @@ globalThis.__afterlight = {
   },
   // v0.23 처음 보는 것: { on, seen, queue, open, index, total } · 켜기/끄기(설정과 같은 길) · 판 기록 저장 목록 [{ at, bytes }]
   meet: () => ({ on: meetData.on, seen: Object.keys(meetData.seen), queue: meet.queue.map(ev => ev.key), open: meet.open ? meet.open.key : null, index: meet.index, total: meet.batch.length, lastAt: meet.lastAt }),
-  setMeet: on => { meetSetOn(Boolean(on)); return meetData.on; },
+  setMeet: on => { meetSetOn(Boolean(on)); guide.setOn(Boolean(on)); return meetData.on; }, // 시험에서는 공격 안내까지 한 번에
   // 테스트용: 이야기 자동 열림을 끈다(false = 모두 본 것으로 적고 열린 창을 닫는다) · 켠다(true = 하나도 안 본 것으로). 이야기를 보는 테스트만 켠다
   setStory: on => { ui.closeStory(); storySeen = on ? {} : uiStoryAll(); uiStoryWrite(store, storySeen); return !storySeen.intro; },
   story: (chapters = ['intro'], mode = 'replay') => { ui.showStory(chapters, mode); return ui.storyOpen(); },
@@ -1159,10 +1207,15 @@ globalThis.__afterlight = {
     uiStoryWrite(store, storySeen);
     runLogs = [];
     uiRunLogsWrite(store, runLogs);
+    guide.clear(); // v0.40 공격 안내도 처음부터
     cine.seen = {}; // v0.27 보스 등장도 처음부터 길게
     cineWrite();
     showTitle();
   },
+  // v0.40 처음 겪는 공격의 안내 시험: true = 봇이 움직여도 보여 준다 · false = 끈다 · null = 보통. 돌려주는 값 = { force, open, slow, seen }
+  setGuide: value => { guideOpt.force = value === null || value === undefined ? null : Boolean(value); return guideOpt.force; },
+  guide: () => { const view = guide.view(); return { force: guideOpt.force, open: view ? view.id : null, slow: guide.busy(), spot: view ? view.spot : null, seen: guide.seen() }; },
+  guideClear: (seen = {}) => guide.clear(seen),
   // v0.27 보스 연출 시험: true = 봇이 움직여도 보여 준다 · false = 끈다 · null = 보통(봇 · 빨리 감기에서는 쉰다). 돌려주는 값은 지금 상태
   setCine: value => { cine.force = value === null || value === undefined ? null : Boolean(value); return cine.force; },
   cine: () => ({ holding: cineHolding(), intro: renderer.stage.introOn(), waiting: Boolean(cine.wait), seen: Object.keys(cine.seen) }),

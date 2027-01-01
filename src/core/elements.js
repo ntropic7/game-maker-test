@@ -5,6 +5,7 @@
 // 사건: elZap { points } · elPop { x, y, r } · elFrost { x, y, r } · elFire { x, y, r } · 나머지는 traits.js
 import { ELEMENT_SPEC, ownedElements } from './kit.js';
 import { dist2 } from './math.js';
+import { aimWho } from './aim.js';
 import { emit } from './run.js';
 import { damageEnemy, damageBoss } from './damage.js';
 import { gearMult } from './items.js';
@@ -53,7 +54,10 @@ export function updateElements(state, dt) {
   updateTraits(state, fx, dt);
   if (state.phase === 'playing') {
     const unit = elUnit(state);
-    for (const { id, level } of ownedElements(state)) EL_SOLO[id](state, fx, level, dt, unit);
+    for (const { id, level } of ownedElements(state)) {
+      aimWho(state, `el:${id}`);
+      EL_SOLO[id](state, fx, level, dt, unit);
+    }
   }
   if (!state.cards.owned.gust && fx.whirls.length) fx.whirls.length = 0;
   if (fx.patches.length) elPatches(state, fx, dt);

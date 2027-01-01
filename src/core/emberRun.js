@@ -6,6 +6,7 @@
 // 사건: emberBlast { x, y, r, kind } · emberSpikes { x, y, n } · emberWalk { x, y, dur } · emberBite { x, y } · emberFriend { x, y }
 import { EMBER_POWERS, ENEMIES } from './config.js';
 import { clamp, dist2, lerp } from './math.js';
+import { aimFoe } from './aim.js';
 import { emit, newId, levelThresholds } from './run.js';
 import { damageEnemy, damageBoss } from './damage.js';
 import { gearMult } from './items.js';
@@ -301,7 +302,7 @@ function ebUpdateFriends(state, embers, spec, dt) {
       f.x += (tx - f.x) * k;
       f.y += (ty - f.y) * k;
       if (f.t > spec.wait && state.phase === 'playing') {
-        const target = nearestEnemy(state, player.x, player.y, spec.range);
+        const target = aimFoe(state, player.x, player.y, spec.range);
         if (target) {
           f.target = 1;
           const ax = target.x;

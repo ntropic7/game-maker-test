@@ -43,6 +43,8 @@ function hnSheet(color) {
 }
 const hnText = v => (v >= 100000 ? `${Math.round(v / 10000)}만` : v >= 10000 ? `${(v / 10000).toFixed(1)}만` : String(Math.max(1, Math.round(v))));
 
+// v0.40 붉은색은 적의 공격에만 쓴다. 화염의 주황 글씨는 작게 뜨면 붉게 보여, 내가 맞은 숫자로 읽혔다: 숫자만 노란 쪽으로 옮긴다
+const HN_INK = Object.freeze({ flame: '#ffbe52' });
 const HN_BOSS = new Set(['kingBurr', 'queenSpider', 'kingCrab', 'kingOcto', 'imugi']); // 큰 몸: 숫자를 높이 · 크게
 
 export function createHitNumbers({ ctx, camera }) {
@@ -58,7 +60,7 @@ export function createHitNumbers({ ctx, camera }) {
     const weapon = id.startsWith('el:') || id.startsWith('et:') ? id.slice(3) : KIT_CAUSE_WEAPON[id] || id;
     const fused = state && state.draft && state.draft.fused[weapon];
     const el = fused ? fused.el : KIT_ELEMENT_BY_ID[id] ? id : null;
-    return el ? KIT_ELEMENT_BY_ID[el].tint || KIT_ELEMENT_BY_ID[el].color : '#ffffff';
+    return el ? HN_INK[el] || KIT_ELEMENT_BY_ID[el].color : '#ffffff';
   }
   function add(id, x, y, amount, color, { size = 12, tick = false, big = 0 } = {}) {
     if (!enabled || amount < 0.5 || !isOnScreen(camera, x, y, 0)) return;

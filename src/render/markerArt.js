@@ -41,14 +41,15 @@ function bdOwl(g) {
 const bdInk = (g, fill, path, line) => { g.beginPath(); path(); g.fillStyle = fill; g.strokeStyle = '#150c1d'; g.lineWidth = line * 2; g.stroke(); g.fill(); };
 // 판에서 보는 그 그림을 배지에 담는다: [가운데 x, 가운데 y, 담을 반지름, 그리기]
 const bdStamp = (g, canvas, w, h, ox, oy) => g.drawImage(canvas, -ox, -oy, w, h);
-const bdBossFace = (g, kind) => { const p = baPose({ s: 1, time: 0.8, shadow: 0 }); drawBossBody(g, kind, p); drawBossGlow(g, kind, p, 1); };
+const bdBossFace = (g, kind, more = null) => { const p = baPose({ s: 1, time: 0.8, shadow: 0, ...more }); drawBossBody(g, kind, p); drawBossGlow(g, kind, p, 1); };
 const BD_SCENE = Object.freeze({
   gnaw: [4, -11, 23, g => mbDrawWhole(g, 'gnawer', 1, 2)],
   king: [0, -64, 78, g => bdBossFace(g, 'kingBurr')],
   queen: [0, -74, 88, g => bdBossFace(g, 'queenSpider')],
-  kingCrab: [16, -100, 96, g => bdBossFace(g, 'kingCrab')],
+  kingCrab: [16, -100, 96, g => bdBossFace(g, 'kingCrab', { claw: { x: 104, y: -112, a: -0.12, open: 0.4, back: false } })],
   kingOcto: [0, -118, 92, g => bdBossFace(g, 'kingOcto')],
   imugi: [0, -186, 88, g => bdBossFace(g, 'imugi')],
+  beetle: [0, -92, 96, g => bdBossFace(g, 'beetle')],
   chest: [0, -17, 25, g => bdStamp(g, itChestSprite(false, false), IT_CHEST_W, IT_CHEST_H, IT_CHEST_W / 2, IT_CHEST_FOOT)],
   goldChest: [0, -17, 25, g => bdStamp(g, itChestSprite(true, false), IT_CHEST_W, IT_CHEST_H, IT_CHEST_W / 2, IT_CHEST_FOOT)],
   lantern: [IT_LANTERN.lx, IT_LANTERN.ly + 4, 16, g => bdStamp(g, itLanternSprite(false), IT_LANTERN.w, IT_LANTERN.h, IT_LANTERN.ox, IT_LANTERN.oy)],
@@ -56,6 +57,8 @@ const BD_SCENE = Object.freeze({
   sealGold: [0, -14, 19, g => bdStamp(g, itSealSprite(true, '#ffd23f'), IT_SEAL_W, IT_SEAL_H, IT_SEAL_W / 2, IT_SEAL_FOOT)],
   kid: [1.4, -33.4, 15, g => figDrawKid(g, 0, false, 0, 'idle', 1)],
 });
+// 보스 종류 → 배지 그림. 보스는 어느 것이든 renderer.drawIndicators 한 곳에서만 가리킨다
+export const BD_BOSS = Object.freeze({ kingBurr: 'king', queenSpider: 'queen', kingCrab: 'kingCrab', kingOcto: 'kingOcto', imugi: 'imugi', beetle: 'beetle' });
 // kind: 'lamp' 등대 · 'boss' · 'thief' · 'folk'(주민 무리) · 이름 있는 사람(보리 · 랑 …) · BD_SCENE의 것
 export function bdBadge(kind, color) {
   const key = `${kind}|${color}`;

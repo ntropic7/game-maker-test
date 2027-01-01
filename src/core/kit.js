@@ -178,8 +178,8 @@ export const EVO_SPEC = Object.freeze({
   // 혜성: from만큼 먼 하늘에서 비스듬히 떨어진다. 땅에 가까운 low부터는 지나는 적도 치고, 떨어진 자리가 크게 터진 뒤 불길 burns곳이 남는다
   meteor: Object.freeze({ comets: 1, every: 2.8, look: 290, from: 620, speed: 980, r: 46, low: 250, push: 280, hit: 1.6, boom: 156, boomHit: 3.6, toss: 60, stun: 0.3, burns: 5, burn: 1.9, burnR: 52, tick: 0.3, burnHit: 0.3, boss: 1.4 }),
   // ── 캐릭터 무기 ──
-  // 섬광포: charge초 모았다가 굵은 빛줄기로 fire초 동안 sweep만큼 훑는다
-  split: Object.freeze({ beams: 1, every: 2.3, look: 330, charge: 0.36, fire: 0.8, sweep: 0.5, len: 580, half: 30, tick: 0.1, push: 130, hit: 1, boss: 0.65 }),
+  // 섬광포: charge초 모았다가 굵은 빛줄기로 fire초 동안 sweep만큼 훑는다. turn · track = 모으는 동안 · 쏘는 동안 과녁을 따라 도는 빠르기(초당 라디안)
+  split: Object.freeze({ beams: 1, every: 2.3, look: 330, charge: 0.36, fire: 0.8, sweep: 0.5, turn: 7, track: 2.6, len: 580, half: 30, tick: 0.1, push: 130, hit: 1, boss: 0.65 }),
   // 초신성: 빛을 charge초 빨아들였다가 r만큼 터진다. 빛살 rays가닥이 rayLen까지 뻗는다
   scatter: Object.freeze({ every: 2.1, look: 270, charge: 0.42, r: 225, push: 420, stun: 0.35, toss: 44, hit: 3.2, rays: 10, rayLen: 390, rayHalf: 17, rayHit: 1.2, boss: 1.6 }),
   // 빛의 창: 머리 위에 뜬 창 count개가 차례로 날아간다. 창 하나는 every초 뒤 다시 뜬다(오너가 좋아한 것이라 그대로 둔다)
@@ -260,7 +260,7 @@ export const EVO_AWAKE = Object.freeze({
   cart: Object.freeze({ cars: 9, r: 50, power: 1.35, what: '기차가 두 배로 길어집니다' }),
   turret: Object.freeze({ body: 1.22, shells: 3, what: '포탄을 세 발씩 쏩니다' }),
   totem: Object.freeze({ body: 1.3, echo: 1.4, what: '더 커져서 두 번씩 내리찍습니다' }),
-  scarecrow: Object.freeze({ body: 1.3, size: 1.6, echo: 1.5, power: 1.3, what: '커지고, 땅울림이 두 번 퍼집니다' }),
+  scarecrow: Object.freeze({ body: 1.15, size: 1.6, echo: 1.5, power: 1.3, what: '커지고, 땅울림이 두 번 퍼집니다' }),
   gatling: Object.freeze({ arms: 5, what: '소용돌이가 다섯 갈래가 됩니다' }),
   ringshot: Object.freeze({ rings: 9, gap: 0.16, boom: 290, what: '빛 고리가 아홉 번 퍼집니다' }),
   grenade: Object.freeze({ rows: 3, what: '폭탄이 세 줄로 떨어집니다' }),
@@ -548,7 +548,7 @@ export const KIT_ELEMENTS = Object.freeze([
   kitE('frost', '얼음', '얼음', '#8fe3ff', '#2a6f9a', '주변 적을 느리게 하고 가끔 얼립니다', '맞으면 통째로 얼고, 한 번 더 치면 깨집니다', [soloStat('frost', 'r', '범위'), soloStat('frost', 'freeze', '빙결', '초'), soloStat('frost', 'every', '쿨타임', '초')]),
   kitE('venom', '독', '맹독', '#a6e84f', '#4a7a1c', '지나간 자리에 독을 남깁니다', '맞은 적이 독에 녹습니다. 보스에게 강합니다', [soloStat('venom', 'r', '범위'), soloStat('venom', 'life', '지속 시간', '초')]),
   kitE('gust', '바람', '돌풍', '#d6fff0', '#3f8f7c', '회오리가 적을 빨아들입니다', '맞은 적이 멀리 날아가 적들을 들이받습니다', [soloStat('gust', 'count', '회오리', '개'), soloStat('gust', 'r', '크기')]),
-  kitE('blast', '폭발', '폭발', '#ff9de0', '#a0367a', '적이 모인 곳에 폭탄을 던집니다', '맞은 적이 잠시 뒤 줄줄이 터집니다', [soloStat('blast', 'count', '폭탄', '개'), soloStat('blast', 'r', '폭발 범위'), soloStat('blast', 'every', '쿨타임', '초')]),
+  kitE('blast', '폭발', '폭발', '#bb8cff', '#5b3aa8', '적이 모인 곳에 폭탄을 던집니다', '맞은 적이 잠시 뒤 줄줄이 터집니다', [soloStat('blast', 'count', '폭탄', '개'), soloStat('blast', 'r', '폭발 범위'), soloStat('blast', 'every', '쿨타임', '초')]),
 ]);
 export const KIT_ELEMENT_BY_ID = Object.freeze(Object.fromEntries(KIT_ELEMENTS.map(item => [item.id, item])));
 
@@ -570,7 +570,7 @@ export const KIT_EVOLVED = Object.freeze({
   firefly: kitEvo('신기전', '불화살이 비처럼 쏟아집니다', 'blast'),
   orbit: kitEvo('행성', '행성 두 개가 돌며 적을 밀어냅니다', 'flame'),
   meteor: kitEvo('혜성', '혜성이 떨어져 떼를 날려 버립니다', 'frost'),
-  split: kitEvo('섬광포', '굵은 빛줄기로 떼를 훑습니다', 'thunder', 'b'),
+  split: kitEvo('섬광포', '굵은 빛줄기로 적을 훑습니다', 'thunder', 'b'),
   scatter: kitEvo('초신성', '빛을 모았다가 사방으로 터집니다', 'flame'),
   snipe: kitEvo('빛의 창', '창 다섯 개가 적에게 날아갑니다', 'thunder'),
   pong: kitEvo('성좌', '별 사이로 빛이 달리며 터집니다', 'blast'),

@@ -1,6 +1,7 @@
 // 무기가 같이 쓰는 셈: 과녁 찾기 · 때리기 · 밀기 · 띄우기 · 되때리기 간격 · 불티(tools.js · evoTools.js · charTools.js · elements.js가 함께 쓴다).
 // 무기 id가 곧 처치 원인이다(kit.js KIT_CAUSE_WEAPON). 난수는 판의 시드 난수(state.rng)만 쓴다.
 import { clamp, dist2 } from './math.js';
+import { aimAhead, aimBody, aimLive, aimSpot, aimWeak } from './aim.js';
 import { emit } from './run.js';
 import { damageEnemy, damageBoss } from './damage.js';
 import { forgePace, forgeSize, gearMult, weaponPower, weaponHaste } from './items.js';
@@ -13,7 +14,7 @@ export const tlDamage = (state, id, base) => base * gearMult(state, 'damage') * 
 // id를 주면 그 무기의 대장간 ★ 몫까지(★2 크기 · ★4 쿨타임)
 export const tlPace = (state, id = null) => gearMult(state, 'cooldown') * weaponHaste(state) * (id ? forgePace(state, id) : 1);
 export const tlArea = (state, id) => gearMult(state, 'area') * forgeSize(state, id);
-export const tlLive = enemy => !enemy.dead && !enemy.practice && !enemy.airborne;
+export const tlLive = aimLive;
 // 보스와 보스만 한 적(대장). 무기마다 정한 보스 배수가 여기에 붙는다
 export const tlBig = enemy => Boolean(enemy.midboss) || enemy.radius >= 40;
 export const tlLift = enemy => (enemy.midboss ? 30 : 0);
@@ -54,7 +55,7 @@ export function tlBlast(state, x, y, r, damage, id, push = 0, fromX = x, fromY =
   if (tlHitBoss(state, x, y, r, damage * big, id)) hits++;
   return hits;
 }
-// 가장 가까운 과녁(보스 포함). 없으면 null
+// 가장 가까운 과녁(보스 포함). 없으면 null. 튕겨 옮겨 다니는 것 · 곁에 적이 있나 보는 것만 쓴다. 무기가 겨눌 때는 aim.aimFoe
 export function tlNearest(state, x, y, range, skip = null) {
   let best = null;
   let bestD = range * range;
@@ -71,17 +72,20 @@ export function tlNearest(state, x, y, range, skip = null) {
   return best;
 }
 // range 안 적 가운데 둘레(r)가 가장 붐비는 자리 { x, y, n }. 가까운 순으로 고르게 열둘만 견준다. skip = 이미 고른 자리들
-// 보스는 다섯 마리로 친다
+// 보스가 닿는 곳에 있으면 떼와 번갈아 보스 자리를 준다(aim.aimSpot). 전에는 다섯 마리로 쳐서, 떼가 몇십 마리인 판에서는 늘 떼에 밀렸다
 const tlPicks = [];
+const TL_BOSS_WEIGHT = 5;
 export function tlCrowd(state, x, y, range, r, skip = null) {
+  const foe = aimSpot(state, x, y, range, r, skip);
+  if (foe) return { x: foe.x, y: aimBody(foe), n: TL_BOSS_WEIGHT, foe };
   tlPicks.length = 0;
   for (const enemy of state.grid.query(x, y, range, tlQuery)) {
     if (!tlLive(enemy)) continue;
     const d2 = dist2(enemy.x, enemy.y, x, y);
-    if (d2 <= range * range && !(skip && skip.some(spot => dist2(spot.x, spot.y, enemy.x, enemy.y) < r * r))) tlPicks.push({ x: enemy.x, y: enemy.y - tlLift(enemy), d2, w: enemy.midboss ? 5 : 1 });
+    if (d2 <= range * range && !(skip && skip.some(spot => dist2(spot.x, spot.y, enemy.x, enemy.y) < r * r))) tlPicks.push({ x: enemy.x, y: enemy.y - tlLift(enemy), d2, w: enemy.midboss ? TL_BOSS_WEIGHT : 1 });
   }
   const boss = tlBoss(state);
-  if (boss && dist2(boss.x, boss.y, x, y) <= range * range) tlPicks.push({ x: boss.x, y: boss.y - 20, d2: 0, w: 5 });
+  if (boss && dist2(boss.x, boss.y, x, y) <= range * range) tlPicks.push({ x: boss.x, y: boss.y - 20, d2: 0, w: TL_BOSS_WEIGHT });
   if (!tlPicks.length) return null;
   tlPicks.sort((a, b) => a.d2 - b.d2);
   const step = Math.max(1, Math.floor(tlPicks.length / 12));
@@ -97,11 +101,19 @@ export function tlCrowd(state, x, y, range, r, skip = null) {
   }
   return { x: best.x, y: best.y, n: bestN };
 }
-// (x, y)를 지나는 길이 len의 줄 가운데 적이 가장 많이 걸리는 방향. from부터 n가지를 견준다(일섬)
+// 내 자리에서 한쪽으로 크게 쏘는 무기의 과녁(aim.aimAhead): 보스가 닿으면 언제나 보스, 아니면 가장 붐비는 자리
+export function tlAhead(state, range, r, far = 1) {
+  const { x, y } = state.player;
+  const foe = aimAhead(state, x, y, range, far);
+  return foe ? { x: foe.x, y: aimBody(foe), n: TL_BOSS_WEIGHT, foe } : tlCrowd(state, x, y, range, r);
+}
+// (x, y)를 지나는 길이 len의 줄 가운데 적이 가장 많이 걸리는 방향. from부터 n가지를 견준다(일섬). 보스가 걸리는 쪽을 크게 친다
 const tlLined = [];
 export function tlBestLine(state, x, y, len, half, n, from = 0) {
   tlLined.length = 0;
   for (const enemy of state.grid.query(x, y, len / 2, tlQuery)) if (tlLive(enemy)) tlLined.push(enemy);
+  const boss = tlBoss(state);
+  if (boss && dist2(boss.x, boss.y, x, y) < (len / 2) ** 2) tlLined.push(boss);
   let best = from;
   let bestN = -1;
   for (let i = 0; i < n; i++) {
@@ -109,7 +121,7 @@ export function tlBestLine(state, x, y, len, half, n, from = 0) {
     const cos = Math.cos(a);
     const sin = Math.sin(a);
     let sum = 0;
-    for (const enemy of tlLined) if (Math.abs((enemy.y - y) * cos - (enemy.x - x) * sin) < half) sum += enemy.midboss ? 5 : 1;
+    for (const enemy of tlLined) if (Math.abs((enemy.y - y) * cos - (enemy.x - x) * sin) < half) sum += enemy.midboss || enemy === boss || aimWeak(enemy) ? 14 : 1;
     if (sum > bestN) {
       bestN = sum;
       best = a;

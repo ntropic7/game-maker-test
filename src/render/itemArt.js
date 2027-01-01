@@ -41,14 +41,15 @@ function itDrop(g, x, y, r, tall = 1.8) {
   g.closePath();
 }
 
-// ── 빛 방울(경험치): 값이 클수록 크고, 색이 민트 → 하늘 → 금 → 주황 → 분홍으로 바뀐다 ──
+// ── 빛 방울(경험치): 값이 클수록 크고, 색이 민트 → 하늘 → 금 → 주황 → 하얗게 달아오른 빛으로 바뀐다 ──
+// v0.40 가장 큰 방울은 분홍이었다. 분홍 테는 적이라는 뜻이 되었으므로(pen.js) 주울 것은 분홍을 쓰지 않는다
 // [둘레 · 밝은 색 · 가운데 · 그늘 · 테 · 번짐]
 const IT_MOTE_TONE = [
   ['#ffffff', '#b4ffe2', '#46d6ae', '#0b3a3e', '#8dffd8'],
   ['#f4fcff', '#7fd0ff', '#3a86e6', '#122c5e', '#6cc8ff'],
   ['#fff8d0', '#ffd042', '#e0891c', '#5c2f0c', '#ffc94a'],
   ['#fff0cc', '#ff9e3e', '#d25a1c', '#571f0c', '#ff9a3a'],
-  ['#fff2fa', '#ff8fd0', '#c4469c', '#4e1746', '#ffb0d8'],
+  ['#ffffff', '#fff3c4', '#ffc65a', '#6a3a0e', '#ffe9a6'],
 ];
 const IT_MOTE_R = [3.4, 3.9, 4.5, 5.3, 6.6];
 export const IT_MOTE_BOX = [15, 17, 20, 24, 32]; // 그리는 한 변(월드 단위)
@@ -68,7 +69,7 @@ export function itMoteSprite(tier) {
   g.fillRect(-S / 2, -S, S, S * 2);
   if (tier >= 4) {
     // 큰 방울: 네 갈래 빛살(대장이 떨군 것)
-    g.fillStyle = '#fff2fa';
+    g.fillStyle = '#fffdf2';
     for (let i = 0; i < 4; i++) {
       const a = (i * TAU) / 4 + TAU / 8;
       g.beginPath();

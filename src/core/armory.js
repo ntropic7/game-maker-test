@@ -6,10 +6,11 @@
 import { PIO_WEAPONS, PLAYER } from './config.js';
 import { TOOL_SPEC, KIT_FIREFLY, evoSpec } from './kit.js';
 import { clamp, dist2, lerp, wrapAngle } from './math.js';
+import { AIM, aimBody, aimFoe, aimNote } from './aim.js';
 import { damageEnemy, damageBoss } from './damage.js';
 import { gearMult, metaAdd, metaMult } from './items.js';
 import { castAdd, castArea, castFire, castHit, castLine, castPatch, castReady, castSpots, castStart, castTurn } from './casts.js';
-import { TL_TAU, tlArea, tlBestLine, tlBig, tlBlast, tlBoss, tlCrowd, tlDamage, tlFront, tlFrontBoss, tlHitBoss, tlLevel, tlLift, tlLive, tlNearest, tlPace, tlPush, tlStun, tlSweepHits, tlToss } from './toolBase.js';
+import { TL_TAU, tlAhead, tlArea, tlBestLine, tlBig, tlBlast, tlBoss, tlCrowd, tlDamage, tlFront, tlFrontBoss, tlHitBoss, tlLevel, tlLift, tlLive, tlPace, tlPush, tlStun, tlSweepHits, tlToss } from './toolBase.js';
 
 const armNear = [];
 const armHit = (state, id, level, hit) => tlDamage(state, id, tlLevel(TOOL_SPEC[id].damage, level)) * hit;
@@ -17,9 +18,10 @@ const armHit = (state, id, level, hit) => tlDamage(state, id, tlLevel(TOOL_SPEC[
 const armHeavy = enemy => enemy.elite || enemy.radius > 18;
 
 // 쿨타임이 찼고, 떼가 있고, 다른 큰 한 방과 겹치지 않을 때만 그 자리를 돌려준다
-function armAim(state, tools, fx, dt, id, every, look, r, wait = 0.15) {
+// ahead: 내 자리에서 한쪽으로 쏘는 무기(보스가 닿으면 언제나 보스. 숫자는 보스에게만 늘려 주는 사거리의 배수)
+function armAim(state, tools, fx, dt, id, every, look, r, wait = 0.15, ahead = 0) {
   if (!castReady(state, fx, dt)) return null;
-  const spot = tlCrowd(state, state.player.x, state.player.y, look, r);
+  const spot = ahead ? tlAhead(state, look, r, ahead) : tlCrowd(state, state.player.x, state.player.y, look, r);
   if (!spot) {
     fx.cd = wait;
     return null;
@@ -54,7 +56,7 @@ export const ARM_RUN = Object.freeze({
     const evo = evoSpec(state, 'spray');
     const fx = tools.spray;
     fx.list.length = 0;
-    const spot = armAim(state, tools, fx, dt, 'spray', evo.every, evo.look, 110);
+    const spot = armAim(state, tools, fx, dt, 'spray', evo.every, evo.look, 110, 0.15, 1);
     if (!spot) return;
     const { player } = state;
     const a = Math.atan2(spot.y - player.y, spot.x - player.x);
@@ -165,20 +167,21 @@ export const ARM_RUN = Object.freeze({
     });
     castStart(state, 'comet', spot.x, spot.y, { a });
   },
-  // 섬광포: 떼를 겨눠 모았다가 훑는다. 쏘는 동안 나를 따라온다
+  // 섬광포: 보스나 떼를 겨눠 모았다가 훑는다. 쏘는 동안 나를 따라오고, 겨눈 보스를 놓치지 않는다
   split(state, tools, level, dt) {
     const evo = evoSpec(state, 'split');
     const fx = tools.beam || (tools.beam = { cd: 0.9, side: 1 });
-    const spot = armAim(state, tools, fx, dt, 'split', evo.every, evo.look, 80);
+    const spot = armAim(state, tools, fx, dt, 'split', evo.every, evo.look, 80, 0.15, AIM.far);
     if (!spot) return;
     const { player } = state;
     fx.side = -fx.side;
     const area = tlArea(state, 'split');
     const at = state.t + evo.charge;
+    const to = Math.atan2(spot.y - player.y + 14, spot.x - player.x);
     for (let i = 0; i < evo.beams; i++) { // 각성: 가운데 하나와 양옆 둘(off = 가운데에서 벌어진 각)
       const off = i ? (i % 2 ? 1 : -1) * 0.62 : 0;
       castAdd(state, tools, {
-        kind: 'beam', weapon: 'split', x: player.x, y: player.y - 14, a: Math.atan2(spot.y - player.y + 14, spot.x - player.x) + off, off, side: fx.side, at, until: at + evo.fire * gearMult(state, 'duration'), cd: 0, lit: false,
+        kind: 'beam', weapon: 'split', x: player.x, y: player.y - 14, a: to + off, to, off, foe: spot.foe || null, tx: spot.x, ty: spot.y, side: fx.side, at, until: at + evo.fire * gearMult(state, 'duration'), cd: 0, lit: false,
         len: evo.len * metaMult(state, 'pioRange'), half: evo.half * area * (1 + 0.15 * metaAdd(state, 'pioExtra')), damage: tlDamage(state, 'split', PLAYER.shotDamage) * evo.hit,
       });
     }
@@ -439,17 +442,25 @@ export const ARM_STEP = Object.freeze({
     item.x = player.x;
     item.y = player.y - 14;
     if (state.phase !== 'playing') return false;
-    if (state.t < item.at) { // 모으는 동안은 떼를 따라 겨눈다
-      const near = tlNearest(state, player.x, player.y, evo.look);
-      if (near) item.a = wrapAngle(item.a + clamp(wrapAngle(Math.atan2(near.y - item.y, near.x - item.x) + item.off - item.a), -1.6 * dt, 1.6 * dt));
-      return false;
+    // 모으는 동안은 고른 자리를 계속 본다. 보스를 골랐으면 쏘는 동안에도 따라간다(전에는 모으다가 가까운 벌레 쪽으로 돌아서 보스도 떼도 비껴갔다)
+    const { foe } = item;
+    const fire = state.t >= item.at;
+    if (foe && !foe.dead && foe.state !== 'dead' && !foe.airborne) {
+      item.tx = foe.x;
+      item.ty = aimBody(foe);
+      if (!item.off) aimNote(state, foe);
+    } else item.foe = null;
+    if (!fire || item.foe) {
+      const most = (fire ? evo.track : evo.turn) * dt;
+      item.to = wrapAngle(item.to + clamp(wrapAngle(Math.atan2(item.ty - item.y, item.tx - item.x) - item.to), -most, most));
     }
+    const k = fire ? clamp((state.t - item.at) / Math.max(0.1, item.until - item.at), 0, 1) - 0.5 : 0;
+    item.a = wrapAngle(item.to + item.off + item.side * evo.sweep * k);
+    if (!fire) return false;
     if (!item.lit) {
       item.lit = true;
-      item.a -= item.side * evo.sweep * 0.5;
       if (!item.off) castHit(state, item, item.x + Math.cos(item.a) * 60, item.y + Math.sin(item.a) * 60, item.half, 0, { a: item.a, power: 1.4 });
     }
-    item.a = wrapAngle(item.a + ((item.side * evo.sweep) / Math.max(0.1, item.until - item.at)) * dt);
     item.cd -= dt;
     if (item.cd <= 0) {
       item.cd += evo.tick * tlPace(state, 'split');

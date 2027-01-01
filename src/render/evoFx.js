@@ -80,14 +80,15 @@ export function createEvoFx({ ctx, camera, particles, strikes }) {
     }
   }
 
-  function update(dt, state) {
+  // real = 실제로 흐른 시간: 공격 안내를 읽느라 판이 느려져도 진화하는 순간은 제 빠르기로 지나간다
+  function update(dt, state, real = dt) {
     clock += dt;
     for (const it of wipes) it.t += dt;
     wipes = wipes.filter(it => it.t < it.dur);
     for (const it of crowns) it.t += dt;
     crowns = crowns.filter(it => it.t < EF_CROWN_FOR);
     if (fusing) {
-      fusing.t += dt;
+      fusing.t += real;
       if (!fusing.popped && fusing.t >= EF_SHOW) {
         fusing.popped = true;
         addFlash(camera, 0.2, '#fff6dc');
@@ -239,7 +240,7 @@ export function createEvoFx({ ctx, camera, particles, strikes }) {
       rays(x, cy, (awake ? 420 : 330) * Math.min(1, 0.55 + k * 4), t * 0.9, gold[2], 0.62 * fade);
       rays(x, cy, (awake ? 260 : 200) * Math.min(1, 0.55 + k * 4), -t * 1.2 + 0.2, gold[3], 0.6 * fade);
       eaGlow(ctx, awake ? EF_GOLD : color, x, cy, awake ? 190 : 150, fade);
-      if (k < 0.46) avNova(ctx, x, cy, awake ? 190 : 150, clamp(k / 0.46, 0.001, 0.999), color, 0.04);
+      if (k < 0.46) avNova(ctx, x, cy, awake ? 190 : 150, clamp(k / 0.46, 0.001, 0.999), color, 0.04, true);
       if (fade > 0.02) {
         ctx.globalAlpha = fade;
         ctx.save(); // 64칸 아이콘 그림을 크게: 판 위에서 볼 바로 그 모습이다

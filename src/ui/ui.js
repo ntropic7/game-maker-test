@@ -17,6 +17,7 @@ import { ptStand, ptStandBox } from '../render/portraitArt.js';
 import { ttLogo, ttMount } from './titleArt.js';
 import { uiBannerModel, uiActBannerModel, UI_ACT_BANNER_MS } from './banner.js';
 import { uiBossCardMarkup, uiEmberAlert } from './bossCard.js';
+import { createGuideBand } from './guideBand.js';
 import { bossTitle } from '../core/bossSpecial.js';
 import { uiEmberMarkup, uiEmberPlay } from './emberCards.js';
 import { uvHudUpdate, uvRouteMarkup, uvTurtleMarkup } from './voyageHud.js';
@@ -75,6 +76,9 @@ const UI_WAVE_NAME = '나방 떼가 몰려옵니다!';
 const UI_WAVE_BIG = '몬스터 떼가 몰려옵니다!'; // 여러 종류가 한꺼번에(kind mixed)
 const UI_WAVE_TONE = { ring: 'danger', surge: 'info', stream: 'danger', mixed: 'danger' };
 const UI_ALERT_MS = 2200;
+// v0.40 띠 하나가 적어도 떠 있는 시간. 보스를 잡으면 불씨 · 목표 · 상자 띠가 한순간에 겹쳐 "등대 불을 되찾았습니다!"가 0.1초 만에 바뀌었다.
+// 그동안 온 띠는 줄을 서고(셋까지), 위험 띠만 바로 뜬다(밀려난 띠는 그 뒤에 다시)
+const UI_ALERT_MIN_MS = 1300;
 // v0.20 결과 연출 시각(초): 도장이 종이에 닿는 순간(style.css stamp-in 0.32초 + 0.62초의 55%), 새 도전 과제 띠가 뜨는 순간(.achv-new)
 const UI_STAMP_HIT = 0.66;
 const UI_ACHV_SHOW = 1.3;
@@ -105,11 +109,11 @@ const uiEventAlert = (event, ctx = {}) => {
     // 보통 상자는 창 없이 바로 준다(lighthouse.openChestWindow): 무엇을 얻었는지 그림 + 이름
     case 'chestGain': return event.reward ? { key: `chestGain:${event.id ?? at}`, text: uiKitGainText(event.reward), tone: 'gold', svg: uiKitIcon(event.reward), ms: 1800 } : null;
     // 부엉이 둥지(25초 안에 데려오지 못하면 잃는다)
-    case 'nestDrop': return { key: `nestDrop:${at}`, text: event.seal ? GROWTH_COPY.nest.drop.seal : GROWTH_COPY.nest.drop.villager, tone: event.seal ? 'gold' : 'danger', svg: event.seal ? uiSealSvg() : uiIconOr('nest', 'people'), ms: 2800 };
+    case 'nestDrop': return { key: `nestDrop:${at}`, text: event.seal ? GROWTH_COPY.nest.drop.seal : GROWTH_COPY.nest.drop.villager, tone: 'danger', svg: event.seal ? uiSealSvg() : uiIconOr('nest', 'people'), ms: 2800 }; // v0.40 빼앗긴 것은 금빛이 아니다(금빛은 얻은 것)
     case 'nestGone': return event.seal ? null : { key: `nestGone:${at}`, text: GROWTH_COPY.nest.gone.villager, tone: 'danger', glyph: 'people', ms: 2400 };
     case 'bossEnrage': return { key: `bossEnrage:${event.id ?? event.kind ?? ''}`, text: uiV22Text('boss.enrage'), tone: 'danger', svg: uiActBossIcon(event.kind), ms: 2400 };
     case 'waveWarning': return { key: `wave:${event.index}`, text: event.kind === 'mixed' ? UI_WAVE_BIG : UI_WAVE_NAME, tone: UI_WAVE_TONE[event.kind] || 'danger', glyph: event.kind === 'mixed' ? 'crown' : 'moth', hold: true };
-    case 'eliteSpawn': return { key: `elite:${event.kind}:${at}`, text: `${UI_ELITE_NAMES[event.kind] || '대장 몬스터'} 등장!`, tone: 'danger', glyph: 'crown' };
+    case 'eliteSpawn': return { key: `elite:${event.kind}:${at}`, text: `${UI_ELITE_NAMES[event.kind] || (GROWTH_COPY.enemies[event.kind] ? `대장 ${GROWTH_COPY.enemies[event.kind]}` : '대장 몬스터')} 등장!`, tone: 'danger', glyph: 'crown' };
     case 'midbossWarning': return { key: `midbossWarning:${event.kind || 'kingBurr'}`, text: UI_BOSS_NEAR, tone: 'danger', svg: uiActBossIcon(event.kind || 'kingBurr') };
     case 'bossWarning': return { key: 'bossWarning', text: UI_BOSS_NEAR, tone: 'danger', svg: uiActBossIcon(event.boss || 'beetle') };
     case 'raidWarn': return { key: `raid:${event.round}`, text: '벌레 떼가 등대로 몰려옵니다!', tone: 'danger', glyph: 'tower', ms: 3200 }; // 6초 예고 내내 떠 있던 큰 띠는 반만: 나머지는 할 일 줄(등대를 지키세요!)이 맡는다
@@ -328,6 +332,7 @@ export function createUI(root, handlers) {
       <div class="act-banner" id="act-banner" role="status" hidden></div>
       <div class="breath-chip" id="breath-chip" role="status" hidden></div>
       <div class="boss-in" id="boss-in" role="status" hidden></div>
+      <div class="guide-band" id="guide-band" role="status" hidden><span class="gb-what"></span><b class="gb-order"></b></div>
       <div class="infuse-chip" id="infuse-chip" role="img" hidden><i class="ifc-icon" aria-hidden="true">${icon('star')}</i><i class="ifc-bar" aria-hidden="true"><em id="infuse-chip-fill"></em></i></div>
       <div class="lift-cue" id="lift-cue" aria-hidden="true"><span class="lift-icon">${UI_LIFT_ICON}</span><b class="lift-text">손을 떼면 폭발</b></div>
     </div>
@@ -343,6 +348,7 @@ export function createUI(root, handlers) {
 
   const $ = selector => root.querySelector(selector);
   const hud = $('#hud');
+  const guideBand = createGuideBand(root);
   const cards = $('#cards');
   const chest = $('#chest');
   const screen = $('#screen');
@@ -381,12 +387,15 @@ export function createUI(root, handlers) {
   let cardsLeaveTimer = 0;
   let rerollTimer = 0;
   let bannerTimer = 0;
+  let bannerFloor = 0; // 떠 있는 귀환 명판("+5명" · "대폭발")의 아래 끝(CSS px, 없으면 0)
   let guardTimer = 0;
   let nightTimer = 0;
   let bossNameTimer = 0;
   let midNameTimer = 0;
   let waveTimer = 0;
   let alertKey = '';
+  let alertNow = null; // 지금 떠 있는 띠와 뜬 시각
+  let alertAt = 0;
   let armTimer = 0;
   let rankToken = 0;
   let achvCueTimer = 0;
@@ -939,7 +948,10 @@ export function createUI(root, handlers) {
     // v0.19 물결 예고 띠(나방이 에워싼다!): 예고 동안 깜빡인다. 물결이 시작되면 물러나고 시작 안내는 코어 힌트가 맡는다.
     set('waveWarn', wave && wave.warning ? `${wave.index}:${wave.kind}` : '', value => {
       if (value) showAlert(uiEventAlert({ type: 'waveWarning', index: wave.index, kind: wave.kind }));
-      else if (alertKey.startsWith('wave:')) hideWave();
+      else {
+        if (run.alertQueue) run.alertQueue = run.alertQueue.filter(item => !item.alert.hold);
+        if (alertKey.startsWith('wave:')) hideWave();
+      }
     });
 
     // v0.19 다시 뽑기 남은 수(카드 창이 열려 있으면 단추 숫자를 고친다)
@@ -1025,10 +1037,19 @@ export function createUI(root, handlers) {
     if (!alert || hud.hidden) return;
     if (alert.key && alert.key === alertKey && !waveEl.hidden) return;
     // v0.27 보스가 쓰러지고 불씨가 날아오는 동안 온 띠(봉인 상자 안내 등)는 불씨 띠와 카드 창 뒤로 미룬다. 위험 띠는 바로
-    if (cineShown && alert.tone !== 'danger') {
-      run.alertQueue = [...(run.alertQueue || []).slice(-1), { alert, at: performance.now() }];
+    if (cineShown && alert.tone !== 'danger') { queueAlert(alert); return; }
+    if (hud.classList.contains('guide-big')) { queueAlert(alert); return; } // v0.40 공격 안내를 읽는 동안은 시간이 거의 서 있다: 다 읽은 뒤에
+    const now = performance.now();
+    const unread = alertNow && !waveEl.hidden ? UI_ALERT_MIN_MS - (now - alertAt) : 0;
+    if (unread > 0 && alert.tone !== 'danger' && !(alert.hold && alertNow.hold)) { // 물결 예고는 다음 물결 예고가 바로 잇는다
+      queueAlert(alert);
+      clearTimeout(waveTimer);
+      waveTimer = setTimeout(hideWave, unread);
       return;
     }
+    if (unread > 0 && !alertNow.hold) queueAlert(alertNow, true);
+    alertNow = alert;
+    alertAt = now;
     if (alert.text) run.hintQuiet.set(alert.text, performance.now() + UI_HINT_QUIET_MS);
     clearTimeout(waveTimer);
     alertKey = alert.key || '';
@@ -1048,7 +1069,14 @@ export function createUI(root, handlers) {
     if (waveEl.scrollWidth > waveEl.clientWidth + 1) waveEl.classList.add('tight'); // 좁은 화면에서 넘치면 글자를 줄이고 줄을 바꾼다
     uiRestart(waveEl, 'show');
     // 물결 예고는 HUD가 예고를 끝낼 때 닫는다(없으면 길게 두었다 닫는다)
-    waveTimer = setTimeout(hideWave, alert.hold ? 6000 : alert.ms || UI_ALERT_MS);
+    waveTimer = setTimeout(hideWave, run.alertQueue && run.alertQueue.length ? UI_ALERT_MIN_MS : alert.hold ? 6000 : alert.ms || UI_ALERT_MS);
+  }
+
+  // 미뤄 둘 띠를 줄 세운다(first = 맨 앞에). 같은 띠는 한 번만, 넘치면 오래 기다린 것부터 버린다
+  function queueAlert(alert, first = false) {
+    const item = { alert, at: performance.now() };
+    const rest = (run.alertQueue || []).filter(other => !alert.key || other.alert.key !== alert.key);
+    run.alertQueue = (first ? [item, ...rest] : [...rest, item]).slice(-3);
   }
 
   function hideWave() {
@@ -1062,7 +1090,7 @@ export function createUI(root, handlers) {
 
   // v0.27 미뤄 둔 띠: 띠 자리가 비고 카드 창이 없을 때 하나씩(12초 지난 것은 버린다)
   function flushAlerts() {
-    if (!run.alertQueue || !run.alertQueue.length || cineShown || hud.hidden || uiCardsOpen() || !waveEl.hidden) return;
+    if (!run.alertQueue || !run.alertQueue.length || cineShown || hud.classList.contains('guide-big') || hud.hidden || uiCardsOpen() || !waveEl.hidden) return;
     const item = run.alertQueue.shift();
     if (performance.now() - item.at < 12000) showAlert(item.alert);
   }
@@ -1075,7 +1103,8 @@ export function createUI(root, handlers) {
     const model = uiActBannerModel(event, run.night);
     // 카드 창이 떠 있으면 창이 닫힌 뒤로 미룬다(실제 판은 2막·3막 시작과 같은 순간 막 선물 창이 열린다: 가운데 큰 글씨가 카드 제목을 덮지 않게)
     // v0.27 보스가 쓰러진 직후(불씨가 날아오는 동안)도 미룬다: 창이 닫힌 뒤, 창이 안 열리면 몇 초 뒤
-    if (uiCardsOpen() || cineShown || event.later) {
+    // v0.40 진화 · 각성하는 순간에도 미룬다: 가운데서 피어나는 무기 그림이 막 이름을 덮었다(끝나면 uiFusing이 띄운다)
+    if (uiCardsOpen() || cineShown || fusingNow || event.later) {
       run.bannerAct = model.act;
       run.bannerLater = { act: model.act, sea: event.sea, at: performance.now() };
       if (event.later) setTimeout(flushActBanner, 5200);
@@ -1110,10 +1139,21 @@ export function createUI(root, handlers) {
     actBanner.innerHTML = '';
   }
 
+  let fusingNow = false;
+  // 진화 · 각성하는 순간이 시작되면 떠 있던 막 이름을 거두고, 끝나면 다시 띄운다
+  function uiFusing(on) {
+    if (on === fusingNow) return;
+    fusingNow = on;
+    if (!on) { setTimeout(flushActBanner, 300); return; }
+    if (actBanner.hidden) return;
+    run.bannerLater = { act: run.bannerAct || 1, sea: run.bannerSea, at: performance.now() };
+    hideActBanner();
+  }
+
   // 미뤄 둔 막 큰 글씨: 카드 창이 모두 닫히면 띄운다(창이 너무 오래 열려 있었으면, 15초 넘게 지났으면 건너뛴다)
   function flushActBanner() {
     const later = run.bannerLater;
-    if (!later || hud.hidden || uiCardsOpen() || cineShown) return;
+    if (!later || hud.hidden || uiCardsOpen() || cineShown || fusingNow) return;
     run.bannerLater = null;
     if (performance.now() - later.at <= 15000) showActBanner({ act: later.act, sea: later.sea });
   }
@@ -1213,6 +1253,7 @@ export function createUI(root, handlers) {
     banner.hidden = false;
     run.goldBannerUntil = model.gold ? performance.now() + model.duration : 0;
     fitBanner(banner);
+    bannerFloor = banner.offsetTop + banner.offsetHeight; // 움직임(transform)을 뺀 제자리
     hud.classList.add('banner-on');
     uiRestart(banner, 'show');
     clearTimeout(bannerTimer);
@@ -1231,6 +1272,7 @@ export function createUI(root, handlers) {
     clearTimeout(bannerTimer);
     const banner = $('#bank-banner');
     banner.hidden = true;
+    bannerFloor = 0;
     banner.className = 'bank-banner';
     hud.classList.remove('banner-on');
   }
@@ -1621,7 +1663,7 @@ export function createUI(root, handlers) {
   // 하네스처럼 없으면 빈 값(스위치 없음). 시작 화면 도감 줄 · 멈춤의 "도감" · 설명서 머리의 "도감"이 모두 이 판을 연다
   function openCodex(profile, origin, char = null) {
     const meetOn = typeof handlers.meetOn === 'function' ? Boolean(handlers.meetOn()) : undefined;
-    openPanel({ kind: 'codex', title: '도감', glyph: 'book', body: uiCodexView(profile, { seen: handlers.meetSeen?.() || {}, char: char || titleChar || run.char || 'pio', meetOn, fusions: uiKitCodexFusions(profile && profile.found), items: uiKitCodexItems(profile && profile.found) }), origin });
+    openPanel({ kind: 'codex', title: '도감', glyph: 'book', body: uiCodexView(profile, { seen: handlers.meetSeen?.() || {}, guided: handlers.guideSeen?.() || {}, char: char || titleChar || run.char || 'pio', meetOn, fusions: uiKitCodexFusions(profile && profile.found), items: uiKitCodexItems(profile && profile.found) }), origin });
     const toggle = codex.querySelector('#codex-meet-toggle');
     if (toggle) toggle.addEventListener('click', () => {
       const value = toggle.getAttribute('aria-checked') !== 'true';
@@ -1643,9 +1685,9 @@ export function createUI(root, handlers) {
   }
 
   // ── 소리 설정 스위치 ──
-  // v0.23 처음 보는 것 설명(카드) 켜기/끄기: main.js가 settings.meet을 줄 때만(하네스는 옛 네 칸)
+  // v0.23 처음 보는 적 카드, v0.40 처음 보는 공격의 안내: main.js가 settings.meet · guide를 줄 때만(하네스는 옛 네 칸)
   function switchesBlock(settings) {
-    const list = [['music', '음악'], ['sfx', '효과음'], ['shake', '화면 흔들림'], ['vibrate', '진동'], ...('numbers' in settings ? [['numbers', '피해 숫자']] : []), ...('meet' in settings ? [['meet', '새 몬스터 안내']] : [])];
+    const list = [['music', '음악'], ['sfx', '효과음'], ['shake', '화면 흔들림'], ['vibrate', '진동'], ...('numbers' in settings ? [['numbers', '피해 숫자']] : []), ...('meet' in settings ? [['meet', '처음 보는 적 안내']] : []), ...('guide' in settings ? [['guide', '처음 보는 공격 안내']] : [])];
     return `<div class="switches">
       ${list.map(([key, label]) => `
         <button class="switch" type="button" role="switch" data-toggle="${key}" aria-checked="${Boolean(settings[key])}">
@@ -1913,9 +1955,10 @@ export function createUI(root, handlers) {
   // 시작 화면 "이야기": 단계마다 한 줄. 고르면 그 위에 이야기 창이 열리고, 닫으면 목록으로 돌아온다
   function openStoryBook(origin) {
     const seen = handlers.storySeen?.() || {};
-    openPanel({ kind: 'story', title: UI_STORY_LABEL.title, glyph: 'story', body: uiStoryBook(seen, id => NIGHTS[id].name), origin });
+    const best = id => handlers.stepBest?.(id) || 0;
+    openPanel({ kind: 'story', title: UI_STORY_LABEL.title, glyph: 'story', body: uiStoryBook(seen, id => NIGHTS[id].name, best), origin });
     uiStoryBookPaint(codex);
-    codex.querySelectorAll('[data-story]').forEach(row => row.addEventListener('click', () => showStory(uiStoryPick(row.dataset.night, Number(row.dataset.story), seen), 'replay', () => uiFocus(row))));
+    codex.querySelectorAll('[data-story]').forEach(row => row.addEventListener('click', () => showStory(uiStoryPick(row.dataset.night, Number(row.dataset.story), seen, best(row.dataset.night)), 'replay', () => uiFocus(row))));
   }
 
   function uiTitleTools(firstNight) {
@@ -2421,6 +2464,9 @@ export function createUI(root, handlers) {
     storyOpen: () => Boolean(storyClose),
     showHud(show) {
       hud.hidden = !show;
+      // 줄 서 있던 앞 판의 알림부터 버린다: 띠를 닫으면 다음 것이 바로 떠서, 새 판이 앞 판의 알림으로 시작했다
+      run.alertQueue = [];
+      run.bannerLater = null;
       hideMeet();
       hideBanner();
       hideNightCard();
@@ -2448,6 +2494,7 @@ export function createUI(root, handlers) {
       $('#dawn-acts').innerHTML = '';
       $('#boss-row').classList.remove('enraged');
       $('#boss-cages').hidden = true;
+      guideBand.show(null);
       // v0.23 지금 할 일 줄(판마다 새로, 첫 HUD 값이 오면 다시 그린다)
       $('#objective').hidden = true;
       hud.classList.remove('obj-on');
@@ -2519,6 +2566,9 @@ export function createUI(root, handlers) {
       if (markup) uiRestart(bossCardEl, 'show');
     },
     emberBand: n => showAlert(uiEmberAlert(n)),
+    // v0.40 처음 겪는 공격의 안내(ui/guideBand.js): 글을 띄운다(null이면 닫는다) · 읽고 난 뒤 작게
+    guide: view => { guideBand.show(view); if (!view) flushAlerts(); },
+    guideSettle: () => { guideBand.settle(); flushAlerts(); },
     setRunSeals(found) {
       run.sealFound = new Set(Array.isArray(found) ? found.filter(id => typeof id === 'string') : []);
     },
@@ -2610,6 +2660,10 @@ export function createUI(root, handlers) {
     meetAnchor,
     // v0.24 위쪽 HUD 덩어리의 아래 끝(앱 안 CSS px, HUD가 숨어 있으면 0): 렌더러가 보스를 그 아래로 담는다(main.js가 몇 프레임마다 잰다)
     hudBottom: () => (hud.hidden ? 0 : meetHudBottom(root.getBoundingClientRect())),
+    bannerBottom: () => bannerFloor,
+    // v0.40 보스가 위쪽 HUD 뒤에 서 있는 동안 HUD가 옅어진다
+    seeThrough: on => set('seeThrough', Boolean(on), value => hud.classList.toggle('see', value)),
+    fusing: on => uiFusing(Boolean(on)),
     // v0.23 도감(멈춤 · 하네스에서 바로 연다)
     openCodex: (profile, origin = null, char = null) => openCodex(profile || lastProfile, origin, char),
     // v0.20 열린 판: 'codex' | 'achv' | 'info:<캐릭터>' | null

@@ -158,48 +158,108 @@ export function afFrostRing(g, x, y, r, k, seed) {
   g.globalAlpha = base;
 }
 
-// ── 몸에 붙은 불 ── 여덟 장이 되풀이된다. 아래가 넓고 위로 갈라져 오른다. 원점 = 몸 가운데, 아래는 발밑
+// ── 불 ── 끝이 휘는 불꽃을 색 네 겹으로 겹쳐 그린다. 여덟 장이 이음매 없이 되풀이된다.
+// v0.40 전에는 점마다 셈한 원뿔 하나라, 여럿이 서면 밑이 반듯하게 잘린 주황색 이빨처럼 보였다. 빨강은 적의 공격 색이라 가장자리도 주황까지만 쓴다
 const AF_FLAMES = 8;
-const afFlame = f => afGrain(`flame|${f}`, 72, 104, ['#8a1c04', '#ff5a14', '#ffa02a', '#ffe06a', '#ffffff'], (u, v) => {
-  const x = (u - 0.5) * 2;
-  const up = 1 - v; // 0 아래 → 1 위
-  const phase = f / AF_FLAMES;
-  // 결이 위로 흐른다: 두 결을 엇갈려 섞어 이음매 없이 되풀이한다
-  const at = p => liFbm(x * 2.3 + 5, v * 4.2 + p * 4.2 + 3);
-  const n = at(phase) * (1 - phase) + at(phase - 1) * phase;
-  const sway = Math.sin(up * 5 - phase * TAU) * 0.16 * up;
-  const wide = (0.84 - 0.62 * up ** 1.25) * (0.72 + n * 0.62);
-  const d = Math.abs(x - sway) / Math.max(0.04, wide);
-  const body = 1 - liStep(0.72, 1.06, d + (n - 0.5) * 0.34);
-  const foot = liStep(0, 0.1, up);
-  const tip = 1 - liStep(0.5 + n * 0.42, 0.7 + n * 0.42, up);
-  return [clamp((1 - d * 0.72) * 1.06 - up * 0.5 + (n - 0.5) * 0.5 + 0.16, 0, 1), body * foot * tip];
+const AF_FIRE = Object.freeze([['#ee6a10', 1, 1], ['#ff9a1e', 0.8, 0.84], ['#ffd04a', 0.56, 0.62], ['#fff4bc', 0.3, 0.34]]); // 색 · 폭 · 높이(바깥 겹부터)
+// 불꽃 하나의 테두리: 밑동 가운데 (x, y) · 반폭 w · 높이 h · 끝이 휘는 만큼 bend
+function afTongue(g, x, y, w, h, bend) {
+  g.moveTo(x - w, y - h * 0.17);
+  g.bezierCurveTo(x - w * 1.08, y - h * 0.5, x - w * 0.16 + bend * 0.1, y - h * 0.58, x + bend, y - h);
+  g.bezierCurveTo(x + bend * 0.5 + w * 0.3, y - h * 0.68, x + w * 1.12, y - h * 0.46, x + w, y - h * 0.17);
+  g.bezierCurveTo(x + w * 0.84, y + h * 0.06, x - w * 0.84, y + h * 0.06, x - w, y - h * 0.17);
+}
+// 불꽃 한 줄: [밑동 x, y, 반폭, 높이]. 저마다 다른 박자로 키가 오르내리고 끝이 흔들린다
+function afFireRow(g, f, list, seed, coats = 4) {
+  const turn = (f / AF_FLAMES) * TAU;
+  const now = list.map(([x, y, w, h], i) => {
+    const a = penHash(i, seed) * TAU;
+    const b = penHash(i, seed + 1) * TAU;
+    return [x, y, w * (1 + 0.07 * Math.sin(turn * 2 + b)), h * (0.86 + 0.14 * Math.sin(turn * (i % 2 ? 2 : 1) + a)), w * (0.62 * Math.sin(turn + b) + 0.2 * Math.sin(turn * 2 + a))];
+  });
+  for (const [color, wide, tall] of AF_FIRE.slice(0, coats)) {
+    g.fillStyle = color;
+    g.beginPath();
+    for (const [x, y, w, h, bend] of now) afTongue(g, x, y - h * 0.05 * (1 - tall), w * wide, h * tall, bend * tall);
+    g.fill();
+  }
+  // 끝에서 떨어져 오르는 작은 불티
+  now.forEach(([x, y, w, h, bend], i) => {
+    const k = (f / AF_FLAMES + penHash(i, seed + 2)) % 1;
+    const s = w * 0.3 * (1 - k);
+    if (s < 0.8) return;
+    g.fillStyle = k < 0.5 ? '#ffd04a' : '#ff9a1e';
+    g.beginPath();
+    g.ellipse(x + bend * (1.1 + 0.5 * k), y - h * (0.98 + 0.34 * k), s * 0.72, s, 0, 0, TAU);
+    g.fill();
+  });
+}
+// 몸에 붙은 불: 몸을 감싸 오르되 얼굴이 있는 가운데는 비쳐 누가 타는지 보인다. 몸 반지름 32px, 원점 (64, 130)
+const afFlame = f => afBake(`flame|${f}`, 128, 176, g => {
+  g.translate(64, 130);
+  afFireRow(g, f, [[-25, 14, 17, 66], [24, 12, 18, 74], [-2, 6, 25, 98]], 11, 3);
+  const hole = g.createRadialGradient(0, 0, 8, 0, 0, 31);
+  hole.addColorStop(0, 'rgba(0,0,0,0.94)');
+  hole.addColorStop(0.62, 'rgba(0,0,0,0.86)');
+  hole.addColorStop(1, 'rgba(0,0,0,0)');
+  g.globalCompositeOperation = 'destination-out';
+  g.fillStyle = hole;
+  g.fillRect(-34, -34, 68, 68);
+  g.globalCompositeOperation = 'source-over';
+  afFireRow(g, f, [[-30, 30, 11, 38], [-14, 35, 12, 22], [5, 36, 13, 28], [20, 34, 11, 20], [31, 28, 10, 40]], 23);
 });
 export function afFlamePut(g, x, y, r, t, seed, alpha = 1) {
-  const big = 0.86 + (seed % 5) * 0.07; // 여럿이 타도 같은 불이 줄지어 서지 않게 키 · 폭 · 방향을 몹마다 다르게
-  const w = r * (seed % 3 ? 2.9 : 2.5) * (seed % 2 ? -1 : 1);
-  const h = r * 3.7 * big;
+  const s = (r / 32) * (0.94 + (seed % 5) * 0.05); // 여럿이 타도 같은 불이 줄지어 서지 않게 크기와 방향을 몹마다 다르게
   const base = g.globalAlpha;
   g.save();
   g.globalAlpha = base * alpha;
-  g.translate(x, y + r * 1.04);
-  g.scale(w < 0 ? -1 : 1, 1);
-  g.drawImage(afFlame(Math.floor(t * 15 + seed * 3.1) % AF_FLAMES), -Math.abs(w) / 2, -h, Math.abs(w), h);
+  g.translate(x, y);
+  g.scale(seed % 2 ? -s : s, s);
+  g.drawImage(afFlame(Math.floor(t * 13 + seed * 3.1) % AF_FLAMES), -64, -130);
   g.restore();
 }
-// 땅에 번진 불(혼자 있는 화염): 크고 작은 불길이 뒤에서 앞으로 겹쳐 선다
+// 작은 모닥불 하나(보스의 발치). 원점 = 밑동
+const afTorch = f => afBake(`torch|${f}`, 88, 120, g => {
+  g.translate(44, 108);
+  afFireRow(g, f, [[-15, 0, 12, 46], [15, -1, 12, 52], [0, 2, 17, 78]], 37);
+});
+export function afTorchPut(g, x, y, s, t, seed, alpha = 1) {
+  const k = s / 40;
+  const base = g.globalAlpha;
+  g.globalAlpha = base * alpha;
+  g.drawImage(afTorch(Math.floor(t * 13 + seed * 3.1) % AF_FLAMES), x - 44 * k, y - 108 * k, 88 * k, 120 * k);
+  g.globalAlpha = base;
+}
+// 땅에 번진 불(혼자 있는 화염): 둥근 자리를 뒤 · 가운데 · 앞 세 줄이 메운다. 자리 반지름 92px, 원점 (112, 156)
+const afBed = f => afBake(`bed|${f}`, 224, 240, g => {
+  g.translate(112, 156);
+  g.save();
+  g.scale(1, 0.72);
+  liDisc(g, 0, 0, 104, [[0, 'rgba(255,176,60,0.85)'], [0.55, 'rgba(255,128,24,0.6)'], [0.86, 'rgba(238,96,16,0.3)'], [1, 'rgba(238,96,16,0)']]);
+  g.restore();
+  afFireRow(g, f, [[-64, -20, 19, 38], [-40, -34, 23, 68], [-10, -42, 21, 46], [17, -42, 26, 80], [49, -30, 22, 52], [70, -17, 15, 32]], 41);
+  afFireRow(g, f, [[-86, 10, 17, 40], [-64, 10, 24, 64], [-34, 16, 22, 36], [4, 14, 25, 50], [38, 16, 22, 38], [67, 9, 23, 62], [88, 11, 14, 34]], 53);
+  // 가운데는 비쳐 그 안에서 타는 적이 보인다
+  const hole = g.createRadialGradient(0, -6, 10, 0, -6, 66);
+  hole.addColorStop(0, 'rgba(0,0,0,0.62)');
+  hole.addColorStop(0.55, 'rgba(0,0,0,0.42)');
+  hole.addColorStop(1, 'rgba(0,0,0,0)');
+  g.globalCompositeOperation = 'destination-out';
+  g.fillStyle = hole;
+  g.fillRect(-70, -76, 140, 140);
+  g.globalCompositeOperation = 'source-over';
+  afFireRow(g, f, [[-62, 42, 18, 30], [-40, 50, 23, 54], [-10, 58, 23, 34], [20, 57, 26, 56], [48, 48, 21, 36], [66, 40, 15, 28]], 67);
+});
 export function afFireField(g, x, y, r, t, seed, alpha = 1) {
   if (alpha <= 0.02) return;
-  for (let row = 0; row < 3; row++) {
-    const n = row === 1 ? 4 : 3;
-    for (let i = 0; i < n; i++) {
-      const id = row * 4 + i + seed;
-      const wide = row === 1 ? 0.8 : 0.58;
-      const px = x + r * wide * ((n === 1 ? 0 : i / (n - 1)) * 2 - 1) + (penHash(id, 51) - 0.5) * r * 0.18;
-      const py = y + r * (row - 1) * 0.44 + (penHash(id, 53) - 0.5) * r * 0.14;
-      afFlamePut(g, px, py - r * 0.1, r * (0.21 + penHash(id, 55) * 0.1), t, id, alpha * 0.94);
-    }
-  }
+  const s = (r / 92) * (0.86 + 0.14 * alpha); // 붙을 때 번지고 꺼질 때 오므라든다
+  const base = g.globalAlpha;
+  g.save();
+  g.globalAlpha = base * alpha * 0.94;
+  g.translate(x, y);
+  g.scale(seed % 2 ? -s : s, s);
+  g.drawImage(afBed(Math.floor(t * 13 + seed * 3.1) % AF_FLAMES), -112, -156);
+  g.restore();
 }
 
 // ── 감전 ── 몸을 감는 번개 넉 장이 빠르게 바뀐다
@@ -328,7 +388,7 @@ export function afFusePut(g, x, y, r, k, t, alpha = 1) {
   const s = r * (2.2 + 1.5 * k + 0.5 * beat);
   const base = g.globalAlpha;
   g.globalAlpha = base * alpha * (0.35 + 0.5 * k + 0.15 * beat);
-  g.drawImage(afFlash('#ff9de0'), x - s / 2, y - s / 2, s, s);
+  g.drawImage(afFlash('#bb8cff'), x - s / 2, y - s / 2, s, s);
   g.globalAlpha = base;
 }
 
@@ -401,11 +461,11 @@ export function afChain(g, points, k, seed, color = '#ffe95c', wide = 1) {
 // 처음 쓰일 때 멈칫하지 않게 속성마다 미리 굽는다. 구웠으면 true
 const AF_WARM = Object.freeze({
   thunder: [() => { for (let i = 0; i < 4; i++) afArc(i); afFlash('#ffe95c'); }],
-  flame: [0, 2, 4, 6].map(i => () => { afFlame(i); afFlame(i + 1); }),
+  flame: Array.from({ length: AF_FLAMES }, (_, i) => () => { afFlame(i); afTorch(i); afBed(i); }),
   frost: [() => { for (let i = 0; i < 3; i++) { afIce(i); afShard(i); } afFlash('#8fe3ff'); }, () => { for (let i = 0; i < 3; i++) afSpike(i); }],
   venom: [() => { for (let i = 0; i < 4; i++) afSick(i); }, () => afFog(0), () => afFog(1)],
   gust: [() => afWind()],
-  blast: [() => afFlash('#ff9de0')],
+  blast: [() => afFlash('#bb8cff')],
 });
 const afWarmed = {};
 export function afWarm(el) {

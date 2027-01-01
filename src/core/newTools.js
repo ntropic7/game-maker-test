@@ -4,6 +4,7 @@
 // 수치는 kit.js TOOL_SPEC · EVO_SPEC, 그림은 render/newArmsFx.js. tools.js가 NEW_RUN(바탕) · NEW_EVO(진화) · NEW_STEP(잠깐 사는 것)을 제 표에 합친다.
 import { TOOL_SPEC, evoSpec } from './kit.js';
 import { clamp, wrapAngle } from './math.js';
+import { aimFoe } from './aim.js';
 import { emit } from './run.js';
 import { damageBoss, damageEnemy } from './damage.js';
 import { forgeMore } from './items.js';
@@ -55,7 +56,7 @@ export const NEW_RUN = Object.freeze({
     const { player } = state;
     const live = state.phase === 'playing';
     while (live && fx.left > 0 && state.t >= fx.next) {
-      if (!fx.aim || fx.aim.dead) fx.aim = tlNearest(state, player.x, player.y, spec.look);
+      if (!fx.aim || fx.aim.dead || fx.aim.state === 'dead') fx.aim = aimFoe(state, player.x, player.y, spec.look);
       if (fx.aim) fx.a += clamp(wrapAngle(ctAim(player.x, player.y - 14, fx.aim) - fx.a), -0.12, 0.12); // 쏘면서 과녁을 따라간다
       const k = 1 - fx.left / fx.total;
       fx.to = fx.a + Math.sin(k * TL_TAU) * spec.sweep * fx.dir + state.rng.range(-0.03, 0.03);
@@ -65,7 +66,7 @@ export const NEW_RUN = Object.freeze({
       fx.shotAt = state.t;
     }
     if (!castReady(state, fx, dt) || fx.left > 0) return;
-    const near = tlNearest(state, player.x, player.y, spec.look);
+    const near = aimFoe(state, player.x, player.y, spec.look);
     if (!near) {
       fx.cd = 0.12;
       return;
@@ -143,7 +144,7 @@ export const NEW_RUN = Object.freeze({
     }
     if (fx.snips.length && state.t > fx.snips[fx.snips.length - 1].at + 0.22) fx.snips.length = 0;
     if (!castReady(state, fx, dt)) return;
-    const near = tlNearest(state, player.x, player.y, Math.min(spec.look, len + 40));
+    const near = aimFoe(state, player.x, player.y, Math.min(spec.look, len + 40));
     if (!near) {
       fx.cd = 0.12;
       return;
@@ -173,7 +174,7 @@ export const NEW_EVO = Object.freeze({
       fx.next += evo.gap;
     }
     if (!castReady(state, fx, dt) || state.t < fx.until) return;
-    const near = tlNearest(state, player.x, player.y, evo.look);
+    const near = aimFoe(state, player.x, player.y, evo.look);
     if (!near) {
       fx.cd = 0.15;
       return;

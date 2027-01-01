@@ -289,7 +289,6 @@ export function createMoveFx({ ctx, camera, particles }) {
       for (const lane of moves.lanes) if (lane.kind === 'webSnap' && lane.on) drawSnap(state, lane);
     }
     drawBurrs(state);
-    drawBlades(state);
     drawGale(state);
   }
   function drawShade(state, lane) {
@@ -397,7 +396,7 @@ export function createMoveFx({ ctx, camera, particles }) {
       ctx.restore();
     }
   }
-  // 날갯바람: 보스에게서 바깥으로 흐르는 바람결(내가 밀리는 까닭)
+  // 날갯바람: 보스에게서 바깥으로 흐르는 바람결
   function drawGale(state) {
     const { boss } = state;
     if (!boss || !boss.sp || boss.sp.id !== 'wings' || !(boss.sp.k > 0)) return;
@@ -406,7 +405,7 @@ export function createMoveFx({ ctx, camera, particles }) {
     ctx.lineCap = 'round';
     ctx.strokeStyle = '#d8fff0';
     ctx.lineWidth = 2.6;
-    ctx.globalAlpha = 0.42 * k;
+    ctx.globalAlpha = 0.3 * k;
     ctx.beginPath();
     for (let i = 0; i < 26; i++) {
       const a = (i / 26) * TAU + Math.sin(i * 7.3) * 0.1;
@@ -793,5 +792,5 @@ export function createMoveFx({ ctx, camera, particles }) {
     mfBlade();
     if (step >= 4) mfShade();
   };
-  return { reset, handle, update, addLights, drawUnder, drawWorld, drawTele, hidesPlayer, warm };
+  return { reset, handle, update, addLights, drawUnder, drawWorld, drawShots: drawBlades, drawTele, hidesPlayer, warm };
 }

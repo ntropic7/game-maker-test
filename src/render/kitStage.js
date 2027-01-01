@@ -6,7 +6,7 @@ import { eaBack, eaBackRoll, eaEnemy, eaHero, eaTurn } from './emberArt.js';
 import { taColor } from './toolArt.js';
 import { vxHitFrames } from './vfxArt.js';
 
-const KA_WARM = Object.freeze({ thunder: '#8a6a1c', flame: '#94381a', frost: '#2a6ca0', venom: '#4c7a1e', gust: '#2c8a7c', blast: '#8c3076' });
+const KA_WARM = Object.freeze({ thunder: '#8a6a1c', flame: '#94381a', frost: '#2a6ca0', venom: '#4c7a1e', gust: '#2c8a7c', blast: '#56349a' });
 // run = 달린 거리: 주인공은 그 자리에 두고 땅이 뒤로 흐른다(kaHero에도 같은 거리를 넘긴다)
 export const kaBack = (g, el, run = null) => (run === null ? eaBack : eaBackRoll)(g, KA_WARM[el] || '#4a5a92', run);
 
@@ -62,8 +62,8 @@ export function kaFoes(g, foes, now, clock, el = null, s = 0.42) {
     } else if (after < 1) at05(x, mid, () => {
       if (el === 'frost') afShatter(g, 0, 0, 40, after, n, true);
       else if (el === 'venom') afCloudPut(g, 0, 4, 34 + 8 * after, clock, n, 1 - after * after);
-      else if (el === 'flame') avNova(g, 0, 0, 38, after, taColor(el), n);
-      else if (el === 'blast') avNova(g, 0, 0, 50, after, taColor(el), n);
+      else if (el === 'flame') avNova(g, 0, 0, 38, after, taColor(el), n, true);
+      else if (el === 'blast') avNova(g, 0, 0, 50, after, taColor(el), n, true);
     });
   }
   // 번개는 맞은 적에서 다음 적으로 튄다

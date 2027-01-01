@@ -1,11 +1,11 @@
-// v0.36 대장간 ★5 필살: 그 무기로 every마리를 잡을 때마다 하늘에서 거대한 같은 무기가 떼 한가운데로 떨어진다
+// v0.36 대장간 ★5 필살: 그 무기로 every마리를 잡을 때마다 하늘에서 거대한 같은 무기가 떨어진다. 보스가 가까이 있으면 보스에게, 아니면 떼 한가운데로
 // (오너 테스트 #13 "무기자체에대한 성능 외형 이펙트등도 무기강화 등을 통해 바꿀수 있게끔 하는게 좋겠고").
 // 모든 무기가 함께 쓴다: 무엇이 떨어지는지는 그림(render/finishFx.js)이 무기마다 정한다. 수치는 config META.forge.finish.
 // 잡은 수는 damage.noteHit이 draft.finish에 센다. 필살이 잡은 것(원인 'fin:무기')은 세지 않는다: 혼자 이어지지 않게
 import { META } from './config.js';
 import { castAdd, castArea, castHit, castStart, castTurn } from './casts.js';
 import { toughUnit } from './enemies.js';
-import { tlCrowd } from './toolBase.js';
+import { tlAhead } from './toolBase.js';
 
 const finSpec = META.forge.finish;
 
@@ -14,8 +14,7 @@ export function updateFinish(state, tools) {
   const counts = state.draft.finish;
   for (const weapon in counts) {
     if (counts[weapon] < finSpec.every || state.phase !== 'playing') continue;
-    const { player } = state;
-    const spot = tlCrowd(state, player.x, player.y, finSpec.look, finSpec.r * 0.8);
+    const spot = tlAhead(state, finSpec.look, finSpec.r * 0.8);
     if (!spot || !castTurn(state, tools, 0.3)) return;
     counts[weapon] = 0;
     castAdd(state, tools, { kind: 'finish', weapon, x: spot.x, y: spot.y, at: state.t + finSpec.drop, r: finSpec.r, hit: false, damage: toughUnit(state) * finSpec.hit });

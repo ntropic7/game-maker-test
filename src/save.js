@@ -670,14 +670,16 @@ function recordFound(next, summary) {
 function sceneLine(summary) {
   // v0.37 가장 컸던 대폭발을 고른다(전에는 처음 것이라, 뒤에 예순 마리를 터뜨려도 첫 1분의 것이 적혔다)
   const log = [...(summary.goldLog || [])].sort((a, b) => (b.n * 2 + b.k) - (a.n * 2 + a.k));
+  // v0.40 "8:04 대폭발 ×2 · 주민 12 · 적 158"은 무슨 숫자인지 알 수 없었다: 그 폭발 한 번으로 한 일을 그대로 적는다
+  const big = entry => `대폭발 한 번에 주민 ${entry.n}명 구출, 적 ${entry.k}마리 처치`;
   const dazzling = log.find(entry => entry.tier === 'dazzling');
-  if (dazzling) return `${formatTime(dazzling.t)} 대폭발 ×2 · 주민 ${dazzling.n} · 적 ${dazzling.k}`;
+  if (dazzling) return big(dazzling);
   const withNamed = log.find(entry => entry.named && entry.named.length && !entry.kidsAll);
-  if (withNamed) return `${formatTime(withNamed.t)} 대폭발 · 주민 ${withNamed.n} · 적 ${withNamed.k}`;
+  if (withNamed) return big(withNamed);
   if (summary.event?.id === 'grandkids' && summary.event.success) return '손주 4명 모두 구출';
   // v0.26: 장날 성공 = 장터 사람 모두를 시간 안에 등대로(nightEvent.winEvent)
   if (summary.event?.id === 'market' && summary.event.success) return '장 보러 간 주민 8명 모두 구출';
-  if (log.length) return `${formatTime(log[0].t)} 대폭발 · 주민 ${log[0].n} · 적 ${log[0].k}`;
+  if (log.length) return big(log[0]);
   if (summary.maxBurstKills >= 5) return `폭발 한 번에 ${summary.maxBurstKills}마리 처치`;
   return null;
 }

@@ -3,7 +3,7 @@
 // 인터페이스(renderer.js가 부른다): reset · prewarm(state) · handle(event, state) → 처리했으면 true · update(dt, state, busy)
 //   · addLights(lighting, state) · drawEnemy(enemy, t) → 그렸으면 true(bestiary보다 먼저: 왕거미도 enemy.midboss라 왕밤송이로 그려지지 않게)
 //   · drawUnder(state)(땅: 거미줄 판·그림자) · drawWorld(state)(조명 위: 거미줄 반짝임·발 묶임 실·도깨비불 몸) · drawShots(state)(거미줄 덩이)
-//   · drawTele(state)(예고: 피오 반투명 실루엣보다 먼저) · drawTop(state)(발광 눈·우두머리 왕관) · drawScreen(state, w, h)(왕거미 가장자리 표시)
+//   · drawTele(state)(예고: 피오 반투명 실루엣보다 먼저) · drawTop(state)(발광 눈·우두머리 왕관)
 //   · hidesPlayer(state)(피오가 예고 안이면 true → renderer가 피오 실루엣을 한 번 더 그린다) · killCauses(빈 집합: 처치 연출은 handle이 맡는다)
 // 읽는 상태(계약 §10.2, 없는 값은 설계 수치로 그린다):
 //   spider { phase 'walk'|'aim'|'spit', t(그 단계에서 흐른 초), tx, ty } · state.webs [{ x, y, r, t(흐른 초), life }]
@@ -16,7 +16,7 @@
 import { TAU, clamp, easeOutCubic } from '../core/math.js';
 import { glowSprite } from './particles.js';
 import { addTrauma, addFlash, isOnScreen } from './camera.js';
-import { bxCrownSprite, bxEdgeSpot, bxEdgeBadge, bxEdgeBudget, bxWebShot } from './bestiaryFx.js';
+import { bxCrownSprite, bxWebShot } from './bestiaryFx.js';
 import { BA_R, baLeapPose, baPoseFor, baWalk, drawBossBody, drawBossGlow } from './bossArt.js';
 import { MB_EYES, MB_STEPS, mbBoarEye, mbDrawBoar, mbDrawSpider, mbDrawSpiderling, mbDrawWisp, mbEyeSprite, mbSpiderHeadY, mbSpiderlingBob } from './mobArt.js';
 import { mbDrawBat, mbDrawHopper, mbDrawSpiderEgg, mbDrawStarbug, smBatBob, smHopperEye, smStarbugEye } from './stepMobArt.js';
@@ -44,8 +44,8 @@ const NB_BOAR_AIM = 0.9;
 const NB_BOAR_RUN = 320 * 1.2; // 돌진 거리(속도 × 시간)
 const NB_QUEEN_ART = 42; // 왕거미 그림 기준 반지름(코어 반지름이 다르면 그만큼 키운다)
 const NB_QUEEN_ENTER = 1.4;
-const NB_QUEEN_REACH = 340; // 실 당기기 사거리(코어 값이 없을 때)
-const NB_QUEEN_LANE = 20; // 실 당기기 예고 띠 반폭(사건 width가 오면 그 값)
+const NB_QUEEN_REACH = 340; // 실 채찍 사거리(코어 값이 없을 때)
+const NB_QUEEN_LANE = 20; // 실 채찍 예고 띠 반폭(사건 width가 오면 그 값)
 const NB_QUEEN_FAN_N = 5;
 const NB_QUEEN_FAN_R = 220; // 부채 덩이가 떨어지는 거리(코어 값이 없을 때)
 const NB_QUEEN_FAN_GAP = 0.25; // 부채 덩이 사이 각(다섯 개면 부채 전체 1.0라디안)
@@ -272,7 +272,6 @@ export function createNightBeasts({ ctx, camera, particles, sprites, stage = nul
   let flight = NB_GLOB_FLIGHT; // 사건 사이를 재서 맞춘 비행 시간
   const flashes = [];
   for (let i = 0; i < 10; i++) flashes.push({ on: false, t: 0, dur: 1, x: 0, y: 0, r: 0, color: '#fff' });
-  const spot = { x: 0, y: 0, angle: 0, d2: 0 };
   const eyeAt = { x: 0, y: 0 };
 
   function reset() {
@@ -515,7 +514,7 @@ export function createNightBeasts({ ctx, camera, particles, sprites, stage = nul
         p.burst(x, y - 30, n(14), { kind: 'smoke', color: 'rgba(60,50,80,0.5)', speed: 140, life: 0.9, size: 12, endSize: 26, additive: false, gravity: -30 });
         return true;
       default:
-        // 부채·실 당기기·소환 예고 사건(이름은 코어가 정한다): 그림은 상태가 그리므로 작은 숨결만
+        // 부채 · 실 채찍 · 소환 예고 사건(이름은 코어가 정한다): 그림은 상태가 그리므로 작은 숨결만
         if (event.x !== undefined) p.burst(event.x, event.y - 40, n(6), { kind: 'dot', color: '#e0e4ff', speed: 90, life: 0.4, size: 1.6 });
         return true;
     }
@@ -1497,7 +1496,7 @@ export function createNightBeasts({ ctx, camera, particles, sprites, stage = nul
   function teleBoar(e, r, blinkOn) {
     boarLanes.push({
       x: e.x,
-      y: e.y - 8,
+      y: e.y,
       a: typeof e.angle === 'number' ? e.angle : e.facing < 0 ? Math.PI : 0,
       len: (e.runLength || NB_BOAR_RUN) + (e.radius || 18),
       half: (e.radius || 18) * 1.05,
@@ -1506,7 +1505,7 @@ export function createNightBeasts({ ctx, camera, particles, sprites, stage = nul
     });
   }
 
-  // 왕거미 예고: 부채(덩이 다섯이 떨어질 은빛 과녁과 포물선) · 실 당기기(빨간 띠 + 은실 + 갈고리) · 소환(알 자리)
+  // 왕거미 예고: 부채(덩이 다섯이 떨어질 은빛 과녁과 포물선) · 실 채찍(빨간 띠 + 은실 + 갈고리) · 소환(알 자리)
   function teleQueen(e, state, blinkOn) {
     const st = queenState(e, state);
     const s = queenScale(e);
@@ -1527,7 +1526,7 @@ export function createNightBeasts({ ctx, camera, particles, sprites, stage = nul
         reach = Math.max(60, Math.hypot(e.tx - e.x, e.ty - e.y));
       }
       const hx = e.x;
-      const hy = e.y - 22 * s;
+      const hy = e.y; // 예고 띠는 맞는 자리 그대로(실은 아래에서 머리 쪽으로 이어진다)
       if (st === 'pullAim') {
         const white = tl.left < NB_FLASH && blinkOn;
         ctx.save();
@@ -1544,9 +1543,9 @@ export function createNightBeasts({ ctx, camera, particles, sprites, stage = nul
         ctx.strokeStyle = white ? VX_FOE.hot : VX_FOE.line;
         ctx.lineWidth = 2.6;
         ctx.strokeRect(0, -half, reach, half * 2);
-        // 가운데 은실(점선이 왕거미 쪽으로 흐른다 = 끌려온다)
+        // 가운데 은실(점선이 바깥으로 흐른다 = 뻗어 나온다)
         ctx.setLineDash(NB_DASH_WEB);
-        ctx.lineDashOffset = clock * 50;
+        ctx.lineDashOffset = -clock * 50;
         ctx.strokeStyle = '#eef0ff';
         ctx.lineWidth = 1.6;
         ctx.beginPath();
@@ -1554,7 +1553,7 @@ export function createNightBeasts({ ctx, camera, particles, sprites, stage = nul
         ctx.lineTo(reach - 6, 0);
         ctx.stroke();
         ctx.setLineDash(NB_NO_DASH);
-        // 끝의 갈고리(되돌아 당긴다)와 안쪽을 향한 화살촉
+        // 끝의 갈고리와 바깥을 향한 화살촉
         ctx.strokeStyle = white ? VX_FOE.hot : '#ffd0c8';
         ctx.lineWidth = 2.6;
         ctx.beginPath();
@@ -1565,9 +1564,9 @@ export function createNightBeasts({ ctx, camera, particles, sprites, stage = nul
         for (let i = 1; i <= 2; i++) {
           const ax = reach * (i / 3);
           ctx.beginPath();
-          ctx.moveTo(ax - 9, 0);
-          ctx.lineTo(ax + 4, -8);
-          ctx.lineTo(ax + 4, 8);
+          ctx.moveTo(ax + 9, 0);
+          ctx.lineTo(ax - 4, -8);
+          ctx.lineTo(ax - 4, 8);
           ctx.closePath();
           ctx.fill();
         }
@@ -1578,7 +1577,7 @@ export function createNightBeasts({ ctx, camera, particles, sprites, stage = nul
         const since = v ? clock - v.pullAt : 0;
         const pl = state.player;
         const dx = pl.x - hx;
-        const dy = pl.y - 12 - hy;
+        const dy = pl.y - hy;
         const along = dx * Math.cos(aim) + dy * Math.sin(aim);
         const side = Math.abs(-dx * Math.sin(aim) + dy * Math.cos(aim));
         // 맞음은 사건 midbossPull의 hit를 따르고, 사건이 없으면 띠 안에 있었는지로 짐작한다
@@ -1587,7 +1586,7 @@ export function createNightBeasts({ ctx, camera, particles, sprites, stage = nul
         let ey;
         if (v && v.pullHit) {
           ex = pl.x;
-          ey = pl.y - 12;
+          ey = pl.y - 6;
         } else {
           const out = since < 0.15 ? since / 0.15 : Math.max(0, 1 - (since - 0.15) / 0.35);
           ex = hx + Math.cos(aim) * reach * out;
@@ -1595,7 +1594,7 @@ export function createNightBeasts({ ctx, camera, particles, sprites, stage = nul
         }
         const wob = Math.sin(clock * 30) * 3;
         ctx.beginPath();
-        ctx.moveTo(hx, hy);
+        ctx.moveTo(hx, hy - 22 * s);
         ctx.quadraticCurveTo((hx + ex) / 2 - Math.sin(aim) * wob, (hy + ey) / 2 + Math.cos(aim) * wob, ex, ey);
         ctx.strokeStyle = 'rgba(16,10,30,0.6)';
         ctx.lineWidth = 4.6;
@@ -1733,7 +1732,7 @@ export function createNightBeasts({ ctx, camera, particles, sprites, stage = nul
     ctx.fillRect(x0, y0, w * k, 1.3);
   }
 
-  // 피오가 예고(심지 고리·돌진 띠·실 당기기 띠) 안에 있나: renderer가 피오를 맨 위에 한 번 더 그린다
+  // 피오가 예고(심지 고리 · 돌진 띠 · 실 채찍 띠) 안에 있나: renderer가 피오를 맨 위에 한 번 더 그린다
   function hidesPlayer(state) {
     // 피오가 예고 띠·고리 안이면 맨 위에 실루엣을 한 번 더 그린다. 몸이 화면 밖인 적의 예고도 화면 안으로 들어오므로 적 목록 전체를 본다
     const pl = state.player;
@@ -1752,7 +1751,7 @@ export function createNightBeasts({ ctx, camera, particles, sprites, stage = nul
         if (e.phase !== 'aim') continue;
         const a = typeof e.angle === 'number' ? e.angle : 0;
         const dx = pl.x - e.x;
-        const dy = pl.y - (e.y - 8);
+        const dy = pl.y - e.y;
         const along = dx * Math.cos(a) + dy * Math.sin(a);
         const side = Math.abs(-dx * Math.sin(a) + dy * Math.cos(a));
         if (along > 0 && along < NB_BOAR_RUN + 20 && side < (e.radius || 18) + 10) return true;
@@ -1760,8 +1759,8 @@ export function createNightBeasts({ ctx, camera, particles, sprites, stage = nul
         const s = queenScale(e);
         if (Math.abs(pl.x - e.x) < 70 * s && pl.y < e.y + 10 && e.y - pl.y < 100 * s) return true;
         if (queenState(e, state) === 'pullAim' && typeof e.tx === 'number' && typeof e.ty === 'number') {
-          // 실 당기기 예고 띠(teleQueen과 같은 자리: 머리가슴에서 과녁까지)
-          const hy = e.y - 22 * s;
+          // 실 채찍 예고 띠(teleQueen과 같은 자리)
+          const hy = e.y;
           const a = Math.atan2(e.ty - e.y, e.tx - e.x);
           const reach = Math.max(60, Math.hypot(e.tx - e.x, e.ty - e.y));
           const dx = pl.x - e.x;
@@ -1773,16 +1772,6 @@ export function createNightBeasts({ ctx, camera, particles, sprites, stage = nul
       }
     }
     return false;
-  }
-
-  // ── 화면 가장자리: 왕거미(화면 밖이면 붉은 테 배지) ──
-  function drawScreen(state, w, h) {
-    if (bxEdgeBudget.used >= bxEdgeBudget.max) return;
-    const q = findQueen(state);
-    if (q && bxEdgeSpot(camera, w, h, q.x, q.y - 40, spot)) {
-      bxEdgeBadge(ctx, spot.x, spot.y, spot.angle, 'queen', '#ff5a4a', false, false, clock);
-      bxEdgeBudget.used++;
-    }
   }
 
   return {
@@ -1798,7 +1787,6 @@ export function createNightBeasts({ ctx, camera, particles, sprites, stage = nul
     drawShots,
     drawTele,
     drawTop,
-    drawScreen,
     hidesPlayer,
   };
 }

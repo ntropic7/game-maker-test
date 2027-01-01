@@ -2016,10 +2016,15 @@ li.vl-coach { list-style: none; margin-bottom: -2px; }
 .story-sheet { position: absolute; inset: 0 calc(-1 * var(--gut)); z-index: 6; display: flex; padding: calc(14px + var(--safe-t)) calc(12px + var(--safe-r) + var(--gut)) calc(14px + var(--safe-b)) calc(12px + var(--safe-l) + var(--gut)); font-family: var(--font); pointer-events: auto; animation: fade-in 0.25s ease-out; }
 .story-card { margin: auto; width: min(100%, 440px); max-height: 100%; display: flex; flex-direction: column; border-radius: 22px; overflow: hidden; }
 .story-stage { position: relative; z-index: 1; flex: 0 1 auto; min-height: 0; box-shadow: 0 3px 0 var(--ink2); }
-.story-art { display: block; width: 100%; aspect-ratio: 16 / 10; max-height: 42vh; background: #232b5d; cursor: pointer; }
+.story-art { display: block; width: 100%; aspect-ratio: 16 / 11; max-height: 42vh; background: #232b5d; cursor: pointer; }
+/* 까닭 한 줄(v0.40): 누가 말하는 것이 아니라 일어난 일. 그림 바로 밑에 늘 있고, 말풍선은 읽을 틈을 두고 뜬다 */
+.story-note { position: relative; flex: none; min-height: 65px; margin: 0; padding: 9px 16px 11px; display: grid; place-items: center; font-size: clamp(15.5px, 4.15vw, 17px); font-weight: 800; line-height: 1.42; text-align: center; word-break: keep-all; color: #fff3cf; text-shadow: var(--txo); background: #161b43; box-shadow: inset 0 3px 0 #ffcf6b, 0 3px 0 var(--ink2); cursor: pointer; animation: story-note 0.5s ease-out both; }
+.story-note p { margin: 0; }
+.story-note span { display: inline-block; text-wrap: balance; }
+@keyframes story-note { from { opacity: 0; } }
 .story-tag { position: absolute; top: 9px; left: 9px; padding: 2px 11px 4px; border-radius: 9px; font-size: 14.5px; font-weight: 800; color: #fff; text-shadow: var(--txo); background: var(--plate); box-shadow: 0 0 0 2.5px var(--ink2); }
 /* 말풍선은 자리를 처음부터 잡아 두고 차례로 나타난다(카드 높이가 출렁이지 않게) */
-.story-talk { flex: none; display: grid; align-content: start; gap: 9px; min-height: 226px; padding: 14px 11px 6px; cursor: pointer; }
+.story-talk { flex: none; display: grid; align-content: start; gap: 9px; min-height: 212px; padding: 14px 11px 6px; cursor: pointer; }
 .story-line { display: flex; align-items: flex-start; gap: 9px; margin: 0; visibility: hidden; }
 .story-line.right { flex-direction: row-reverse; }
 .story-line.on { visibility: visible; animation: story-pop 0.26s cubic-bezier(0.2, 0.9, 0.3, 1.4) both; }
@@ -2030,7 +2035,8 @@ li.vl-coach { list-style: none; margin-bottom: -2px; }
 .story-say::before { content: ''; position: absolute; top: 15px; left: -7px; width: 11px; height: 11px; transform: rotate(45deg); background: #fff6e2; box-shadow: -2.5px 2.5px 0 0 var(--ink2); }
 .story-line.right .story-say::before { left: auto; right: -7px; box-shadow: 2.5px -2.5px 0 0 var(--ink2); }
 .story-who { display: block; font-size: 0.78em; font-weight: 900; line-height: 1.35; color: var(--name, #5a4a8a); }
-.story-words { display: block; text-wrap: balance; }
+.story-words { display: block; }
+.story-words span { display: inline-block; text-wrap: balance; }
 .who-pio { --who: #ff9466; --name: #c4491f; }
 .who-daol { --who: #6fe0cc; --name: #12766a; }
 .who-dodam { --who: #e0a066; --name: #8a5422; }
@@ -2041,8 +2047,8 @@ li.vl-coach { list-style: none; margin-bottom: -2px; }
 .story-dots { display: flex; }
 .story-next { justify-self: end; min-width: 96px; padding: 0 18px; }
 .story-sheet:not(.ready) .story-next { filter: saturate(0.55) brightness(0.86); }
-@media (prefers-reduced-motion: reduce) { .story-sheet, .story-line.on { animation: none; } }
-@media (max-height: 640px) { .story-talk { gap: 6px; min-height: 0; padding: 9px 9px 2px; } .story-art { max-height: 34vh; } .story-face { width: 36px; height: 36px; } .story-say { padding: 3px 11px 6px; font-size: 14.5px; line-height: 1.32; } .story-foot { padding: 6px 12px 10px; } }
+@media (prefers-reduced-motion: reduce) { .story-sheet, .story-line.on, .story-note { animation: none; } }
+@media (max-height: 640px) { .story-talk { gap: 6px; min-height: 0; padding: 9px 9px 2px; } .story-art { max-height: 32vh; } .story-note { min-height: 0; padding: 6px 12px 8px; font-size: 14.5px; line-height: 1.36; } .story-face { width: 36px; height: 36px; } .story-say { padding: 3px 11px 6px; font-size: 14.5px; line-height: 1.32; } .story-foot { padding: 6px 12px 10px; } }
 /* 깬 순간: 화면 전체가 "결과 보기" 단추다. 글자는 주인공이 뛰기 시작한 뒤 아래에 뜬다 */
 .victory { position: absolute; inset: 0 calc(-1 * var(--gut)); z-index: 5; display: flex; align-items: flex-end; justify-content: center; padding: 0 0 calc(30px + var(--safe-b)); border: 0; background: none; font: inherit; cursor: pointer; pointer-events: auto; -webkit-tap-highlight-color: transparent; }
 .victory span { padding: 8px 22px 11px; border-radius: 13px; font-size: 17px; font-weight: 800; color: #fff; text-shadow: var(--txo); background: var(--plate); box-shadow: var(--plate-sh); animation: victory-in 0.35s ease-out 2.4s both; }
@@ -2087,6 +2093,9 @@ button.stb-row:active { transform: translateY(2px); }
 .bk-ink path { fill: #130b1f; }
 .bk-name { font-size: clamp(46px, 13.8vw, 80px); font-weight: 800; line-height: 1.1; letter-spacing: 0.03em; white-space: nowrap; color: #fff1dc; }
 .bk-name.long { font-size: clamp(34px, 10.4vw, 62px); letter-spacing: 0.01em; }
+.bk-why { display: flex; align-items: center; gap: 6px; margin-top: -2px; font-size: clamp(16px, 4.6vw, 24px); font-weight: 800; line-height: 1.2; white-space: nowrap; color: #ffd98a; text-shadow: var(--txo); }
+.bk-why svg { display: block; width: 1.35em; height: 1.35em; }
+.boss-card.show .bk-why { animation: fade-up 0.3s 0.5s ease-out both; }
 .boss-card.show .bk-ink { animation: bk-ink 0.3s cubic-bezier(0.3, 0.7, 0.2, 1) both; }
 .boss-card.show .bk-name { animation: bk-slam 0.34s 0.13s cubic-bezier(0.2, 0.9, 0.25, 1) both; }
 @keyframes bk-ink { from { clip-path: inset(-30% 104% -30% -4%); } to { clip-path: inset(-30% -8% -30% -4%); } }
@@ -2096,7 +2105,7 @@ button.stb-row:active { transform: translateY(2px); }
 
 .boss-row .boss-name { margin-right: 0; opacity: 1; }
 /* 보스와 싸우는 동안 띠 · 안내는 보스 몸을 덮지 않게 아래쪽에 */
-.hud.boss-on .wave-banner, .hud.boss-on .hint, .hud.boss-on .night-card { top: auto; bottom: calc(15% + var(--safe-b, 0px)); }
+.hud.boss-on .wave-banner, .hud.boss-on .hint, .hud.boss-on .night-card { top: auto; bottom: calc(6% + var(--safe-b, 0px)); } /* v0.40 15%였다: 보스전에서는 주인공이 아래쪽에 서므로 띠가 몸을 덮었다 */
 .hud.boss-on.wave-on.obj-on:not(.quest-on) .wave-banner { top: auto; } /* 위 규칙보다 세밀한 .wave-on.obj-on 규칙이 top을 되살려 띠가 위아래로 늘어난 붉은 판이 됐다 */
 /* 금빛 띠의 둘째 줄(불씨 띠) */
 
@@ -2569,6 +2578,31 @@ button.stb-row:active { transform: translateY(2px); }
 .hud.obj-on.boss-on, .hud.obj-on.row3-on.boss-on { --band: 170px; }
 .objective { gap: 5px; height: 30px; padding: 0 12px 2px 6px; border-radius: 10px; color: #fff; text-shadow: var(--txo); background: var(--plate); box-shadow: inset 0 2px 0 rgba(var(--tone-rgb), 0.75), inset 0 -3px 0 #1c2456, 0 0 0 2.5px var(--ink2), 0 4px 0 0 rgba(14, 10, 32, 0.5); }
 .objective .obj-icon svg { width: 23px; height: 23px; }
+/* v0.40 처음 겪는 공격의 안내: 보스 막대 바로 아래. 작은 줄 = 무엇이 온다, 큰 줄 = 이렇게 한다. 하늘빛은 갈 곳, 금빛은 때릴 곳(싸움터의 표시와 같은 색) */
+.guide-band { --gb: #17628f; --gb-hi: #93ecff; --gb-lo: #0d3d62; position: absolute; z-index: 2; left: 50%; top: calc(var(--safe-t) + var(--band) + 2px); transform: translateX(-50%); display: grid; justify-items: center; gap: 1px; width: max-content; max-width: min(calc(100% - 20px), 480px); padding: 7px 20px 12px; border-radius: 15px; font-family: var(--font); text-align: center; word-break: keep-all; text-wrap: balance; color: #fff; text-shadow: var(--txo); background: var(--gb); box-shadow: inset 0 2.5px 0 var(--gb-hi), inset 0 -4px 0 var(--gb-lo), 0 0 0 2.5px var(--ink2), 0 5px 0 0 rgba(14, 10, 32, 0.5); pointer-events: none; }
+.guide-band[hidden] { display: none; }
+.hud.obj-on .guide-band { top: calc(var(--safe-t) + var(--band) - 32px); }
+/* 읽는 동안에는 아래 줄들이 비키고 그 자리에 뜬다: 안내가 막대 밑에 겹겹이 쌓여 정작 공격하는 보스를 가렸다. 다 읽으면 작아지며 막대 아래로 내려간다 */
+.hud .guide-band { transition: top 0.24s ease-out; }
+.hud.guide-big .guide-band { top: calc(var(--safe-t) + 60px); }
+.hud :is(.hud-row, .boss-row, .infuse-chip) { transition: opacity 0.2s; }
+.hud.guide-big :is(.hud-row2, .hud-row3, .boss-row, .infuse-chip) { opacity: 0; }
+/* 보스가 위쪽 HUD 뒤에 서면 HUD가 옅어져 보스와 과녁이 비친다 */
+.hud.see :is(.hud-row, .boss-row, .infuse-chip) { opacity: 0.42; }
+.hud.see.guide-big :is(.hud-row2, .hud-row3, .boss-row, .infuse-chip) { opacity: 0; }
+.guide-band.tone-hit { --gb: #c9761a; --gb-hi: #ffe9a0; --gb-lo: #8a4410; }
+.guide-band.tone-plain { --gb: #2e3a78; --gb-hi: #6076cc; --gb-lo: #1c2456; }
+.gb-what { font-size: clamp(14px, 4vw, 16.5px); font-weight: 700; line-height: 1.3; }
+.gb-order { font-size: calc(clamp(19px, 5.9vw, 25px) * var(--fit, 1)); font-weight: 900; line-height: 1.22; text-shadow: var(--txo2); }
+.guide-band.show { animation: gb-in 0.26s cubic-bezier(0.2, 0.9, 0.3, 1.35); }
+.guide-band.small { gap: 0; padding: 4px 16px 8px; }
+.guide-band.small .gb-what { display: none; }
+.guide-band.small .gb-order { font-size: calc(clamp(16px, 4.7vw, 19px) * var(--fit, 1)); font-weight: 800; text-shadow: var(--txo); }
+@keyframes gb-in { from { opacity: 0; transform: translate(-50%, 10px) scale(0.86); } }
+/* 안내가 떠 있는 동안 같은 자리의 다른 글은 물러난다 */
+.hud.guide-on :is(.objective, .hint, .night-card, .breath-chip, .boss-in, .act-banner, .infuse-chip) { visibility: hidden; }
+.hud.guide-on:not(.boss-on) .wave-banner { visibility: hidden; }
+.hud.guide-on .bank-banner { top: max(26%, calc(var(--safe-t) + var(--band) + 80px)); }
 .objective.tone-danger { background: #8a2744; }
 .quest { padding: 6px 12px 9px 8px; border-radius: 12px; background: var(--plate); box-shadow: var(--plate-sh); color: #fff; }
 .quest .q-title { color: #ffdf7a; text-shadow: var(--txo); }
@@ -3174,6 +3208,19 @@ button.fw-btn:active { transform: translateY(2px); box-shadow: inset 0 2.5px 0 #
 .cx-row .cx-text b { font-size: 16px; text-shadow: var(--txo); }
 .cx-row.lit .cx-text b { color: #fff; }
 .cx-what, .cx-how { font-size: 13px; }
+/* v0.40 보스 칸: 겪어 본 공격과 피하는 법(접어 둔다) */
+.cx-item.cx-row:has(.cx-moves) { flex-wrap: wrap; }
+.cx-row:has(.cx-moves) .cx-text { flex: 1 1 0; }
+.cx-moves { flex: 1 0 100%; margin-top: 2px; }
+.cx-moves summary { display: flex; align-items: center; gap: 7px; min-height: 40px; padding: 0 12px; border-radius: 10px; font-size: 14px; font-weight: 800; color: #ffe2a0; background: #1b2252; box-shadow: inset 0 0 0 2px #45549e; cursor: pointer; list-style: none; }
+.cx-moves summary::-webkit-details-marker { display: none; }
+.cx-moves summary small { font-size: 12.5px; color: #b9c3ec; }
+.cx-moves summary::after { content: ''; margin-left: auto; width: 8px; height: 8px; border: solid #ffe2a0; border-width: 0 2.5px 2.5px 0; transform: translateY(-2px) rotate(45deg); }
+.cx-moves[open] summary::after { transform: translateY(2px) rotate(225deg); }
+.cx-moves ul { display: grid; gap: 5px; margin: 6px 0 0; padding: 0; list-style: none; }
+.cx-moves li { display: grid; gap: 1px; padding: 6px 12px 8px; border-radius: 10px; background: #1b2252; word-break: keep-all; }
+.cx-moves li span { font-size: 13px; line-height: 1.35; color: #c8d2f6; }
+.cx-row .cx-moves li b { font-size: 14.5px; line-height: 1.35; color: #fff; text-shadow: none; }
 .cx-chars li { font-size: 13.5px; color: #dfe6ff; }
 .stats span, .records span { padding: 8px 4px 10px; border-radius: 12px; font-size: 12.5px; color: #c4cdf2; background: var(--row); box-shadow: var(--row-sh); }
 .stats b, .records b { font-size: 20px; color: #fff; text-shadow: var(--txo); }

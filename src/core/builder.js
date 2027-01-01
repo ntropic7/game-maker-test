@@ -17,6 +17,7 @@
 // v0.21(Core-W): 설치물 5단계(포탑 세 발·지뢰 큰 불·토템 다섯·허수아비 셋) + 전설 불꽃 요새(fireTower, legend.js: 멈춘 지 1.5초면 세운다).
 import { BUILDER, WEAPON_EVOLVE, WEAPON_FORMS } from './config.js';
 import { dist2 } from './math.js';
+import { aimFoe, aimWho } from './aim.js';
 import { tlBig, tlCrowd } from './toolBase.js';
 import { emit, showRuleTip } from './run.js';
 import { damageEnemy, damageBoss } from './damage.js';
@@ -26,7 +27,7 @@ import { weaponPower, weaponHaste } from './items.js';
 import { KIT_BUILD_EVERY, KIT_BUILD_WALK, KIT_CROW, KIT_HAMMER, KIT_SPLIT_PIERCE, evoSpec, fuseExtra, fusedEl, hammerShare } from './kit.js';
 import { castArea } from './casts.js';
 import { updateFireTower, fireTowerHud } from './legend.js';
-import { fireShell, scatterBomblets, swirlTotem, walkScarecrow } from './evoForms.js';
+import { fireShell, giantLand, scatterBomblets, swirlTotem, walkScarecrow } from './evoForms.js';
 
 const buildQuery = [];
 // 멈춰 서서 세우는 설치물(준비 시각이 같으면 이 순서)
@@ -212,10 +213,13 @@ function raiseBuild(state, kind, still = true) {
   else {
     // 멈춰 세운 설치물이 모두 발밑 한 점에 겹치지 않게 종류마다 살짝 비켜 세운다(포탑 뒤, 토템 왼쪽 앞, 허수아비 오른쪽 앞. Art-2 제안)
     const off = BUILD_OFFSET[kind] || BUILD_OFFSET.turret;
-    const dive = kind === 'scarecrow' && crowEager(state) ? tlCrowd(state, player.x, player.y, KIT_CROW.look, crowBlast(state, level)) : null; // 떼 한가운데로 뛰어든다
+    aimWho(state, kind);
+    const giant = kind === 'scarecrow' && state.draft && !crowEager(state) ? giantLand(state) : null; // v0.40 거신은 제 자리에 바로 내려선다
+    const dive = giant || (kind === 'scarecrow' && crowEager(state) ? tlCrowd(state, player.x, player.y, KIT_CROW.look, crowBlast(state, level)) : null); // 떼 한가운데로 뛰어든다
     const x = Math.round(Math.max(20, Math.min(state.world.width - 20, dive ? dive.x : player.x + off[0])));
     const y = Math.round(Math.max(30, Math.min(state.world.height - 16, dive ? dive.y : player.y + off[1])));
     placeBuild(state, kind, level, x, y, still && builds.built === 1);
+    if (giant) Object.assign(list[list.length - 1], { mob: giant.mob, side: giant.side, sideOf: giant.sideOf });
   }
 }
 
@@ -379,22 +383,6 @@ function hammer(state, dt) {
   emit(state, 'hammer', { x: player.x, y: player.y, hits, r: radius });
 }
 
-function buildTarget(state, x, y, range) {
-  let best = null;
-  let bestD2 = range * range;
-  for (const enemy of state.grid.query(x, y, range, buildQuery)) {
-    if (enemy.dead || enemy.practice) continue;
-    const d2 = dist2(enemy.x, enemy.y, x, y);
-    if (d2 < bestD2) {
-      bestD2 = d2;
-      best = enemy;
-    }
-  }
-  const boss = state.boss;
-  if (boss && boss.state !== 'dead' && boss.state !== 'enter' && dist2(boss.x, boss.y - 30, x, y) < bestD2) best = boss;
-  return best;
-}
-
 // 원 안 적(+ 보스) 모두에게 피해. 반환: 쓰러뜨린 수
 function buildBlast(state, x, y, r, damage, cause) {
   let kills = 0;
@@ -446,7 +434,7 @@ function updateTurrets(state, dt, live) {
       turret.cd = (fireShell(state, turret) || 0.2) * (turret.boosted ? BUILDER.totem.turretBoost : 1);
       continue;
     }
-    const target = buildTarget(state, turret.x, turret.y - 14, spec.range);
+    const target = aimFoe(state, turret.x, turret.y - 14, spec.range);
     if (!target) {
       turret.cd = 0.15;
       continue;

@@ -286,14 +286,19 @@ const avFire = color => {
   if (!list) { list = liFireFrames(vxPalette(color)); avFires.set(color, list); }
   return list;
 };
-export function avNova(g, x, y, r, k, color, turn = 0.3) {
+// 하얗게 차는 것은 터지는 순간(0.06초)뿐이고, 불껍질은 곧 가운데부터 뚫려 테만 남는다: 잇달아 터지면 그 속의 보스와 적이 통째로 안 보였다(v0.40, 다올의 각성 연꽃).
+// solid = 카드 · 그림 칸 · 진화하는 순간처럼 가릴 것이 없는 데서는 처음 그대로
+export function avNova(g, x, y, r, k, color, turn = 0.3, solid = false) {
   if (k <= 0 || k >= 1) return;
   const P = vxPalette(color);
-  const base = g.globalAlpha;
+  const was = g.globalAlpha;
+  const base = was * (solid || k < 0.1 ? 1 : Math.max(0.74, 1 - (k - 0.1) * 2));
+  const u = solid ? k : Math.min(1, k * 1.45);
+  const ray = solid ? 0.5 : 0.28;
   const e = easeOutCubic(Math.min(1, k * 1.7));
   // 불껍질: 퍼지며 찢어진다
   const frames = avFire(color);
-  const f = Math.min(frames.length - 1, Math.floor(clamp((k - 0.04) / 0.9, 0, 0.999) * frames.length));
+  const f = Math.min(frames.length - 1, Math.floor(clamp((u - 0.04) / 0.9, 0, 0.999) * frames.length));
   const s = (r * 2 * (0.42 + 0.66 * e) * LI_FIRE.side) / (LI_FIRE.r * 2);
   g.save();
   g.translate(x, y);
@@ -303,13 +308,13 @@ export function avNova(g, x, y, r, k, color, turn = 0.3) {
   g.rotate(1.9);
   g.globalAlpha *= 0.7;
   g.drawImage(frames[Math.min(frames.length - 1, f + 1)], -s * 0.4, -s * 0.4, s * 0.8, s * 0.8);
-  if (k < 0.5) {
-    const q = r * 2.9 * (0.42 + 0.72 * easeOutCubic(k / 0.5));
-    g.globalAlpha = base * (1 - (k / 0.5) ** 2);
+  if (k < ray) {
+    const q = r * 2.9 * (0.42 + 0.72 * easeOutCubic(k / ray));
+    g.globalAlpha = base * (1 - (k / ray) ** 2);
     g.drawImage(avStar(color, 0), -q / 2, -q / 2, q, q);
   }
   g.restore();
-  g.globalAlpha = base;
+  g.globalAlpha = was;
   liRing(g, x, y, r * (0.3 + 0.78 * e), r * 0.26 * (1 - k) + 1.5, P, clamp((1 - k) * 0.9, 0, 0.62));
 }
 

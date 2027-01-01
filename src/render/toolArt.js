@@ -83,7 +83,7 @@ export function taFleck(g, el, x, y, s, t, seed = 0, alpha = 1) {
     // 폭발: 반짝이는 네 갈래 별
     const r = s * (0.8 + 0.35 * Math.sin(t * 11 + seed * 6));
     g.rotate(seed + t * 1.5);
-    g.fillStyle = '#ff8ad6';
+    g.fillStyle = '#a98bff';
     for (let pass = 0; pass < 2; pass++) {
       const q = pass ? r * 0.56 : r * 1.15;
       g.beginPath();
@@ -276,7 +276,7 @@ const taCracker = () => eaBake('ta-cracker', 32, 42, 3, c => penFigure(c, () => 
   penOnly(() => { penDot(c, '#ff9a3c', 6.6, -18.4, 3.2); penDot(c, '#fff6c0', 6.2, -18.8, 1.6); });
 }, 2.1));
 export function taBomb(g, x, y, t, s = 1) {
-  eaGlow(g, '#ff9de0', x, y, 19 * s, 0.7);
+  eaGlow(g, '#bb8cff', x, y, 19 * s, 0.7);
   eaPut(g, taCracker(), x, y, 21 * s, 28 * s, t * 12);
 }
 // 얼음 조각이 터져 나가는 별(어는 순간)

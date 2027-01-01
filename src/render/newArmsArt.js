@@ -41,19 +41,28 @@ export const NV_PAINT = {
     arGlowLine(g, E, look ? 4.2 : 3, -54, -18, -8, -18);
     arGem(g, -28, 4, look ? 20 : 17, E);
   }],
-  // 탄막의 빛탄: 꼬리 달린 구슬
+  // 탄막의 빛탄: 길게 뻗은 빛 한 줄기. v0.40 머리의 둥근 테를 뺐다: 테를 두른 구슬이 둥글게 퍼지면 적 탄으로 읽혔다(오너 테스트 #16)
   pellet: [226, 96, (g, M, E) => {
-    g.fillStyle = arLin(g, -108, 0, 40, 0, liRgba(E[2], 0), liRgba(E[2], 0.75), E[3]);
-    g.beginPath(); g.moveTo(-108, 0); g.quadraticCurveTo(-20, -40, 42, -34); g.lineTo(42, 34); g.quadraticCurveTo(-20, 40, -108, 0); g.fill();
-    arBody(g, arDot(48, 0, 37), arRad(g, 40, -6, 42, '#ffffff', '#ffffff', E[3], E[2]), E[1], 4);
-    g.fillStyle = '#ffffff'; g.beginPath(); g.ellipse(6, 0, 46, 11, 0, 0, TAU); g.fill();
+    g.fillStyle = arLin(g, -110, 0, 96, 0, liRgba(E[2], 0), liRgba(E[2], 0.5), liRgba(E[3], 0.85));
+    g.beginPath(); g.moveTo(-110, 0); g.quadraticCurveTo(10, -30, 70, -17); g.quadraticCurveTo(100, 0, 70, 17); g.quadraticCurveTo(10, 30, -110, 0); g.fill();
+    g.fillStyle = arLin(g, -60, 0, 90, 0, 'rgba(255,255,255,0)', '#ffffff', '#ffffff');
+    g.beginPath(); g.moveTo(-60, 0); g.quadraticCurveTo(20, -13, 76, -7); g.quadraticCurveTo(92, 0, 76, 7); g.quadraticCurveTo(20, 13, -60, 0); g.fill();
   }],
-  // 고리탄: 사방에 날을 세운 빛 구슬
+  // 고리탄 아이콘: 사방에 날을 세운 빛 구슬
   ringorb: [196, 196, (g, M, E, look) => {
     for (let i = 0; i < 4; i++) { const a = (i / 4) * TAU; g.save(); g.rotate(a); arBody(g, arPoly(34, -22, 88, 0, 34, 22), arLin(g, 30, 0, 88, 0, M.mid, M.hi, M.top), M.ink, 4.4); g.restore(); }
     arBody(g, arDot(0, 0, 50), arRad(g, -14, -16, 68, '#ffffff', E[3], E[2], E[1]), M.ink, 5);
     g.strokeStyle = M.trim[1]; g.lineWidth = look ? 9 : 7; g.beginPath(); g.arc(0, 0, 41, 0, TAU); g.stroke();
     g.fillStyle = '#ffffff'; g.beginPath(); g.arc(-8, -10, 17, 0, TAU); g.fill();
+  }],
+  // 판에서 날아가는 고리탄: 테 없이 번지는 빛 구슬과 네 갈래 빛살(같은 까닭)
+  ringbead: [196, 196, (g, M, E) => {
+    g.fillStyle = arRad(g, 0, 0, 92, liRgba(E[3], 0.95), liRgba(E[2], 0.5), liRgba(E[2], 0.14), liRgba(E[2], 0));
+    g.beginPath(); g.arc(0, 0, 92, 0, TAU); g.fill();
+    g.fillStyle = liRgba(E[3], 0.9);
+    for (let i = 0; i < 4; i++) { g.save(); g.rotate((i / 4) * TAU); g.beginPath(); g.moveTo(8, -13); g.lineTo(74, 0); g.lineTo(8, 13); g.closePath(); g.fill(); g.restore(); }
+    g.fillStyle = arRad(g, 0, 0, 34, '#ffffff', '#ffffff', liRgba(E[3], 0.9), liRgba(E[3], 0));
+    g.beginPath(); g.arc(0, 0, 34, 0, TAU); g.fill();
   }],
   // 유탄: 쇠 몸통에 날개 넷
   lob: [224, 176, (g, M, E, look) => {

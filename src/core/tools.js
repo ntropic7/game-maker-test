@@ -6,11 +6,12 @@
 import { KIT_WEAPONS, TOOL_SPEC, fusedEl } from './kit.js';
 import { ENEMIES } from './config.js';
 import { clamp, dist2, wrapAngle } from './math.js';
+import { aimFoe, aimWho } from './aim.js';
 import { emit } from './run.js';
 import { damageEnemy, damageBoss } from './damage.js';
 import { forgeMore, gearMult } from './items.js';
 import { castSector } from './casts.js';
-import { tlArea, tlBallHits, tlBlast, tlBoss, tlCrowd, tlDamage, tlFront, tlFrontBoss, tlHitBoss, tlLevel, tlLift, tlLive, tlNearest, tlPace, tlPush, tlSpark, tlSparkReset, tlSweepHits } from './toolBase.js';
+import { tlAhead, tlArea, tlBallHits, tlBlast, tlBoss, tlCrowd, tlDamage, tlFront, tlFrontBoss, tlHitBoss, tlLevel, tlLift, tlLive, tlNearest, tlPace, tlPush, tlSpark, tlSparkReset, tlSweepHits } from './toolBase.js';
 import { ARM_RUN, ARM_STEP } from './armory.js';
 import { EVO_RUN, EVO_STEP } from './evoTools.js';
 import { CHAR_EVO, CHAR_RUN, CHAR_STEP } from './charTools.js';
@@ -48,18 +49,26 @@ export function updateTools(state, dt) {
   const tools = state.tools || (state.tools = setupTools());
   const owned = state.cards.owned;
   tlSparkReset();
-  const bare = id => owned[id] && !fusedEl(state, id); // 가졌고, 아직 진화하지 않았다
-  if (bare('swatter')) tlSwatter(state, tools.swatter, owned.swatter, dt);
-  if (bare('coil')) tlCoil(state, tools.coil, owned.coil, dt);
-  if (bare('spray') || tools.spray.list.length) tlSpray(state, tools, owned.spray || 1, dt);
-  if (bare('boomerang') || tools.boomerang.list.length) tlBoomerang(state, tools, owned.boomerang || 1, dt);
-  if (bare('hoop') || tools.hoop.list.length) tlHoop(state, tools, owned.hoop || 1, dt);
-  if (bare('flail')) tlFlail(state, tools, owned.flail, dt);
-  if (bare('gong') || tools.gong.rings.length) tlGong(state, tools, owned.gong || 1, dt);
-  if (bare('bubble') || tools.bubble.list.length) tlBubble(state, tools, owned.bubble || 1, dt);
-  if (bare('landmine') || tools.landmine.list.length) tlLandmine(state, tools, owned.landmine || 1, dt);
-  for (const id of TL_CHAR) if (bare(id)) TL_BARE[id](state, tools, owned[id], dt);
-  for (const id of TL_EVOLVED) if (owned[id] && fusedEl(state, id)) TL_FUSED[id](state, tools, owned[id], dt);
+  const own = id => { // 가졌고, 아직 진화하지 않았다
+    aimWho(state, id); // 지금 과녁을 고르는 무기(aim.js)
+    return Boolean(owned[id]) && !fusedEl(state, id);
+  };
+  if (own('swatter')) tlSwatter(state, tools.swatter, owned.swatter, dt);
+  if (own('coil')) tlCoil(state, tools.coil, owned.coil, dt);
+  if (own('spray') || tools.spray.list.length) tlSpray(state, tools, owned.spray || 1, dt);
+  if (own('boomerang') || tools.boomerang.list.length) tlBoomerang(state, tools, owned.boomerang || 1, dt);
+  if (own('hoop') || tools.hoop.list.length) tlHoop(state, tools, owned.hoop || 1, dt);
+  if (own('flail')) tlFlail(state, tools, owned.flail, dt);
+  if (own('gong') || tools.gong.rings.length) tlGong(state, tools, owned.gong || 1, dt);
+  if (own('bubble') || tools.bubble.list.length) tlBubble(state, tools, owned.bubble || 1, dt);
+  if (own('landmine') || tools.landmine.list.length) tlLandmine(state, tools, owned.landmine || 1, dt);
+  for (const id of TL_CHAR) if (own(id)) TL_BARE[id](state, tools, owned[id], dt);
+  for (const id of TL_EVOLVED) {
+    if (!owned[id] || !fusedEl(state, id)) continue;
+    aimWho(state, id);
+    TL_FUSED[id](state, tools, owned[id], dt);
+  }
+  aimWho(state, 'finish');
   updateFinish(state, tools); // 대장간 ★5 필살
   const { casts } = tools;
   for (let i = casts.length - 1; i >= 0; i--) if (TL_STEP[casts[i].kind](state, tools, casts[i], dt)) casts.splice(i, 1);
@@ -83,7 +92,7 @@ function tlSwatter(state, fx, level, dt) {
   if (fx.swings.length && state.t > fx.swings[fx.swings.length - 1].at + 0.26) fx.swings.length = 0;
   fx.cd -= dt;
   if (fx.cd > 0) return;
-  const near = tlNearest(state, player.x, player.y, Math.min(spec.look, r + 40));
+  const near = aimFoe(state, player.x, player.y, Math.min(spec.look, r + 40));
   if (!near) {
     fx.cd = 0.12;
     return;
@@ -163,7 +172,7 @@ function tlSpray(state, tools, level, dt) {
   if (!state.cards.owned.spray || fusedEl(state, 'spray') || state.phase !== 'playing') return;
   fx.cd -= dt;
   if (fx.cd > 0) return;
-  const spot = tlCrowd(state, player.x, player.y, spec.look, 60);
+  const spot = tlAhead(state, spec.look, 60);
   if (!spot) {
     fx.cd = 0.15;
     return;
@@ -220,7 +229,7 @@ function tlBoomerang(state, tools, level, dt) {
   if (fx.cd > 0) return;
   const far = tlLevel(spec.far, level) * Math.sqrt(tlArea(state, 'boomerang'));
   const dur = (far / spec.speed) * 1.15;
-  const near = tlNearest(state, player.x, player.y, spec.look);
+  const near = aimFoe(state, player.x, player.y, spec.look);
   if (!near) {
     fx.cd = 0.2;
     return;
@@ -260,8 +269,8 @@ function tlHoop(state, tools, level, dt) {
   if (fx.cd > 0) return;
   // 걷는 쪽에 있는 적을 먼저 고르고, 앞이 비었으면 가까운 적에게 굴린다: 떼를 등지고 걸을 때마다 빈 땅으로 굴러갔다
   let aim = fx.a;
-  const front = aim !== null && player.moving ? tlNearest(state, player.x, player.y, 320, foe => Math.cos(Math.atan2(foe.y - player.y, foe.x - player.x) - fx.a) < 0.3) : null;
-  const near = front || tlNearest(state, player.x, player.y, 320);
+  const front = aim !== null && player.moving ? aimFoe(state, player.x, player.y, 320, foe => Math.cos(Math.atan2(foe.y - player.y, foe.x - player.x) - fx.a) < 0.3) : null;
+  const near = front || aimFoe(state, player.x, player.y, 320);
   if (near) aim = Math.atan2(near.y - player.y, near.x - player.x);
   if (aim === null) {
     fx.cd = 0.2;
@@ -411,7 +420,7 @@ function tlBubble(state, tools, level, dt) {
       emit(state, 'toolPop', { x: Math.round(ball.x), y: Math.round(ball.y), r: pop, hits });
       continue;
     }
-    const near = tlNearest(state, ball.x, ball.y, 170);
+    const near = ball.foe && tlLive(ball.foe) && ball.foe.state !== 'dead' ? ball.foe : tlNearest(state, ball.x, ball.y, 170); // 보스를 노려 던진 것은 떼에 홀려 가지 않는다
     if (near) {
       const now = Math.atan2(ball.vy, ball.vx);
       const a = now + clamp(wrapAngle(Math.atan2(near.y - ball.y, near.x - ball.x) - now), -spec.turn * dt, spec.turn * dt);
@@ -443,7 +452,7 @@ function tlBubble(state, tools, level, dt) {
     if (!spot) break;
     taken.push(spot);
     const a = Math.atan2(spot.y - player.y + 12, spot.x - player.x) + (i ? state.rng.range(-0.1, 0.1) : 0);
-    fx.list.push({ id: ++tools.seq, x: player.x + Math.cos(a) * 12, y: player.y - 12 + Math.sin(a) * 12, vx: Math.cos(a) * spec.speed, vy: Math.sin(a) * spec.speed, r: tlLevel(spec.r, level) * tlArea(state, 'bubble'), pull: 0, at: state.t, until: state.t + spec.life * gearMult(state, 'duration'), holdAt: 0, popAt: 0 });
+    fx.list.push({ id: ++tools.seq, foe: spot.foe || null, x: player.x + Math.cos(a) * 12, y: player.y - 12 + Math.sin(a) * 12, vx: Math.cos(a) * spec.speed, vy: Math.sin(a) * spec.speed, r: tlLevel(spec.r, level) * tlArea(state, 'bubble'), pull: 0, at: state.t, until: state.t + spec.life * gearMult(state, 'duration'), holdAt: 0, popAt: 0 });
   }
   if (!taken.length) {
     fx.cd = 0.2;
