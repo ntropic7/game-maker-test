@@ -42,3 +42,13 @@ test('떼가 모양을 지어 올 때와 등대로 몰려들 때 날갯소리가
   advance(2);
   assert.ok(made(ctx, () => playCue(audio, { type: 'swarmHome', x: 500, y: 600, count: 30 }, ORCHARD)) > 0);
 });
+
+test('v0.39 회오리바람은 길을 보일 때와 지나갈 때 소리가 난다', async () => {
+  const { audio, ctx, advance } = await unlocked({ AudioContext: FakeContext });
+  audio.setNight('orchard');
+  for (const event of [{ type: 'twisterAim', x: 480, y: 700, dur: 1.5 }, { type: 'twisterGo', x: 480, y: 700 }]) {
+    advance(3);
+    assert.ok(made(ctx, () => playCue(audio, event, ORCHARD)) > 0, event.type);
+    assert.doesNotThrow(() => playCue(audio, event), `${event.type} 예외(state 없음)`);
+  }
+});

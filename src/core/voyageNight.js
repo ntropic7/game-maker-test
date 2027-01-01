@@ -14,7 +14,7 @@ import { SEA_SPILL, vfPace, vfSwim, vfMark, vfFace, voyLead } from './voyageFoes
 import { damageLighthouse } from './beacon.js';
 import { hurtPlayer } from './player.js';
 import { stepInfo } from './difficulty.js';
-import { emit, newId } from './run.js';
+import { emit, newId, showRuleTip } from './run.js';
 import { clamp, damp } from './math.js';
 
 // 지금 밤의 규칙에 그것이 있나('wave' · 'star' · 'dark')
@@ -53,6 +53,7 @@ function vnWaves(state, dt) {
     const y = Math.min(voyage.cam.y - voyage.view.h, SEA_HOME.y - 420) - 46;
     voyage.wave = { id: newId(state), y, go: state.t + spec.warn, holes: vnWaveHoles(state), hit: false, on: false };
     emit(state, 'voyWaveWarn', { y, dur: spec.warn, holes: voyage.wave.holes });
+    showRuleTip(state, 'bigWave', '하얀 물길로 피하거나 거북 뒤에 숨으세요', 3.2); // 처음 한 번만
     return;
   }
   if (state.t < wave.go) { wave.y = Math.min(voyage.cam.y - voyage.view.h, SEA_HOME.y - 420) - 46; return; }

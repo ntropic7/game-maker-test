@@ -12,7 +12,8 @@ import { deepScale, rescueGoalFor, stepInfo } from '../../src/core/difficulty.js
 import { windNow } from '../../src/core/stepRules.js';
 import { emberOpenIds } from '../../src/core/embers.js';
 import { shardsFor } from '../../src/core/meta.js';
-import { STAGE_STEPS, STEP_WIND, STEP_STAR, STEP_DIM, DIFFICULTY, MISSION, ENEMIES } from '../../src/core/config.js';
+import { STAGE_STEPS, STEP_WIND, STEP_TWISTER, STEP_STAR, STEP_DIM, DIFFICULTY, MISSION, ENEMIES } from '../../src/core/config.js';
+import { twisterAt } from '../../src/core/twister.js';
 import { quietNight, placePlayer, FROZEN } from './helpers12.js';
 
 const OPEN = { x: 700, y: 1000 };
@@ -67,7 +68,7 @@ test('첫 판은 언제나 1단계. 고요한 밤에는 돌풍 · 별똥별 · �
   assert.equal(state.lighthouse.hp, state.lighthouse.maxHp);
 });
 
-test('2단계 바람: 예고가 먼저 오고, 부는 동안 나와 나방이 함께 밀린다. 나방이 더 밀리고 보스는 버틴다', () => {
+test('2단계 폭풍우: 예고가 먼저 오고, 부는 동안 나방은 밀리고 보스는 버틴다. 나는 밀리지 않는다(v0.39 나를 움직이는 것은 엄지뿐)', () => {
   const state = quiet(2);
   state.player.inv = 1e9;
   const warn = step(state, STEP_WIND.first + 2, { x: 0, y: 0 }, has('windWarn'));
@@ -76,11 +77,9 @@ test('2단계 바람: 예고가 먼저 오고, 부는 동안 나와 나방이 �
   assert.ok(near(Math.hypot(w.dx, w.dy), 1, 1e-9));
   assert.equal(windNow(state).warn, true);
   const at = { x: state.player.x, y: state.player.y };
-  step(state, STEP_WIND.warn - 0.1);
-  assert.ok(Math.hypot(state.player.x - at.x, state.player.y - at.y) < 1, '예고 동안에는 안 밀린다');
-  step(state, 1, { x: 0, y: 0 }, has('windStart'));
-  const from = { x: state.player.x, y: state.player.y };
-  const moth = dummy(state, OPEN.x - 60, OPEN.y - 60);
+  step(state, STEP_WIND.warn + 0.4, { x: 0, y: 0 }, has('windStart'));
+  const moth = dummy(state, OPEN.x + 300, OPEN.y - 300);
+  state.stepRun.twisters.length = 0;
   const boss = spawnMidboss(state);
   boss.state = 'recover'; // 걷는 중이면 화면 밖에서 달려온다(v0.33). 숨 고르는 채로 세워 두고 바람만 본다
   boss.timer = 99;
@@ -88,23 +87,67 @@ test('2단계 바람: 예고가 먼저 오고, 부는 동안 나와 나방이 �
   const m0 = { x: moth.x, y: moth.y };
   step(state, 3);
   const push = (o, o0) => (o.x - o0.x) * w.dx + (o.y - o0.y) * w.dy;
-  const me = push(state.player, from);
-  const it = push(moth, m0);
-  assert.ok(me > STEP_WIND.player * 1.5, `나 ${me.toFixed(0)}`);
-  assert.ok(it > me * 1.5, `나방 ${it.toFixed(0)}`);
+  assert.deepEqual([state.player.x, state.player.y], [at.x, at.y], '나는 제자리다');
+  assert.ok(push(moth, m0) > STEP_WIND.moth * 1.5, `나방 ${push(moth, m0).toFixed(0)}`);
   assert.ok(Math.abs(push(boss, b0)) < 12, '보스는 버틴다');
   assert.ok(step(state, 6).some(e => e.type === 'windEnd'));
   assert.equal(windNow(state), null);
 });
 
-test('2단계 바람: 맞서 걸으면 이겨 낼 수 있다(걷는 속도가 더 빠르다)', () => {
+test('2단계 회오리바람: 돌풍마다 붉은 길이 먼저 보이고, 그 길 그대로 지나간다. 밑동에 닿아야만 하트를 잃는다', () => {
+  const state = quiet(2);
+  const events = step(state, STEP_WIND.first + 2, { x: 0, y: 0 }, has('twisterAim'));
+  const aim = events.find(e => e.type === 'twisterAim');
+  const { twisters } = state.stepRun;
+  assert.equal(twisters.length, STEP_TWISTER.count[0]);
+  assert.ok(aim.dur >= 1.2, `${aim.dur}초 먼저`);
+  assert.ok(twisters.every(tw => Math.hypot(tw.x - state.player.x, tw.y - state.player.y) > 250), '화면 밖에서 온다');
+  // 하나는 나를 지나간다. 그 길은 예고한 길과 같다
+  const near0 = tw => { let best = 1e9; for (let s = 0; s < tw.len; s += 6) { const at = twisterAt(tw, s); best = Math.min(best, Math.hypot(at.x - state.player.x, at.y - state.player.y)); } return best; };
+  assert.ok(near0(twisters[0]) < STEP_TWISTER.sway + 30, '나를 노린다');
+  const [hearts, tw] = [state.player.hearts, twisters[0]];
+  const plan = twisterAt({ ...tw }, 300);
+  let hitAt = null;
+  step(state, 9, () => {
+    if (tw.on && Math.abs(tw.s - 300) < 2) assert.ok(Math.hypot(tw.x - plan.x, tw.y - plan.y) < 4, '예고한 길 그대로');
+    // 길 한가운데로 걸어 들어간다
+    if (tw.on && hitAt === null && state.player.hearts < hearts) hitAt = Math.hypot(tw.x - state.player.x, tw.y - state.player.y);
+    const to = tw.on ? { x: tw.x - state.player.x, y: tw.y - state.player.y } : { x: 0, y: 0 };
+    const d = Math.hypot(to.x, to.y) || 1;
+    return { x: to.x / d, y: to.y / d };
+  });
+  assert.ok(hitAt !== null && hitAt < STEP_TWISTER.r + 20, `닿은 거리 ${hitAt}`);
+  assert.equal(state.stepRun.twisters.length, 0, '다 지나가면 사라진다');
+  // 길 밖에 서 있으면 다치지 않는다
+  const calm = quiet(2, { seed: 9 });
+  step(calm, STEP_WIND.first + 2, { x: 0, y: 0 }, has('twisterAim'));
+  const before = calm.player.hearts;
+  placePlayer(calm, 300, 300);
+  step(calm, 7);
+  assert.equal(calm.player.hearts, before);
+});
+
+test('2단계 회오리바람: 나방은 빨려 들어 함께 돌다가 끝에서 흩어진다. 대장과 큰 벌레는 끌려가지 않는다', () => {
   const state = quiet(2);
   state.player.inv = 1e9;
-  step(state, STEP_WIND.first + 4, { x: 0, y: 0 }, has('windStart'));
-  const w = windNow(state);
-  const from = { x: state.player.x, y: state.player.y };
-  step(state, 2, { x: -w.dx, y: -w.dy });
-  assert.ok((state.player.x - from.x) * w.dx + (state.player.y - from.y) * w.dy < -100);
+  step(state, STEP_WIND.first + 2, { x: 0, y: 0 }, has('twisterAim'));
+  const tw = state.stepRun.twisters[0];
+  state.stepRun.twisters.length = 1;
+  const at = twisterAt(tw, 200);
+  const moths = Array.from({ length: 8 }, (_, i) => dummy(state, at.x + Math.cos(i) * 50, at.y + Math.sin(i) * 30));
+  const lump = spawnEnemy(state, 'lump', at.x + 60, at.y, { ...FROZEN, hp: HP, maxHp: HP });
+  let held = 0;
+  let close = 0;
+  step(state, 8, () => {
+    const now = moths.filter(m => m.twist === tw.id);
+    if (now.length > held) held = now.length;
+    if (tw.s > 420 && now.length && now.every(m => Math.hypot(m.x - tw.x, m.y - tw.y) < 75)) close = now.length;
+    return { x: 0, y: 0 };
+  });
+  assert.ok(held >= 6, `${held}마리가 빨려 들었다`);
+  assert.ok(close >= 6, '함께 돈다');
+  assert.ok(moths.every(m => !m.twist), '끝나면 놓는다');
+  assert.ok(!lump.twist && Math.hypot(lump.x - at.x - 60, lump.y - at.y) < STEP_WIND.heavy * 7);
 });
 
 test('3단계 별똥별: 빨간 원 예고 뒤에 떨어지고, 원 안의 적이 크게 다치며 빛 방울이 남는다. 비키면 나는 안 맞는다', () => {

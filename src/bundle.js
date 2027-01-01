@@ -380,8 +380,8 @@ const VOYAGE_FOES = Object.freeze({
   hermit: Object.freeze({ units: 5.5, speed: 27, radius: 32, bite: 5, every: 1.5, light: 16, cost: 3 }), // 소라게: 느리고 단단하다. 등딱지에 닿으면 들이받는다
   angler: Object.freeze({ units: 15, speed: 30, radius: 40, bite: 5, every: 1.6, light: 60, cost: 5, lure: 250, belly: 4 }), // 초롱아귀(우두머리): 가짜 등불로 떠 있는 사람을 꾄다
   // v0.39 단계의 새 적(voyageNight.js)
-  marlin: Object.freeze({ units: 0.5, speed: 430, radius: 14, bite: 1.5, light: 3, cost: 0.2, // 청새치: 빨간 길을 보이고 줄지어 뛰어 지나간다. 길에 등대가 있으면 들이받는다
-    lane: Object.freeze({ n: Object.freeze([5, 7, 9]), side: 22, gap: 0.13, me: 0.6, warn: 1.25, again: 0.95, rest: 0.8, passes: 3, leap: 150 }) }), // n = 막마다의 마릿수 · me = 나를 겨누는 몫 · passes = 지나가는 횟수
+  marlin: Object.freeze({ units: 0.5, speed: 430, radius: 14, bite: 0.6, light: 3, cost: 0.2, // 청새치: 빨간 길을 보이고 줄지어 뛰어 지나간다. 길에 등대가 있으면 들이받는다
+    lane: Object.freeze({ n: Object.freeze([4, 6, 8]), side: 22, gap: 0.13, me: 0.75, warn: 1.25, again: 0.95, rest: 0.8, passes: 3, leap: 150 }) }), // n = 막마다의 마릿수 · me = 나를 겨누는 몫 · passes = 지나가는 횟수
   nova: Object.freeze({ units: 1.5, speed: 24, radius: 19, bite: 5, light: 9, cost: 1, soft: true, boom: Object.freeze({ r: 92, fuse: 0.75, hurt: 1.8 }), call: Object.freeze({ every: 4.2, warn: 1.25, r: 50 }) }), // 별복어: 떨어진 별을 먹은 물고기. 내 머리 위로 별을 부르고, 등대에 닿으면 터진다
   lurker: Object.freeze({ units: 1.2, speed: 60, radius: 19, bite: 2, every: 1.1, light: 6, cost: 0.9, snap: Object.freeze({ near: 76, warn: 0.62, r: 46, light: 0.35, daze: 1.2 }) }), // 꼬마아귀: 물에 빠진 사람인 척한다. near 안에 들면 문다. light = 불빛을 이만큼 쬐면 들킨다
   // 보스의 몸 가운데 물 위로 나온 곳(voyageBoss.js)
@@ -515,7 +515,7 @@ const VOYAGE_WATER = Object.freeze({
 const VOYAGE_NIGHT = Object.freeze({
   rules: Object.freeze({ calm: Object.freeze([]), wind: Object.freeze(['wave']), star: Object.freeze(['star']), dim: Object.freeze(['dark']),
     moon: voyRows([['wave', 'dark'], ['star', 'dark'], ['wave', 'star', 'dark']]) }),
-  calls: Object.freeze({ calm: Object.freeze([]), wind: voyRows([['marlins', 20, [10, 14]]]), star: Object.freeze([]), dim: voyRows([['lurkers', 11, [8, 11]]]), moon: voyRows([['marlins', 16, [14, 19]], ['lurkers', 24, [14, 19]]]) }),
+  calls: Object.freeze({ calm: Object.freeze([]), wind: voyRows([['marlins', 20, [13, 18]]]), star: Object.freeze([]), dim: voyRows([['lurkers', 11, [8, 11]]]), moon: voyRows([['marlins', 16, [14, 19]], ['lurkers', 24, [14, 19]]]) }),
   bossCalls: 1.5, // 보스와 싸우는 동안에는 이만큼 뜸하게
   // 큰 파도: 거북이 가는 쪽(위)에서 와서 바다를 휩쓸고 지나간다. hole = 빈틈의 반폭(막마다) · lee = 거북 뒤의 숨을 자리의 반폭(등대 옆) · leeLong = 그 자리가 뒤로 뻗은 길이
   //   near = 내 배에서 가장 가까운 빈틈까지 · apart = 빈틈과 빈틈 사이 · off = 빈틈은 등대에서 이만큼 벗어난 데에만 난다 · carry = 물고기를 실어 나르는 거리
@@ -24138,6 +24138,7 @@ function vnWaves(state, dt) {
     const y = Math.min(voyage.cam.y - voyage.view.h, SEA_HOME.y - 420) - 46;
     voyage.wave = { id: newId(state), y, go: state.t + spec.warn, holes: vnWaveHoles(state), hit: false, on: false };
     emit(state, 'voyWaveWarn', { y, dur: spec.warn, holes: voyage.wave.holes });
+    showRuleTip(state, 'bigWave', '하얀 물길로 피하거나 거북 뒤에 숨으세요', 3.2); // 처음 한 번만
     return;
   }
   if (state.t < wave.go) { wave.y = Math.min(voyage.cam.y - voyage.view.h, SEA_HOME.y - 420) - 46; return; }

@@ -19,6 +19,7 @@ import { damageLighthouse } from '../../src/core/beacon.js';
 import { goldThresholds, lineMax, makeVillager } from '../../src/core/run.js';
 import { objectiveFor } from '../../src/core/objective.js';
 import { threadLife } from '../../src/core/thread.js';
+import { callMarlins } from '../../src/core/voyageNight.js';
 import { STRATEGIES, createBot } from '../../src/core/bot.js';
 import { wrapAngle } from '../../src/core/math.js';
 
@@ -160,6 +161,10 @@ test('엄지를 떼면 배는 그 자리에 선다: 돌풍 · 소용돌이 · �
     },
     '코앞의 무쇠집게': state => { voyBossSpawn(state, 'kingCrab'); },
     '긴 줄을 달고': state => rope(state, 12),
+    '큰 파도와 청새치 떼': state => { // v0.39
+      state.voyage.wave = { id: 1, y: state.player.y - 120, go: state.t, holes: [], hit: false, on: true };
+      callMarlins(state);
+    },
   };
   for (const [name, set] of Object.entries(scenes)) {
     const state = quietSea();
@@ -742,29 +747,29 @@ test('먼바다에는 사람이 모여 있다: 거북이 갈 길에서 멀리, �
 });
 
 // ───────── 단계의 규칙 ─────────
-test('단계의 규칙: 2 돌풍은 적을 빠르게 하고 불빛을 가늘게 한다 · 3 별똥별 · 4 등대가 저절로 어두워진다(반까지만) · 5 모두', () => {
-  const run = (step, seconds, hp = null) => {
+test('단계의 규칙: 1 없음 · 2 큰 파도 · 3 별똥별 · 4 등대가 저절로 어두워진다(반까지만) · 5 막마다 앞 단계의 것이 차례로(v0.39)', () => {
+  const run = (step, seconds, { hp = null, act = 1 } = {}) => {
     const state = quietSea({ step, t: 0.5 });
     state.voyage.beam.on = 1;
+    state.act = act;
     moor(state, 0, 330);
     if (hp) state.lighthouse.hp = hp;
     return { state, events: sail(state, seconds, STILL, { god: true }) };
   };
-  const calm = run(1, 60);
-  assert.deepEqual([count(calm.events, 'windStart'), count(calm.events, 'starFall'), calm.state.stats.beaconLost || 0], [0, 0, 0]);
-  const wind = run(2, 60);
-  assert.ok(count(wind.events, 'windStart') >= 2 && count(wind.events, 'windWarn') >= count(wind.events, 'windStart'));
-  assert.equal(count(wind.events, 'starFall'), 0);
-  const star = run(3, 60);
-  assert.ok(count(star.events, 'starFall') >= 4 && count(star.events, 'starHit') >= 4 && count(star.events, 'windStart') === 0);
+  const tally = ({ events, state }) => [count(events, 'voyWaveGo'), count(events, 'starFall'), Math.round(state.stats.beaconBy?.dim || 0)].map(n => Math.min(1, n));
+  assert.deepEqual([tally(run(1, 60)), tally(run(2, 60)), tally(run(3, 60)), tally(run(4, 60))], [[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1]]);
   const dim = run(4, 60);
   assert.ok(dim.state.stats.beaconBy.dim > 2 && dim.state.stats.beaconBy.dim < 5, `60초에 ${dim.state.stats.beaconBy.dim}`);
-  assert.equal(run(4, 20, VOYAGE.hp * 0.5).state.lighthouse.hp, VOYAGE.hp * 0.5, '반 아래로는 적만 끌 수 있다');
-  const moon = run(5, 60);
-  assert.ok(count(moon.events, 'windStart') && count(moon.events, 'starFall') && moon.state.stats.beaconBy.dim > 0);
-  // 돌풍: 게가 빨라지고 불빛이 가늘다
+  assert.equal(run(4, 20, { hp: VOYAGE.hp * 0.5 }).state.lighthouse.hp, VOYAGE.hp * 0.5, '반 아래로는 적만 끌 수 있다');
+  assert.deepEqual([1, 2, 3].map(act => tally(run(5, 60, { act }))), [[1, 0, 1], [0, 1, 1], [1, 1, 1]]);
+  // 적을 빠르게 하고 불빛을 가늘게 하는 돌풍은 이제 폭풍 바다의 날씨다(어느 단계에나)
+  const storm = quietSea({ step: 1, t: 0.5 });
+  storm.voyage.route.leg = 'storm';
+  moor(storm, 0, 330);
+  assert.ok(count(sail(storm, 40, STILL, { god: true }), 'windStart') >= 1);
   const blow = on => {
-    const state = quietSea({ step: 2 });
+    const state = quietSea({ step: 1 });
+    state.voyage.route.leg = 'storm';
     moor(state, 0, 330);
     state.stepRun = { next: 1e9, wind: on ? { dx: 1, dy: 0, from: state.t - 2, until: state.t + 9, k: 1, on: true } : null, stars: [] };
     const crab = spawn(state, 'crab', 300, -40, { hp: 1e6, maxHp: 1e6 });
