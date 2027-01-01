@@ -9,7 +9,7 @@ import { clamp, dist2, lerp, wrapAngle } from './math.js';
 import { damageEnemy, damageBoss } from './damage.js';
 import { forgeMore } from './items.js';
 import { castAdd, castArea, castFire, castHit, castReady, castStart, castTurn } from './casts.js';
-import { TL_TAU, tlAgain, tlArea, tlBig, tlBlast, tlBoss, tlCrowd, tlDamage, tlHitBoss, tlLevel, tlLift, tlLive, tlNearest, tlPace, tlPush, tlSweepHits, tlToss } from './toolBase.js';
+import { TL_TAU, tlAgain, tlAhead, tlArea, tlBig, tlBlast, tlBoss, tlCrowd, tlDamage, tlHitBoss, tlLevel, tlLift, tlLive, tlNearest, tlPace, tlPush, tlSweepHits, tlToss } from './toolBase.js';
 
 const evoNear = [];
 // 5단계 피해 × 진화 한 방(EVO_SPEC.hit)
@@ -34,14 +34,14 @@ export const EVO_RUN = Object.freeze({
     const { storms } = evoSpec(state, 'top');
     for (let i = 0; i < storms; i++) evoStorm(state, tools, level, dt, EVO_PAIR.top[i], i && tools.top.storm);
   },
-  // 월광: 커다란 초승달 칼날을 떼 쪽으로 던진다
+  // 월광: 커다란 초승달 칼날을 보스나 떼 쪽으로 던진다
   boomerang(state, tools, level, dt) {
     const evo = evoSpec(state, 'boomerang');
     const fx = tools.boomerang;
     fx.list.length = 0;
     if (!castReady(state, fx, dt)) return;
     const { player } = state;
-    const spot = tlCrowd(state, player.x, player.y, evo.look, evo.r * 1.3);
+    const spot = tlAhead(state, evo.look, evo.r * 1.3);
     if (!spot) {
       fx.cd = 0.2;
       return;

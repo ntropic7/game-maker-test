@@ -10,7 +10,7 @@ import { emit } from './run.js';
 import { damageEnemy, damageBoss } from './damage.js';
 import { forgeMore, gearMult, metaAdd, metaMult } from './items.js';
 import { castAdd, castArea, castFire, castHit, castLine, castPatch, castReady, castSector, castSpots, castStart, castTurn } from './casts.js';
-import { TL_TAU, tlAgain, tlArea, tlBig, tlBlast, tlBoss, tlCrowd, tlDamage, tlHitBoss, tlLevel, tlLift, tlLive, tlNearest, tlPace, tlPush, tlStun, tlSweepHits, tlToss } from './toolBase.js';
+import { TL_TAU, tlAgain, tlAhead, tlArea, tlBig, tlBlast, tlBoss, tlCrowd, tlDamage, tlHitBoss, tlLevel, tlLift, tlLive, tlNearest, tlPace, tlPush, tlStun, tlSweepHits, tlToss } from './toolBase.js';
 
 const ctNear = [];
 const ctArea = tlArea;
@@ -377,7 +377,7 @@ export const CHAR_RUN = Object.freeze({
     const spots = [];
     const r = tlLevel(spec.r, level) * Math.sqrt(ctArea(state, 'cart'));
     for (let i = 0; i < ctMany(state, 'cart', spec.count, level); i++) {
-      const spot = tlCrowd(state, player.x, player.y, spec.look, 80, spots);
+      const spot = i ? tlCrowd(state, player.x, player.y, spec.look, 80, spots) : tlAhead(state, spec.look, 80);
       if (!spot) break;
       spots.push(spot);
       const a = Math.atan2(spot.y - player.y, spot.x - player.x);
@@ -500,7 +500,7 @@ export const CHAR_EVO = Object.freeze({
     if (fx.cd === undefined) fx.cd = 0.5;
     if (!castReady(state, fx, dt)) return;
     const { player } = state;
-    const spot = tlCrowd(state, player.x, player.y, evo.look, 90);
+    const spot = tlAhead(state, evo.look, 90);
     if (!spot) {
       fx.cd = 0.15;
       return;

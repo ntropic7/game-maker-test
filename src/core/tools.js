@@ -11,7 +11,7 @@ import { emit } from './run.js';
 import { damageEnemy, damageBoss } from './damage.js';
 import { forgeMore, gearMult } from './items.js';
 import { castSector } from './casts.js';
-import { tlArea, tlBallHits, tlBlast, tlBoss, tlCrowd, tlDamage, tlFront, tlFrontBoss, tlHitBoss, tlLevel, tlLift, tlLive, tlNearest, tlPace, tlPush, tlSpark, tlSparkReset, tlSweepHits } from './toolBase.js';
+import { tlAhead, tlArea, tlBallHits, tlBlast, tlBoss, tlCrowd, tlDamage, tlFront, tlFrontBoss, tlHitBoss, tlLevel, tlLift, tlLive, tlNearest, tlPace, tlPush, tlSpark, tlSparkReset, tlSweepHits } from './toolBase.js';
 import { ARM_RUN, ARM_STEP } from './armory.js';
 import { EVO_RUN, EVO_STEP } from './evoTools.js';
 import { CHAR_EVO, CHAR_RUN, CHAR_STEP } from './charTools.js';
@@ -172,7 +172,7 @@ function tlSpray(state, tools, level, dt) {
   if (!state.cards.owned.spray || fusedEl(state, 'spray') || state.phase !== 'playing') return;
   fx.cd -= dt;
   if (fx.cd > 0) return;
-  const spot = tlCrowd(state, player.x, player.y, spec.look, 60);
+  const spot = tlAhead(state, spec.look, 60);
   if (!spot) {
     fx.cd = 0.15;
     return;

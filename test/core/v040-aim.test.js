@@ -9,6 +9,8 @@ import { ENEMIES, PLAYER } from '../../src/core/config.js';
 import { EVO_SPEC, KIT_WEAPONS, TOOL_SPEC } from '../../src/core/kit.js';
 import { ctStrongest } from '../../src/core/charTools.js';
 import { nearestEnemy } from '../../src/core/combat.js';
+import { applyFuse } from '../../src/core/fuse.js';
+import { wrapAngle } from '../../src/core/math.js';
 import { spawnEnemy } from '../../src/core/enemies.js';
 import { spawnMidboss } from '../../src/core/midboss.js';
 import { tlBestLine, tlCrowd } from '../../src/core/toolBase.js';
@@ -98,7 +100,7 @@ test('보스가 없으면 가장 가까운 적. 노리던 적이 비슷하게 �
   assert.equal(aimFoe(state, AT.x, AT.y, 290), b, '확실히 더 가까우면 옮긴다');
 });
 
-test('넓게 때리는 무기는 보스와 떼를 번갈아 때린다. 못 쏘고 바로 다시 물으면 같은 답이다', () => {
+test('떨어뜨리는 무기는 보스와 떼를 번갈아 때린다. 못 쏘고 바로 다시 물으면 같은 답이다', () => {
   const state = field();
   const boss = bossAt(state, AT.x + 180, AT.y);
   for (let i = 0; i < 40; i++) still(state, 'moth', AT.x - 190 + (i % 8) * 9, AT.y - 20 + Math.floor(i / 8) * 9);
@@ -168,6 +170,83 @@ test('모든 무기: 보스와 떼가 함께 있으면 6초 안에 보스를 때
   }
   assert.deepEqual(missed, []);
   assert.equal(Object.keys(TOOL_SPEC).length > 20 && Object.keys(EVO_SPEC).length > 20 && Boolean(ENEMIES.kingBurr), true);
+});
+
+const casts = state => (state.tools ? state.tools.casts : []); // 첫 틱에는 아직 없다
+// 진화한 무기 하나만 든 판. 보스는 오른쪽에, 떼는 왼쪽에 있다
+function oneSided(id, fused, far = 170) {
+  const def = KIT_WEAPONS.find(item => item.id === id);
+  const state = field(def.chars[0]);
+  for (const key of Object.keys(state.cards.owned)) state.cards.owned[key] = 0;
+  state.cards.owned[id] = fused ? 5 : 3;
+  if (fused) {
+    state.cards.owned.thunder = 3;
+    assert.ok(applyFuse(state, id, 'thunder'), `${id} 진화`);
+    state.draft.fusing = null;
+  }
+  const boss = bossAt(state, AT.x + far, AT.y);
+  boss.maxHp = boss.hp = 1e7;
+  for (let i = 0; i < 40; i++) still(state, 'moth', AT.x - 190 + (i % 8) * 9, AT.y - 20 + Math.floor(i / 8) * 9);
+  return { state, boss };
+}
+
+// "보스는 안때리고 반대쪽 잡몹만 때려서": 과수원 첫 보스가 바로 옆에 서 있는데 섬광포의 굵은 빛줄기가 두 번에 한 번은 등 뒤로 나갔다
+test('내 자리에서 한쪽으로 크게 쏘는 무기는 보스가 닿으면 언제나 보스 쪽으로 나간다', () => {
+  for (const [id, kind, fused] of [['split', 'beam', true], ['spray', 'tide', true], ['boomerang', 'moon', true], ['twin', 'guardian', true], ['cart', 'cart', false], ['spray', null, false]]) {
+    const { state, boss } = oneSided(id, fused);
+    const seen = new Map(); // 쏜 것 → 처음 방향
+    for (let i = 0; i < 60 * 14; i++) {
+      hold(boss, AT.x + 170, AT.y);
+      stepNight(state, STEP, { x: 0, y: 0 });
+      const list = kind ? casts(state).filter(item => item.kind === kind) : state.tools ? state.tools.spray.list : [];
+      for (const item of list) if (!seen.has(item.id)) seen.set(item.id, item.a);
+    }
+    assert.equal(seen.size >= 4, true, `${id} ${kind}: ${seen.size}번밖에 쏘지 않았다`);
+    for (const a of seen.values()) assert.equal(Math.cos(a) > 0.8, true, `${id} ${kind}: 보스를 두고 ${a.toFixed(2)} 쪽으로 쏘았다`);
+  }
+});
+
+test('섬광포는 쏘는 동안 움직이는 보스를 따라가고, 보스가 없으면 떼를 겨눈다', () => {
+  const { state, boss } = oneSided('split', true);
+  let on = 0;
+  let all = 0;
+  for (let i = 0; i < 60 * 12; i++) {
+    const turn = i / 60 * 0.9; // 보스가 내 둘레를 돈다(초당 150px 남짓)
+    hold(boss, AT.x + Math.cos(turn) * 170, AT.y + Math.sin(turn) * 170);
+    stepNight(state, STEP, { x: 0, y: 0 });
+    for (const item of casts(state)) {
+      if (item.kind !== 'beam' || !item.lit) continue;
+      all += 1;
+      const off = wrapAngle(Math.atan2(boss.y - 30 - item.y, boss.x - item.x) - item.a);
+      on += Math.abs(Math.sin(off)) * Math.hypot(boss.x - item.x, boss.y - 30 - item.y) < item.half + boss.radius && Math.cos(off) > 0;
+    }
+  }
+  assert.equal(all > 100, true);
+  assert.equal(on / all > 0.9, true, `빛줄기가 보스에 닿은 몫 ${(on / all).toFixed(2)}`);
+  boss.dead = true;
+  const before = state.tools.casts.length ? Math.max(...state.tools.casts.map(item => item.id)) : 0;
+  const swarm = [];
+  for (let i = 0; i < 60 * 6; i++) {
+    stepNight(state, STEP, { x: 0, y: 0 });
+    for (const item of state.tools.casts) if (item.kind === 'beam' && item.id > before && item.lit && !swarm.includes(item)) swarm.push(item);
+  }
+  assert.equal(swarm.length > 0 && swarm.every(item => Math.cos(item.to) < -0.8), true, '떼가 있는 왼쪽');
+});
+
+test('필살은 보스가 닿으면 보스에게 떨어진다', () => {
+  const { state, boss } = oneSided('blaze', false);
+  for (let i = 0; i < 4; i++) {
+    state.draft.finish.blaze = 1e6;
+    let item = null;
+    for (let j = 0; j < 240 && !item; j++) {
+      hold(boss, AT.x + 170, AT.y);
+      stepNight(state, STEP, { x: 0, y: 0 });
+      item = casts(state).find(cast => cast.kind === 'finish' && !cast.seen);
+    }
+    assert.ok(item);
+    item.seen = true;
+    assert.equal(Math.hypot(item.x - boss.x, item.y - (boss.y - 30)) < 2, true);
+  }
 });
 
 test('두 보스가 함께 있으면 가까운 쪽', () => {

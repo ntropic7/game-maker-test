@@ -7,7 +7,8 @@
 //   2. 몸에 닿으면 다치는 적이 내 코앞(AIM.hug)까지 왔으면 그 적. 내 자리에서 쏘는 무기만
 //   3. 무기가 닿는 곳에 있는 보스
 //   4. 가장 가까운 적. 노리던 적이 아직 비슷하게 가까우면 바꾸지 않는다
-// 넓게 때리는 무기(장판 · 유탄 · 운석 …)는 가장 붐비는 곳을 고르되, 보스가 닿는 곳에 있으면 보스와 떼를 번갈아 때린다. 한 번에 여러 곳이면 한 곳은 늘 보스다
+// 내 자리에서 한쪽으로 크게 쏘는 무기(섬광포 · 해일 · 월광 · 수호신 · 충차)는 1 → 3 → 가장 붐비는 곳. 보스를 옆에 두고 등 뒤로 쏘면 한 방이 클수록 더 답답하다. 떼는 가는 길에서 함께 맞는다
+// 어디든 떨어뜨리는 무기(장판 · 유탄 · 운석 …)는 가장 붐비는 곳을 고르되, 보스가 닿는 곳에 있으면 보스와 떼를 번갈아 때린다. 한 번에 여러 곳이면 한 곳은 늘 보스다
 // 가장 튼튼한 적을 고르는 무기(저격 · 빛의 창 · 쇠뇌)는 1 → 3 → 체력 순
 // 주민은 늘 가장 가까운 적을 쏜다(combat.nearestEnemy): 잡몹은 주민과 넓은 무기가, 보스는 내가 맡는다
 //
@@ -16,9 +17,9 @@ import { dist2 } from './math.js';
 
 export const AIM = Object.freeze({
   hug: 62, // 코앞: 적의 몸 가장자리까지의 거리
-  far: 1.4, // 피오의 기본 사격은 보스를 이만큼 더 멀리서도 겨눈다. 화면에 보이는 보스에는 탄이 닿는다
+  far: 1.4, // 피오의 기본 사격(섬광포도)은 보스를 이만큼 더 멀리서도 겨눈다. 화면에 보이는 보스에는 탄이 닿는다
   keep: 0.72, // 노리던 적보다 이만큼 더 가까운 적이 있어야 갈아탄다
-  swap: 1.15, // 넓은 무기가 보스와 떼를 번갈아 고르는 사이(초). 자리를 계속 고쳐 잡는 무기(용 · 송골매)도 이 동안은 한쪽에 머문다
+  swap: 1.15, // 떨어뜨리는 무기가 보스와 떼를 번갈아 고르는 사이(초). 자리를 계속 고쳐 잡는 무기(용 · 송골매)도 이 동안은 한쪽에 머문다
   edge: 0.3, // 보스는 몸이 크다: 반지름의 이만큼을 더한 거리까지 닿는다고 친다
 });
 // 몸에 닿아도 다치지 않는 적(enemies.js가 같은 목록으로 접촉 피해를 거른다)
@@ -136,14 +137,20 @@ function aimTurn(state) {
   }
   return turn.boss;
 }
-// 넓게 때리는 무기(toolBase.tlCrowd)가 이번에 보스를 때릴 차례면 그 보스. taken = 이번에 이미 고른 자리들
+// 내 자리에서 한쪽으로 크게 쏘는 무기(toolBase.tlAhead)의 과녁: 닿는 곳에 보스가 있으면 언제나 보스
+export function aimAhead(state, x, y, range, far = 1) {
+  const foe = aimPart(state, x, y, range) || aimBoss(state, x, y, range * far);
+  if (foe) aimNote(state, foe);
+  return foe;
+}
+// 떨어뜨리는 무기(toolBase.tlCrowd)가 이번에 보스를 때릴 차례면 그 보스. taken = 이번에 이미 고른 자리들
 export function aimSpot(state, x, y, range, r, taken = null) {
   const foe = aimPart(state, x, y, range) || aimBoss(state, x, y, range);
   if (!foe) return null;
+  aimNote(state, foe); // 떼 차례에도 적어 둔다: 보스가 닿는 곳에 있는 동안 과녁 표시가 깜빡이지 않게
   if (taken && taken.length) {
     const reach = (r + foe.radius * 0.5) ** 2;
     if (taken.some(spot => dist2(spot.x, spot.y, foe.x, aimBody(foe)) < reach)) return null; // 이미 보스에 한 발 떨어진다
   } else if (!aimTurn(state)) return null;
-  aimNote(state, foe);
   return foe;
 }

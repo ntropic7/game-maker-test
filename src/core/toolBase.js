@@ -1,7 +1,7 @@
 // 무기가 같이 쓰는 셈: 과녁 찾기 · 때리기 · 밀기 · 띄우기 · 되때리기 간격 · 불티(tools.js · evoTools.js · charTools.js · elements.js가 함께 쓴다).
 // 무기 id가 곧 처치 원인이다(kit.js KIT_CAUSE_WEAPON). 난수는 판의 시드 난수(state.rng)만 쓴다.
 import { clamp, dist2 } from './math.js';
-import { aimBody, aimLive, aimSpot, aimWeak } from './aim.js';
+import { aimAhead, aimBody, aimLive, aimSpot, aimWeak } from './aim.js';
 import { emit } from './run.js';
 import { damageEnemy, damageBoss } from './damage.js';
 import { forgePace, forgeSize, gearMult, weaponPower, weaponHaste } from './items.js';
@@ -100,6 +100,12 @@ export function tlCrowd(state, x, y, range, r, skip = null) {
     }
   }
   return { x: best.x, y: best.y, n: bestN };
+}
+// 내 자리에서 한쪽으로 크게 쏘는 무기의 과녁(aim.aimAhead): 보스가 닿으면 언제나 보스, 아니면 가장 붐비는 자리
+export function tlAhead(state, range, r, far = 1) {
+  const { x, y } = state.player;
+  const foe = aimAhead(state, x, y, range, far);
+  return foe ? { x: foe.x, y: aimBody(foe), n: TL_BOSS_WEIGHT, foe } : tlCrowd(state, x, y, range, r);
 }
 // (x, y)를 지나는 길이 len의 줄 가운데 적이 가장 많이 걸리는 방향. from부터 n가지를 견준다(일섬). 보스가 걸리는 쪽을 크게 친다
 const tlLined = [];

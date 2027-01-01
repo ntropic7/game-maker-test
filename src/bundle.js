@@ -2342,8 +2342,8 @@ const EVO_SPEC = Object.freeze({
   // 혜성: from만큼 먼 하늘에서 비스듬히 떨어진다. 땅에 가까운 low부터는 지나는 적도 치고, 떨어진 자리가 크게 터진 뒤 불길 burns곳이 남는다
   meteor: Object.freeze({ comets: 1, every: 2.8, look: 290, from: 620, speed: 980, r: 46, low: 250, push: 280, hit: 1.6, boom: 156, boomHit: 3.6, toss: 60, stun: 0.3, burns: 5, burn: 1.9, burnR: 52, tick: 0.3, burnHit: 0.3, boss: 1.4 }),
   // ── 캐릭터 무기 ──
-  // 섬광포: charge초 모았다가 굵은 빛줄기로 fire초 동안 sweep만큼 훑는다
-  split: Object.freeze({ beams: 1, every: 2.3, look: 330, charge: 0.36, fire: 0.8, sweep: 0.5, len: 580, half: 30, tick: 0.1, push: 130, hit: 1, boss: 0.65 }),
+  // 섬광포: charge초 모았다가 굵은 빛줄기로 fire초 동안 sweep만큼 훑는다. turn · track = 모으는 동안 · 쏘는 동안 과녁을 따라 도는 빠르기(초당 라디안)
+  split: Object.freeze({ beams: 1, every: 2.3, look: 330, charge: 0.36, fire: 0.8, sweep: 0.5, turn: 7, track: 2.6, len: 580, half: 30, tick: 0.1, push: 130, hit: 1, boss: 0.65 }),
   // 초신성: 빛을 charge초 빨아들였다가 r만큼 터진다. 빛살 rays가닥이 rayLen까지 뻗는다
   scatter: Object.freeze({ every: 2.1, look: 270, charge: 0.42, r: 225, push: 420, stun: 0.35, toss: 44, hit: 3.2, rays: 10, rayLen: 390, rayHalf: 17, rayHit: 1.2, boss: 1.6 }),
   // 빛의 창: 머리 위에 뜬 창 count개가 차례로 날아간다. 창 하나는 every초 뒤 다시 뜬다(오너가 좋아한 것이라 그대로 둔다)
@@ -2734,7 +2734,7 @@ const KIT_EVOLVED = Object.freeze({
   firefly: kitEvo('신기전', '불화살이 비처럼 쏟아집니다', 'blast'),
   orbit: kitEvo('행성', '행성 두 개가 돌며 적을 밀어냅니다', 'flame'),
   meteor: kitEvo('혜성', '혜성이 떨어져 떼를 날려 버립니다', 'frost'),
-  split: kitEvo('섬광포', '굵은 빛줄기로 떼를 훑습니다', 'thunder', 'b'),
+  split: kitEvo('섬광포', '굵은 빛줄기로 적을 훑습니다', 'thunder', 'b'),
   scatter: kitEvo('초신성', '빛을 모았다가 사방으로 터집니다', 'flame'),
   snipe: kitEvo('빛의 창', '창 다섯 개가 적에게 날아갑니다', 'thunder'),
   pong: kitEvo('성좌', '별 사이로 빛이 달리며 터집니다', 'blast'),
@@ -5978,7 +5978,8 @@ function applyHeatXform(state, id) {
 //   2. 몸에 닿으면 다치는 적이 내 코앞(AIM.hug)까지 왔으면 그 적. 내 자리에서 쏘는 무기만
 //   3. 무기가 닿는 곳에 있는 보스
 //   4. 가장 가까운 적. 노리던 적이 아직 비슷하게 가까우면 바꾸지 않는다
-// 넓게 때리는 무기(장판 · 유탄 · 운석 …)는 가장 붐비는 곳을 고르되, 보스가 닿는 곳에 있으면 보스와 떼를 번갈아 때린다. 한 번에 여러 곳이면 한 곳은 늘 보스다
+// 내 자리에서 한쪽으로 크게 쏘는 무기(섬광포 · 해일 · 월광 · 수호신 · 충차)는 1 → 3 → 가장 붐비는 곳. 보스를 옆에 두고 등 뒤로 쏘면 한 방이 클수록 더 답답하다. 떼는 가는 길에서 함께 맞는다
+// 어디든 떨어뜨리는 무기(장판 · 유탄 · 운석 …)는 가장 붐비는 곳을 고르되, 보스가 닿는 곳에 있으면 보스와 떼를 번갈아 때린다. 한 번에 여러 곳이면 한 곳은 늘 보스다
 // 가장 튼튼한 적을 고르는 무기(저격 · 빛의 창 · 쇠뇌)는 1 → 3 → 체력 순
 // 주민은 늘 가장 가까운 적을 쏜다(combat.nearestEnemy): 잡몹은 주민과 넓은 무기가, 보스는 내가 맡는다
 //
@@ -5987,9 +5988,9 @@ function applyHeatXform(state, id) {
 
 const AIM = Object.freeze({
   hug: 62, // 코앞: 적의 몸 가장자리까지의 거리
-  far: 1.4, // 피오의 기본 사격은 보스를 이만큼 더 멀리서도 겨눈다. 화면에 보이는 보스에는 탄이 닿는다
+  far: 1.4, // 피오의 기본 사격(섬광포도)은 보스를 이만큼 더 멀리서도 겨눈다. 화면에 보이는 보스에는 탄이 닿는다
   keep: 0.72, // 노리던 적보다 이만큼 더 가까운 적이 있어야 갈아탄다
-  swap: 1.15, // 넓은 무기가 보스와 떼를 번갈아 고르는 사이(초). 자리를 계속 고쳐 잡는 무기(용 · 송골매)도 이 동안은 한쪽에 머문다
+  swap: 1.15, // 떨어뜨리는 무기가 보스와 떼를 번갈아 고르는 사이(초). 자리를 계속 고쳐 잡는 무기(용 · 송골매)도 이 동안은 한쪽에 머문다
   edge: 0.3, // 보스는 몸이 크다: 반지름의 이만큼을 더한 거리까지 닿는다고 친다
 });
 // 몸에 닿아도 다치지 않는 적(enemies.js가 같은 목록으로 접촉 피해를 거른다)
@@ -6107,15 +6108,21 @@ function aimTurn(state) {
   }
   return turn.boss;
 }
-// 넓게 때리는 무기(toolBase.tlCrowd)가 이번에 보스를 때릴 차례면 그 보스. taken = 이번에 이미 고른 자리들
+// 내 자리에서 한쪽으로 크게 쏘는 무기(toolBase.tlAhead)의 과녁: 닿는 곳에 보스가 있으면 언제나 보스
+function aimAhead(state, x, y, range, far = 1) {
+  const foe = aimPart(state, x, y, range) || aimBoss(state, x, y, range * far);
+  if (foe) aimNote(state, foe);
+  return foe;
+}
+// 떨어뜨리는 무기(toolBase.tlCrowd)가 이번에 보스를 때릴 차례면 그 보스. taken = 이번에 이미 고른 자리들
 function aimSpot(state, x, y, range, r, taken = null) {
   const foe = aimPart(state, x, y, range) || aimBoss(state, x, y, range);
   if (!foe) return null;
+  aimNote(state, foe); // 떼 차례에도 적어 둔다: 보스가 닿는 곳에 있는 동안 과녁 표시가 깜빡이지 않게
   if (taken && taken.length) {
     const reach = (r + foe.radius * 0.5) ** 2;
     if (taken.some(spot => dist2(spot.x, spot.y, foe.x, aimBody(foe)) < reach)) return null; // 이미 보스에 한 발 떨어진다
   } else if (!aimTurn(state)) return null;
-  aimNote(state, foe);
   return foe;
 }
 
@@ -6650,6 +6657,12 @@ function tlCrowd(state, x, y, range, r, skip = null) {
     }
   }
   return { x: best.x, y: best.y, n: bestN };
+}
+// 내 자리에서 한쪽으로 크게 쏘는 무기의 과녁(aim.aimAhead): 보스가 닿으면 언제나 보스, 아니면 가장 붐비는 자리
+function tlAhead(state, range, r, far = 1) {
+  const { x, y } = state.player;
+  const foe = aimAhead(state, x, y, range, far);
+  return foe ? { x: foe.x, y: aimBody(foe), n: TL_BOSS_WEIGHT, foe } : tlCrowd(state, x, y, range, r);
 }
 // (x, y)를 지나는 길이 len의 줄 가운데 적이 가장 많이 걸리는 방향. from부터 n가지를 견준다(일섬). 보스가 걸리는 쪽을 크게 친다
 const tlLined = [];
@@ -8385,7 +8398,7 @@ const CHAR_RUN = Object.freeze({
     const spots = [];
     const r = tlLevel(spec.r, level) * Math.sqrt(ctArea(state, 'cart'));
     for (let i = 0; i < ctMany(state, 'cart', spec.count, level); i++) {
-      const spot = tlCrowd(state, player.x, player.y, spec.look, 80, spots);
+      const spot = i ? tlCrowd(state, player.x, player.y, spec.look, 80, spots) : tlAhead(state, spec.look, 80);
       if (!spot) break;
       spots.push(spot);
       const a = Math.atan2(spot.y - player.y, spot.x - player.x);
@@ -8508,7 +8521,7 @@ const CHAR_EVO = Object.freeze({
     if (fx.cd === undefined) fx.cd = 0.5;
     if (!castReady(state, fx, dt)) return;
     const { player } = state;
-    const spot = tlCrowd(state, player.x, player.y, evo.look, 90);
+    const spot = tlAhead(state, evo.look, 90);
     if (!spot) {
       fx.cd = 0.15;
       return;
@@ -20322,9 +20335,10 @@ const armHit = (state, id, level, hit) => tlDamage(state, id, tlLevel(TOOL_SPEC[
 const armHeavy = enemy => enemy.elite || enemy.radius > 18;
 
 // 쿨타임이 찼고, 떼가 있고, 다른 큰 한 방과 겹치지 않을 때만 그 자리를 돌려준다
-function armAim(state, tools, fx, dt, id, every, look, r, wait = 0.15) {
+// ahead: 내 자리에서 한쪽으로 쏘는 무기(보스가 닿으면 언제나 보스. 숫자는 보스에게만 늘려 주는 사거리의 배수)
+function armAim(state, tools, fx, dt, id, every, look, r, wait = 0.15, ahead = 0) {
   if (!castReady(state, fx, dt)) return null;
-  const spot = tlCrowd(state, state.player.x, state.player.y, look, r);
+  const spot = ahead ? tlAhead(state, look, r, ahead) : tlCrowd(state, state.player.x, state.player.y, look, r);
   if (!spot) {
     fx.cd = wait;
     return null;
@@ -20359,7 +20373,7 @@ const ARM_RUN = Object.freeze({
     const evo = evoSpec(state, 'spray');
     const fx = tools.spray;
     fx.list.length = 0;
-    const spot = armAim(state, tools, fx, dt, 'spray', evo.every, evo.look, 110);
+    const spot = armAim(state, tools, fx, dt, 'spray', evo.every, evo.look, 110, 0.15, 1);
     if (!spot) return;
     const { player } = state;
     const a = Math.atan2(spot.y - player.y, spot.x - player.x);
@@ -20470,20 +20484,21 @@ const ARM_RUN = Object.freeze({
     });
     castStart(state, 'comet', spot.x, spot.y, { a });
   },
-  // 섬광포: 떼를 겨눠 모았다가 훑는다. 쏘는 동안 나를 따라온다
+  // 섬광포: 보스나 떼를 겨눠 모았다가 훑는다. 쏘는 동안 나를 따라오고, 겨눈 보스를 놓치지 않는다
   split(state, tools, level, dt) {
     const evo = evoSpec(state, 'split');
     const fx = tools.beam || (tools.beam = { cd: 0.9, side: 1 });
-    const spot = armAim(state, tools, fx, dt, 'split', evo.every, evo.look, 80);
+    const spot = armAim(state, tools, fx, dt, 'split', evo.every, evo.look, 80, 0.15, AIM.far);
     if (!spot) return;
     const { player } = state;
     fx.side = -fx.side;
     const area = tlArea(state, 'split');
     const at = state.t + evo.charge;
+    const to = Math.atan2(spot.y - player.y + 14, spot.x - player.x);
     for (let i = 0; i < evo.beams; i++) { // 각성: 가운데 하나와 양옆 둘(off = 가운데에서 벌어진 각)
       const off = i ? (i % 2 ? 1 : -1) * 0.62 : 0;
       castAdd(state, tools, {
-        kind: 'beam', weapon: 'split', x: player.x, y: player.y - 14, a: Math.atan2(spot.y - player.y + 14, spot.x - player.x) + off, off, side: fx.side, at, until: at + evo.fire * gearMult(state, 'duration'), cd: 0, lit: false,
+        kind: 'beam', weapon: 'split', x: player.x, y: player.y - 14, a: to + off, to, off, foe: spot.foe || null, tx: spot.x, ty: spot.y, side: fx.side, at, until: at + evo.fire * gearMult(state, 'duration'), cd: 0, lit: false,
         len: evo.len * metaMult(state, 'pioRange'), half: evo.half * area * (1 + 0.15 * metaAdd(state, 'pioExtra')), damage: tlDamage(state, 'split', PLAYER.shotDamage) * evo.hit,
       });
     }
@@ -20744,17 +20759,25 @@ const ARM_STEP = Object.freeze({
     item.x = player.x;
     item.y = player.y - 14;
     if (state.phase !== 'playing') return false;
-    if (state.t < item.at) { // 모으는 동안은 과녁을 따라 겨눈다
-      const near = aimFoe(state, player.x, player.y, evo.look);
-      if (near) item.a = wrapAngle(item.a + clamp(wrapAngle(Math.atan2(near.y - item.y, near.x - item.x) + item.off - item.a), -1.6 * dt, 1.6 * dt));
-      return false;
+    // 모으는 동안은 고른 자리를 계속 본다. 보스를 골랐으면 쏘는 동안에도 따라간다(전에는 모으다가 가까운 벌레 쪽으로 돌아서 보스도 떼도 비껴갔다)
+    const { foe } = item;
+    const fire = state.t >= item.at;
+    if (foe && !foe.dead && foe.state !== 'dead' && !foe.airborne) {
+      item.tx = foe.x;
+      item.ty = aimBody(foe);
+      if (!item.off) aimNote(state, foe);
+    } else item.foe = null;
+    if (!fire || item.foe) {
+      const most = (fire ? evo.track : evo.turn) * dt;
+      item.to = wrapAngle(item.to + clamp(wrapAngle(Math.atan2(item.ty - item.y, item.tx - item.x) - item.to), -most, most));
     }
+    const k = fire ? clamp((state.t - item.at) / Math.max(0.1, item.until - item.at), 0, 1) - 0.5 : 0;
+    item.a = wrapAngle(item.to + item.off + item.side * evo.sweep * k);
+    if (!fire) return false;
     if (!item.lit) {
       item.lit = true;
-      item.a -= item.side * evo.sweep * 0.5;
       if (!item.off) castHit(state, item, item.x + Math.cos(item.a) * 60, item.y + Math.sin(item.a) * 60, item.half, 0, { a: item.a, power: 1.4 });
     }
-    item.a = wrapAngle(item.a + ((item.side * evo.sweep) / Math.max(0.1, item.until - item.at)) * dt);
     item.cd -= dt;
     if (item.cd <= 0) {
       item.cd += evo.tick * tlPace(state, 'split');
@@ -20883,14 +20906,14 @@ const EVO_RUN = Object.freeze({
     const { storms } = evoSpec(state, 'top');
     for (let i = 0; i < storms; i++) evoStorm(state, tools, level, dt, EVO_PAIR.top[i], i && tools.top.storm);
   },
-  // 월광: 커다란 초승달 칼날을 떼 쪽으로 던진다
+  // 월광: 커다란 초승달 칼날을 보스나 떼 쪽으로 던진다
   boomerang(state, tools, level, dt) {
     const evo = evoSpec(state, 'boomerang');
     const fx = tools.boomerang;
     fx.list.length = 0;
     if (!castReady(state, fx, dt)) return;
     const { player } = state;
-    const spot = tlCrowd(state, player.x, player.y, evo.look, evo.r * 1.3);
+    const spot = tlAhead(state, evo.look, evo.r * 1.3);
     if (!spot) {
       fx.cd = 0.2;
       return;
@@ -22101,7 +22124,7 @@ const RIG_STEP = Object.freeze({
 });
 
 // ── src/core/finisher.js ──
-// v0.36 대장간 ★5 필살: 그 무기로 every마리를 잡을 때마다 하늘에서 거대한 같은 무기가 떼 한가운데로 떨어진다
+// v0.36 대장간 ★5 필살: 그 무기로 every마리를 잡을 때마다 하늘에서 거대한 같은 무기가 떨어진다. 보스가 가까이 있으면 보스에게, 아니면 떼 한가운데로
 // (오너 테스트 #13 "무기자체에대한 성능 외형 이펙트등도 무기강화 등을 통해 바꿀수 있게끔 하는게 좋겠고").
 // 모든 무기가 함께 쓴다: 무엇이 떨어지는지는 그림(render/finishFx.js)이 무기마다 정한다. 수치는 config META.forge.finish.
 // 잡은 수는 damage.noteHit이 draft.finish에 센다. 필살이 잡은 것(원인 'fin:무기')은 세지 않는다: 혼자 이어지지 않게
@@ -22117,8 +22140,7 @@ function updateFinish(state, tools) {
   const counts = state.draft.finish;
   for (const weapon in counts) {
     if (counts[weapon] < finSpec.every || state.phase !== 'playing') continue;
-    const { player } = state;
-    const spot = tlCrowd(state, player.x, player.y, finSpec.look, finSpec.r * 0.8);
+    const spot = tlAhead(state, finSpec.look, finSpec.r * 0.8);
     if (!spot || !castTurn(state, tools, 0.3)) return;
     counts[weapon] = 0;
     castAdd(state, tools, { kind: 'finish', weapon, x: spot.x, y: spot.y, at: state.t + finSpec.drop, r: finSpec.r, hit: false, damage: toughUnit(state) * finSpec.hit });
@@ -22312,7 +22334,7 @@ function tlSpray(state, tools, level, dt) {
   if (!state.cards.owned.spray || fusedEl(state, 'spray') || state.phase !== 'playing') return;
   fx.cd -= dt;
   if (fx.cd > 0) return;
-  const spot = tlCrowd(state, player.x, player.y, spec.look, 60);
+  const spot = tlAhead(state, spec.look, 60);
   if (!spot) {
     fx.cd = 0.15;
     return;
