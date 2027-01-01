@@ -4,7 +4,7 @@
 // 그리는 함수는 모두 (g, pose, f, 색 묶음) 꼴이고 원점은 발밑 가운데(부엉이만 몸 가운데), 오른쪽을 본다. 굽기 · 자리 · 눈빛은 부르는 쪽
 // (sprites.js · bestiaryFx.js · nightBeasts.js)이 맡고, 눈 자리는 여기 함수(mb…Eye)로 알려 준다.
 import { TAU } from '../core/math.js';
-import { penFigure, penPart, penBlob, penLimb, penOnly, penSide, penDot, penLine, penFill, penShadow, penBall, penSpike } from './pen.js';
+import { PEN_FOE, penFigure, penPart, penBlob, penLimb, penOnly, penSide, penDot, penLine, penFill, penShadow, penBall, penSpike } from './pen.js';
 import { brushKeep, brushMob } from './brush.js';
 import { mbDrawBat, mbDrawHopper, mbDrawSpiderEgg, mbDrawStarbug, smBatBob, smHopperEye, smStarbugEye } from './stepMobArt.js';
 import { mbDrawFish, mbFishEye } from './fishArt.js';
@@ -16,10 +16,10 @@ const MB_SIDES = Object.freeze([-1, 1]);
 
 // ───────────── 나방(moth): 재투성이 톱니 날개 + 복슬복슬한 목털 + 깃털 더듬이. 날갯짓 여덟 장 ─────────────
 export const MB_MOTH = Object.freeze({
-  ash: { wing: '#a27cb8', wingLight: '#d3addb', wingShade: '#6d4a8c', band: '#462a63', low: '#7d5796', lowShade: '#523574', ring: '#ffe6b4', core: '#f58a3a', fur: '#f0dfe0', furShade: '#bf9cb4', belly: '#8d6278', bellyDark: '#5b3b54', head: '#4d3159', ant: '#ecd3dc', halo: '#5f437c' },
+  ash: { wing: '#a27cb8', wingLight: '#d3addb', wingShade: '#6d4a8c', band: '#462a63', low: '#7d5796', lowShade: '#523574', ring: '#ffe6b4', core: '#f58a3a', fur: '#f0dfe0', furShade: '#bf9cb4', belly: '#8d6278', bellyDark: '#5b3b54', head: '#4d3159', ant: '#ecd3dc', halo: PEN_FOE },
   // v0.37 막마다 떼의 빛깔이 다르다(enemy.tint): 2막 달나방은 서늘한 은빛, 3막 불나방은 그을린 몸에 주황 날개
-  moon: { wing: '#7fb4d6', wingLight: '#cdeefb', wingShade: '#42749c', band: '#1f4468', low: '#5d8fb6', lowShade: '#335f86', ring: '#f4fbff', core: '#3f7fd8', fur: '#eef6fb', furShade: '#a9c4d6', belly: '#5f86a4', bellyDark: '#35546e', head: '#2d4a66', ant: '#d9ecf6', halo: '#3f6f99' },
-  ember: { wing: '#e08a3e', wingLight: '#ffd28a', wingShade: '#a24f22', band: '#4a2012', low: '#b8622c', lowShade: '#7c3a1a', ring: '#fff0b8', core: '#ff7a2a', fur: '#ffe6c4', furShade: '#d59a68', belly: '#8a4a2c', bellyDark: '#532614', head: '#47200f', ant: '#ffd9a4', halo: '#9c5426' },
+  moon: { wing: '#7fb4d6', wingLight: '#cdeefb', wingShade: '#42749c', band: '#1f4468', low: '#5d8fb6', lowShade: '#335f86', ring: '#f4fbff', core: '#3f7fd8', fur: '#eef6fb', furShade: '#a9c4d6', belly: '#5f86a4', bellyDark: '#35546e', head: '#2d4a66', ant: '#d9ecf6', halo: PEN_FOE },
+  ember: { wing: '#e08a3e', wingLight: '#ffd28a', wingShade: '#a24f22', band: '#4a2012', low: '#b8622c', lowShade: '#7c3a1a', ring: '#fff0b8', core: '#ff7a2a', fur: '#ffe6c4', furShade: '#d59a68', belly: '#8a4a2c', bellyDark: '#532614', head: '#47200f', ant: '#ffd9a4', halo: PEN_FOE },
 });
 export const MB_TINTS = Object.freeze(['', 'moon', 'ember']); // enemy.tint(막 번호 − 1) → MB_MOTH의 빛깔
 const mbUp = f => Math.sin((f / MB_FRAMES) * TAU);
@@ -100,7 +100,7 @@ export function mbDrawMoth(g, pose, f, P = MB_MOTH.ash) {
 
 // ───────────── 꼬리물이(biter): 몸 절반이 턱인 밤 짐승. pose 0 걷기, 1 웅크려 노림(입을 벌린다), 2 돌진 ─────────────
 export const MB_BITER = Object.freeze({
-  night: { body: '#8a45b8', light: '#c886ec', shade: '#542477', belly: '#d79ae6', mane: ['#3b1758', '#7a3aa4', '#ff8ae6'], gum: '#7c1440', maw: '#2c0820', tail: '#ff8ae6', halo: '#6a3290' },
+  night: { body: '#8a45b8', light: '#c886ec', shade: '#542477', belly: '#d79ae6', mane: ['#3b1758', '#7a3aa4', '#ff8ae6'], gum: '#7c1440', maw: '#2c0820', tail: '#ff8ae6', halo: PEN_FOE },
 });
 const MB_BITER_HEAD = [[15, -15], [10, -11.5], [20, -14]];
 const MB_BITER_OPEN = [0.2, 0.62, 0.5];
@@ -221,7 +221,7 @@ export function mbDrawBiter(g, pose, f, P = MB_BITER.night) {
 
 // ───────────── 잿덩이(lump): 식지 않은 재가 뭉친 돌덩이. 두 주먹이 크다. pose 0 뒤뚱뒤뚱, 1 두 주먹을 치켜듦(내려찍기 예고) ─────────────
 export const MB_LUMP = Object.freeze({
-  ash: { rock: '#8d7a88', light: '#c9b6bd', shade: '#574658', dark: '#3b2d40', crack: '#ff8a2e', hot: '#ffe08a', ash: '#e4dad8', halo: '#5c4a60' },
+  ash: { rock: '#8d7a88', light: '#c9b6bd', shade: '#574658', dark: '#3b2d40', crack: '#ff8a2e', hot: '#ffe08a', ash: '#e4dad8', halo: PEN_FOE },
 });
 export const MB_LUMP_SPREAD = 6.2;
 // 걸음의 몸(할당 없이): side = 디딘 발 쪽(-1 · 1), up = 뜬 발의 높이(0~1), tilt · x · y = 몸통, press = 디딜 때의 눌림
@@ -327,7 +327,7 @@ export function mbDrawLump(g, pose, f, P = MB_LUMP.ash) {
 
 // ───────────── 빛갉이(gnawer): 훔친 빛 주머니를 진 갑충 애벌레. 자리(마디 · 머리 · 턱)는 부르는 쪽 자세 계산(bxGnawPose)을 그대로 쓴다 ─────────────
 export const MB_GNAWER = Object.freeze({
-  night: { plate: '#5f86d6', light: '#b4d0ff', shade: '#30488e', soft: '#223266', head: '#3a549e', headLight: '#8fb0f4', headShade: '#1f2f62', leg: '#2a3c74', halo: '#3f5aa2', moss: null },
+  night: { plate: '#5f86d6', light: '#b4d0ff', shade: '#30488e', soft: '#223266', head: '#3a549e', headLight: '#8fb0f4', headShade: '#1f2f62', leg: '#2a3c74', halo: PEN_FOE, moss: null },
 });
 // 마디 자리(할당 없이): pose 0 물결치며 기어감, 1 앞몸을 들고 턱을 딱딱
 export const MB_GNAW_R = Object.freeze([5.4, 6.4, 7.0, 7.0, 6.6]);
@@ -397,7 +397,7 @@ export function mbDrawGnawer(g, pose, f, P = MB_GNAWER.night) {
 
 // ───────────── 밤송이(burr): 벌어진 가시 껍질 속에서 윤나는 밤톨이 노려본다. pose 0 보통, 1 부풀기(가시가 곤두서고 끝이 달아오른다), 2 쉬기(처짐) ─────────────
 export const MB_BURR = Object.freeze({
-  orchard: { back: ['#4a4a18', '#8a8a2c', '#e6dc7a'], front: ['#6c6a22', '#b4b23e', '#fff3a4'], hot: ['#8a4a14', '#f0a030', '#fff2b0'], shell: '#8c8a30', shellShade: '#4e4e1c', shellLight: '#d2ce62', gap: '#2a1408', nut: '#a4561f', nutLight: '#f0a860', nutShade: '#5e2a10', cap: '#e8c896', mouth: '#2a0f08', halo: '#6a6a24' },
+  orchard: { back: ['#4a4a18', '#8a8a2c', '#e6dc7a'], front: ['#6c6a22', '#b4b23e', '#fff3a4'], hot: ['#8a4a14', '#f0a030', '#fff2b0'], shell: '#8c8a30', shellShade: '#4e4e1c', shellLight: '#d2ce62', gap: '#2a1408', nut: '#a4561f', nutLight: '#f0a860', nutShade: '#5e2a10', cap: '#e8c896', mouth: '#2a0f08', halo: PEN_FOE },
 });
 export const mbBurrCenter = (pose, f) => (pose === 1 ? -17 : pose === 2 ? -15 : -17.4 - Math.abs(mbUp(f / 2)) * 1.6);
 const MB_BURR_TURN = TAU / 6; // 한 바퀴(여덟 장)에 도는 각: 가시 무늬가 셋마다 같아 이만큼 돌면 처음 그림으로 이어진다
@@ -441,7 +441,7 @@ export function mbDrawBurr(g, pose, f, P = MB_BURR.orchard) {
 
 // ───────────── 썩은 사과(apple): 깡충 뛰는 큰 입. 곰팡이가 흘러내리고 벌레가 내다본다 ─────────────
 export const MB_APPLE = Object.freeze({
-  rot: { skin: '#c8323e', light: '#ff8a7a', shade: '#7c1430', rot: '#7f8a2c', rotDark: '#4c5418', rotLight: '#c8d45a', maw: '#2c0814', flesh: '#f6dc9a', stem: '#6e4522', leaf: '#8a9a34', worm: '#d8ea84', fume: '#a8c83c', halo: '#7a2438' },
+  rot: { skin: '#c8323e', light: '#ff8a7a', shade: '#7c1430', rot: '#7f8a2c', rotDark: '#4c5418', rotLight: '#c8d45a', maw: '#2c0814', flesh: '#f6dc9a', stem: '#6e4522', leaf: '#8a9a34', worm: '#d8ea84', fume: '#a8c83c', halo: PEN_FOE },
 });
 // 깡충 뛰기: 뜬 높이와 납작 눌림(할당 없이 같은 자리에 돌려준다)
 const mbHopOut = { hop: 0, sx: 1, sy: 1, cy: 0 };
@@ -509,7 +509,7 @@ export function mbDrawApple(g, pose, f, P = MB_APPLE.rot) {
 
 // ───────────── 애벌레(worm): 사과에서 튀어나온 통통한 연두 벌레 ─────────────
 export const MB_WORM = Object.freeze({
-  lime: { body: '#c2dc5a', light: '#f2ffb0', shade: '#7e9a34', head: '#8a3f24', headLight: '#d88a58', halo: '#66802a' },
+  lime: { body: '#c2dc5a', light: '#f2ffb0', shade: '#7e9a34', head: '#8a3f24', headLight: '#d88a58', halo: PEN_FOE },
 });
 export function mbDrawWorm(g, pose, f, P = MB_WORM.lime) {
   const ph = (f / MB_FRAMES) * TAU;
@@ -617,7 +617,7 @@ export function mbDrawOwl(g, pose, f) {
     for (const s of MB_SIDES) penSide(g, s, () => penPart(g, '#6f80c8', p => { p.moveTo(0.4, -8.4); p.quadraticCurveTo(5, -11.6, 9.4, -12.6); p.quadraticCurveTo(14, -16, 17.6, -25); p.quadraticCurveTo(9.4, -21.6, 5.6, -17); p.quadraticCurveTo(1.4, -14.6, 0, -12); p.closePath(); }, { shade: '#3a467f', light: '#c0ccff', sx: 0.6, sy: 2, lx: 0.8, ly: 1.4, line: 0.8 }));
     // 갈고리 부리
     penPart(g, '#f6b63a', p => { p.moveTo(-3.2, -6); p.quadraticCurveTo(0, -8.6, 3.2, -6); p.quadraticCurveTo(3.4, -1.4, 0.4, 3.6); p.quadraticCurveTo(-3.4, -1.4, -3.2, -6); p.closePath(); }, { shade: '#a45c14', light: '#fff0b0', sx: 1.4, sy: 0.6, lx: 0.9, ly: 0.8, line: 0.8 });
-  }, 1.9, 0.9, '#4c5aa0');
+  }, 1.9, 0.9, PEN_FOE);
 }
 
 // ───────────── 거미(spider): 앞모습. 마디 굵은 다리 여덟이 몸보다 높이 꺾인다. pose 0 걷기, 1 겨눔(앞다리를 치켜든다), 2 뱉음 ─────────────
@@ -684,7 +684,7 @@ export function mbDrawSpider(g, pose, f) {
     // 눈구멍은 찌푸린 꼴. 그 위로 작은 눈 넷
     penFill(g, '#180b2c', p => { p.moveTo(0, headY - 0.6); p.quadraticCurveTo(4, headY - 4, 8.6, headY - 3.2); p.quadraticCurveTo(8, headY + 2.8, 3.4, headY + 3.8); p.quadraticCurveTo(0, headY + 4.2, -3.4, headY + 3.8); p.quadraticCurveTo(-8, headY + 2.8, -8.6, headY - 3.2); p.quadraticCurveTo(-4, headY - 4, 0, headY - 0.6); p.closePath(); });
     for (const [x, y, r] of [[-5, -5.4, 1.1], [5, -5.4, 1.1], [-1.8, -5.9, 0.9], [1.8, -5.9, 0.9]]) { penDot(g, '#7a1636', x, headY + y, r + 0.5); penDot(g, '#ff8aa0', x, headY + y, r * 0.8); }
-  }, 1.9, 0.9, '#5a4296');
+  }, 1.9, 0.9, PEN_FOE);
 }
 // ───────────── 새끼 거미(spiderling): 눈이 큰 털공 ─────────────
 export const mbSpiderlingBob = f => -Math.abs(mbUp(f)) * 2.4;
@@ -707,7 +707,7 @@ export function mbDrawSpiderling(g, pose, f) {
     for (const s of MB_SIDES) penSide(g, s, () => penSpike(g, 1.8, -3.4 + by, Math.PI / 2 - 0.1, 4.4, 1.2, 1, MB_BONE, { line: 0.4 }));
     penBlob(g, '#8a68d6', 0, -6.4 + by, 6.2, 5, 0, { shade: '#4b3288', light: '#d6c0ff', sx: 1.6, sy: 1.8, lx: 0.9, ly: 1.4 });
     penFill(g, '#180b2c', p => { p.moveTo(0, -7 + by); p.quadraticCurveTo(3, -9 + by, 5.2, -8 + by); p.quadraticCurveTo(4.8, -4 + by, 0, -3.8 + by); p.quadraticCurveTo(-4.8, -4 + by, -5.2, -8 + by); p.quadraticCurveTo(-3, -9 + by, 0, -7 + by); p.closePath(); });
-  }, 1.4, 0.7, '#5a4296');
+  }, 1.4, 0.7, PEN_FOE);
 }
 
 // ───────────── 도깨비불(wisp): 불꽃 몸에 외뿔 도깨비 얼굴. pose 0 떠다님, 1 부풀기(터지기 직전, 붉게) ─────────────
@@ -725,7 +725,7 @@ export function mbDrawWisp(g, pose, f) {
   const ph = (f / MB_FRAMES) * TAU;
   const sway = Math.sin(ph) * 2.4;
   const hot = pose === 1;
-  const C = hot ? { out: '#c42a5a', mid: '#ff6a3a', core: '#ffe07a', deep: '#6a1034', halo: '#8a1c48' } : { out: '#3a50c8', mid: '#36b8d8', core: '#c4fff0', deep: '#1c2468', halo: '#2f45a8' };
+  const C = hot ? { out: '#c42a5a', mid: '#ff6a3a', core: '#ffe07a', deep: '#6a1034', halo: PEN_FOE } : { out: '#3a50c8', mid: '#36b8d8', core: '#c4fff0', deep: '#1c2468', halo: PEN_FOE };
   const w = hot ? 13.4 : 11.4;
   penFigure(g, () => {
     penPart(g, C.out, p => mbFlame(p, 0, 0, w, 40 + Math.cos(ph) * 1.6, sway), { shade: C.deep, sx: 2, sy: 1.4, line: 0.8 });
@@ -860,7 +860,7 @@ export function mbDrawBoar(g, pose, f) {
     if (pose !== 0) penOnly(() => { for (const [x, y, r] of [[26.4, 4, 2.4], [29.8, 2.4, 1.7]]) penDot(g, `rgba(236,226,232,${0.5 + 0.3 * Math.sin(ph * 2)})`, x + Math.sin(ph * 2) * 1.6, y, r); });
     g.restore();
     g.restore();
-  }, 2.1, 1, '#7a4430');
+  }, 2.1, 1, PEN_FOE);
 }
 
 // ───────────── 어둠 위에 뜨는 눈(조명 위 레이어). 예전엔 동그란 빛 번짐 두 개라 몹마다 같은 눈이었다. 이제 눈꼬리가 선 눈 모양에 흰 심. ─────────────

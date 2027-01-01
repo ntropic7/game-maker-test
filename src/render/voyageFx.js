@@ -696,10 +696,10 @@ export function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
     ctx.globalAlpha = 1;
   }
   // 떼가 몰려오는 쪽을 가리키는 꺾쇠(등대 쪽으로 밀려온다)와 적의 빨간 예고
-  function drawTele(state, blinkOn) {
+  function drawTele(state, blinkOn, quiet = false) {
     night.drawTele(state, blinkOn);
     mobs.drawTele(state, blinkOn);
-    eachFront((x, y, a, k, f) => {
+    if (!quiet) eachFront((x, y, a, k, f) => {
       ctx.save();
       ctx.translate(x, y);
       ctx.rotate(a + Math.PI);

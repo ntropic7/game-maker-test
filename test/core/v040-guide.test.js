@@ -198,7 +198,7 @@ test('회오리는 붉은 길 밖, 큰 파도는 하얀 물길이나 거북 뒤�
 });
 
 // ── 언제 열리고 얼마나 느려지나 ──
-const memory = () => { const map = new Map(); return { getItem: key => map.get(key) ?? null, setItem: (key, value) => map.set(key, value), map }; };
+const memory = (seen = {}) => { const map = new Map([['afterlight-guide-v1', JSON.stringify({ v: 1, seen, owed: {}, on: true })]]); return { getItem: key => map.get(key) ?? null, setItem: (key, value) => map.set(key, value), map }; };
 function player(store, more = {}) {
   const log = [];
   const guide = createGuide({ store, allowed: () => true, held: () => false, onOpen: view => log.push(view), onSettle: () => log.push('settle'), onClose: () => log.push('close'), ...more });
@@ -216,7 +216,7 @@ const novaNight = () => {
 };
 
 test('처음 나온 공격에서만 시간이 느려지고, 같은 공격이 또 나오면 조용하다', () => {
-  const store = memory();
+  const store = memory({ aim: 1 }); // 금색 테두리는 이미 안다
   const { guide, log } = player(store);
   const { state, event } = novaNight();
   guide.offer(state, event);
@@ -237,7 +237,7 @@ test('처음 나온 공격에서만 시간이 느려지고, 같은 공격이 또
 });
 
 test('안내를 보고도 그 공격에 맞으면 다음에 한 번 더 알려 준다(느려지지 않고, 모두 세 번까지)', () => {
-  const { guide, log } = player(memory());
+  const { guide, log } = player(memory({ aim: 1 }));
   const views = () => log.filter(item => item.order);
   for (let n = 1; n <= 4; n++) { // 네 판
     guide.reset();
@@ -295,7 +295,7 @@ test('알 · 석등 · 떨어진 별은 눈에 띄면 알려 준다', () => {
 test('도감의 보스 칸: 안내가 있는 보스 공격은 모두 어느 한 보스의 칸에 있고, 겪은 공격만 글로 보인다', () => {
   const ids = Object.values(GUIDE_BOOK).flat();
   assert.equal(new Set(ids).size, ids.length, '한 공격은 한 보스의 것');
-  const shared = ['red', 'star', 'twister', 'pieceLand', 'pieceSea', 'wave']; // 하늘이 하는 일
+  const shared = ['red', 'aim', 'star', 'twister', 'pieceLand', 'pieceSea', 'wave']; // 하늘이 하는 일과 화면의 약속
   assert.deepEqual([...ids, ...shared].sort(), Object.keys(GUIDE).sort());
   const profile = { found: { monsters: { kingBurr: 1, imugi: 1 } } };
   const view = uiCodexView(profile, { guided: { roll: 1, nova: 2 } });
@@ -304,4 +304,22 @@ test('도감의 보스 칸: 안내가 있는 보스 공격은 모두 어느 한 
   for (const id of ['roll', 'nova']) assert.ok(row.includes(GUIDE[id].what) && row.includes(GUIDE[id].order), id);
   assert.ok(!row.includes(GUIDE.leap.what), '못 본 공격은 적지 않는다');
   assert.equal(view.split('cx-moves').length - 1, 1, '겪은 공격이 없는 보스에는 칸이 없다');
+});
+
+test('첫 보스가 곁에 오면 금색 테두리가 무엇인지 한 번 알려 주고, 보스가 공격하면 그 안내로 바로 바뀐다', () => {
+  const { state, event } = novaNight();
+  const mb = state.director.midboss;
+  mb.state = 'walk';
+  assert.equal(guideWatch(state), 'aim');
+  assert.notEqual(guideWatch(state, { aim: 1 }), 'aim');
+  const p = player(memory());
+  p.guide.tick(1 / 60, state, false);
+  assert.equal(p.log[0].id, 'aim');
+  for (let i = 0; i < 300 && p.guide.busy(); i++) p.guide.tick(1 / 60, state, false);
+  mb.state = 'novaCharge';
+  p.guide.offer(state, event);
+  p.guide.tick(1 / 60, state, false);
+  assert.deepEqual(p.log.filter(item => item.order).map(item => item.id), ['aim', 'nova']);
+  Object.assign(mb, { state: 'walk', x: state.player.x + 900 });
+  assert.equal(guideWatch(state), null, '멀리 있으면 아직 알리지 않는다');
 });

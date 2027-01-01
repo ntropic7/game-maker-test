@@ -4,7 +4,7 @@
 import { NIGHTS, STAGE_STEPS } from '../core/config.js';
 import { faceSvg, icon } from './icons.js';
 import { US_STILL, uiStoryDraw } from './storyArt.js';
-import { UI_STORY_CHAPTERS, UI_STORY_LABEL, UI_STORY_STAGES, UI_STORY_WHO } from './storyText.js';
+import { UI_STORY_CHAPTERS, UI_STORY_LABEL, UI_STORY_MAIN, UI_STORY_STAGES, UI_STORY_WHO } from './storyText.js';
 
 const usEsc = value => String(value ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
 // 줄은 문장이 끝나는 데서 바뀐다(말 한가운데에서 끊기지 않게)
@@ -36,8 +36,10 @@ function usPageMarkup(pages, index, mode) {
   const next = !last || mode === 'clear' ? UI_STORY_LABEL.next : mode === 'first' || mode === 'start' ? UI_STORY_LABEL.start : UI_STORY_LABEL.close;
   const sides = usSides(page.lines);
   const step = /^([sh])([1-5])$/.exec(page.chapter);
+  // 마을의 첫 이야기(UI_STORY_MAIN)는 몇 단계로 들어가든 나오므로 마을 이름만 적는다
+  const tag = step && `${NIGHTS[step[1] === 's' ? 'orchard' : 'shore'].short}${Object.values(UI_STORY_MAIN).some(list => list.includes(page.chapter)) ? '' : ` ${step[2]}단계`}`;
   return `<div class="story-card" role="document">
-      <div class="story-stage"><canvas class="story-art" id="story-art" aria-hidden="true"></canvas>${step ? `<span class="story-tag">${usEsc(`${NIGHTS[step[1] === 's' ? 'orchard' : 'shore'].short} ${step[2]}단계`)}</span>` : ''}</div>
+      <div class="story-stage"><canvas class="story-art" id="story-art" aria-hidden="true"></canvas>${tag ? `<span class="story-tag">${usEsc(tag)}</span>` : ''}</div>
       <div class="story-note"><p>${usNote(page.note)}</p></div>
       <div class="story-talk" id="story-text">${page.lines.map(([who, text], i) => `
         <p class="story-line ${sides[i]} who-${who}"><span class="story-face" aria-hidden="true">${faceSvg(who)}</span><span class="story-say"><b class="story-who">${usEsc(UI_STORY_WHO[who])}</b><span class="story-words">${usWords(text)}</span></span></p>`).join('')}

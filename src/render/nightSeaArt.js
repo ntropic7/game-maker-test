@@ -1,7 +1,7 @@
 // v0.39 바다의 밤에만 나오는 것의 그림(굽는 것만. 판에 놓는 일은 seaMobFx.js · nightSeaFx.js). 재료는 pen.js.
 //   청새치(2단계, 위에서 본 몸, 부리가 위) · 별복어(3단계) · 꼬마아귀(4단계, 오른쪽을 본다) · 큰 파도 한 토막(2단계, 물빛은 바다를 따른다)
 import { TAU } from '../core/math.js';
-import { PEN_INK, penBlob, penCurve, penDot, penFigure, penFill, penGlow, penLimb, penLine, penOnly, penPart, penSpike } from './pen.js';
+import { PEN_FOE, PEN_INK, penBlob, penCurve, penDot, penFigure, penFill, penGlow, penLimb, penLine, penOnly, penPart, penSpike } from './pen.js';
 import { seaMix, seaTone } from './voyageSea.js';
 
 const NS_SIDES = Object.freeze([-1, 1]);
@@ -10,7 +10,7 @@ const nsMix = (a, b, k) => a + (b - a) * k;
 const nsRand = (i, k) => { const v = Math.sin(i * 91.7 + k * 47.3) * 31871.3; return v - Math.floor(v); };
 
 // ───────────── 청새치 ───────────── 부리 끝 -70 ~ 꼬리 44. 창처럼 긴 부리와 돛처럼 선 등지느러미
-const NS_MARLIN = Object.freeze({ body: '#2f6ad8', shade: '#1b2f84', light: '#8fd2ff', belly: '#eaf6ff', fin: '#1f3fa6', finShade: '#141f5e', sail: '#5a46d8', sailShade: '#2c1f86', sailLight: '#a99cff', bill: Object.freeze(['#8f9ac0', '#dfe7f6', '#ffffff']), eye: '#ff4a3c', halo: '#7cc0ff' });
+const NS_MARLIN = Object.freeze({ body: '#2f6ad8', shade: '#1b2f84', light: '#8fd2ff', belly: '#eaf6ff', fin: '#1f3fa6', finShade: '#141f5e', sail: '#5a46d8', sailShade: '#2c1f86', sailLight: '#a99cff', bill: Object.freeze(['#8f9ac0', '#dfe7f6', '#ffffff']), eye: '#ff4a3c', halo: PEN_FOE });
 export function nsMarlin(g, f = 0) {
   const P = NS_MARLIN;
   const ph = nsPhase(f);
@@ -56,7 +56,7 @@ export function nsMarlin(g, f = 0) {
 }
 
 // ───────────── 별복어 ───────────── 떨어진 별을 삼킨 복어. 다섯 갈래 별처럼 가시가 섰고 배에서 별빛이 샌다. pose 1 = 부풀어 터지기 직전
-const NS_NOVA = Object.freeze({ body: '#7d4fe0', shade: '#38208c', light: '#d3b6ff', belly: '#ffe79a', bellyHot: '#fffbe0', ray: Object.freeze(['#c27a22', '#ffd23e', '#fff7c4']), fin: '#ff8fd0', finShade: '#9a3a9c', halo: '#c9a2ff' });
+const NS_NOVA = Object.freeze({ body: '#7d4fe0', shade: '#38208c', light: '#d3b6ff', belly: '#ffe79a', bellyHot: '#fffbe0', ray: Object.freeze(['#c27a22', '#ffd23e', '#fff7c4']), fin: '#ff8fd0', finShade: '#9a3a9c', halo: PEN_FOE });
 const nsStarPath = (p, x, y, r, k, turn = 0) => { for (let i = 0; i < 10; i++) { const a = (i / 10) * TAU - Math.PI / 2 + turn; const q = i % 2 ? r * k : r; if (i) p.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q); else p.moveTo(x + Math.cos(a) * q, y + Math.sin(a) * q); } p.closePath(); };
 export function nsNova(g, f = 0, pose = 0) {
   const P = NS_NOVA;
@@ -102,7 +102,7 @@ export function nsNova(g, f = 0, pose = 0) {
 }
 
 // ───────────── 꼬마아귀 ───────────── 몸이 거의 입이다. 이마에 사람의 등불을 흉내 낸 초록 불. pose 1 = 입을 쩍 벌린다
-const NS_LURK = Object.freeze({ body: '#2a7470', shade: '#0e2c3c', light: '#7fd8bc', belly: '#a8c9a0', fin: '#c8643e', finShade: '#6a2430', finLight: '#ffb070', mouth: '#1c0616', gum: '#a82c4c', rod: '#1b5054', bulb: '#b6ff8a', halo: '#58c8a8', bone: Object.freeze(['#b8a070', '#f4ead0', '#ffffff']) });
+const NS_LURK = Object.freeze({ body: '#2a7470', shade: '#0e2c3c', light: '#7fd8bc', belly: '#a8c9a0', fin: '#c8643e', finShade: '#6a2430', finLight: '#ffb070', mouth: '#1c0616', gum: '#a82c4c', rod: '#1b5054', bulb: '#b6ff8a', halo: PEN_FOE, bone: Object.freeze(['#b8a070', '#f4ead0', '#ffffff']) });
 export function nsLurker(g, f = 0, pose = 0) {
   const P = NS_LURK;
   const ph = nsPhase(f);

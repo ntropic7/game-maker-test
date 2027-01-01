@@ -2,7 +2,7 @@
 //   위에서 본 것(가는 쪽으로 몸을 돌린다, 주둥이가 위): 상어 · 바다뱀 · 불가사리   앞에서 본 것(오른쪽을 본다): 소라게 · 초롱아귀 · 복어
 //   돌게 · 문어 · 해파리는 shoreMobArt.js, 날치 떼는 fishArt.js의 그림을 쓴다. f = 0~8(한 번 도는 몸짓)
 import { TAU } from '../core/math.js';
-import { PEN_INK, penBlob, penCurve, penDot, penFigure, penFill, penGlow, penLimb, penLine, penOnly, penPart, penSpike } from './pen.js';
+import { PEN_FOE, PEN_INK, penBlob, penCurve, penDot, penFigure, penFill, penGlow, penLimb, penLine, penOnly, penPart, penSpike } from './pen.js';
 
 const SX_BONE = Object.freeze(['#c08a3c', '#f2d48a', '#fff6d6']);
 const SX_SIDES = Object.freeze([-1, 1]);
@@ -11,8 +11,8 @@ const smMix = (a, b, k) => a + (b - a) * k;
 
 // ───────────── 상어 ───────────── 코 -42 ~ 꼬리 46. pose 1 = 달려들 때(눈이 붉고 이가 보인다)
 const SM_SHARK = Object.freeze([
-  Object.freeze({ body: '#5a7798', shade: '#2c3f60', light: '#a9c6e2', fin: '#4a6484', belly: '#e4edf2', eye: '#ffd84a', halo: '#6f94c4' }),
-  Object.freeze({ body: '#6f86a6', shade: '#3b3358', light: '#d2e0f2', fin: '#5b6488', belly: '#fff2ee', eye: '#ff4a3c', halo: '#ff8a7a' }),
+  Object.freeze({ body: '#a3b8d6', shade: '#55628f', light: '#eef5fd', fin: '#8699c0', belly: '#f4f8fb', eye: '#ffd84a', halo: PEN_FOE }),
+  Object.freeze({ body: '#b9a9c6', shade: '#66466e', light: '#fbeaf2', fin: '#9a7fa6', belly: '#fff2ee', eye: '#ff4a3c', halo: PEN_FOE }),
 ]);
 export function smShark(g, f = 0, pose = 0) {
   const P = SM_SHARK[pose];
@@ -62,7 +62,7 @@ export function smShark(g, f = 0, pose = 0) {
 }
 
 // ───────────── 바다뱀 ───────────── 검고 흰 띠. pose 1 = 등딱지를 문 모습(입을 벌리지 않고 몸이 조인다)
-const SM_EEL = Object.freeze({ body: '#efe2b4', shade: '#a88a6a', light: '#fffbe2', band: '#3b2c58', head: '#4a3870', headShade: '#251a44', headLight: '#9c86d8', halo: '#8a70c8' });
+const SM_EEL = Object.freeze({ body: '#efe2b4', shade: '#a88a6a', light: '#fffbe2', band: '#3b2c58', head: '#4a3870', headShade: '#251a44', headLight: '#9c86d8', halo: PEN_FOE });
 export function smEel(g, f = 0, pose = 0) {
   const P = SM_EEL;
   const ph = sxPhase(f);
@@ -110,7 +110,7 @@ export function smEel(g, f = 0, pose = 0) {
 }
 
 // ───────────── 불가사리 ───────────── 가운데가 원점, 위에서 본 몸(헤엄칠 때는 판에서 빙글빙글 돌린다)
-const SX_STAR = Object.freeze({ body: '#e8653f', shade: '#8c2238', light: '#ffc08a', dot: '#ffe6b0', dotDark: '#a83a34', mouth: '#4a0f24', halo: '#ff9a6a' });
+const SX_STAR = Object.freeze({ body: '#e8653f', shade: '#8c2238', light: '#ffc08a', dot: '#ffe6b0', dotDark: '#a83a34', mouth: '#4a0f24', halo: PEN_FOE });
 export function smStar(g, f = 0, pose = 0) {
   const P = SX_STAR;
   const ph = sxPhase(f);
@@ -145,7 +145,7 @@ export function smStar(g, f = 0, pose = 0) {
 }
 
 // ───────────── 복어 ───────────── pose 0 = 헤엄(가시를 눕혔다) · 1 = 부풀어 터지기 직전
-const SM_PUFF = Object.freeze({ body: '#ffb23e', shade: '#c8602a', light: '#ffe79a', belly: '#fff3d4', spot: '#a8502c', fin: '#ff8a3a', finShade: '#b84a2a', halo: '#ffca70' });
+const SM_PUFF = Object.freeze({ body: '#ffb23e', shade: '#c8602a', light: '#ffe79a', belly: '#fff3d4', spot: '#a8502c', fin: '#ff8a3a', finShade: '#b84a2a', halo: PEN_FOE });
 export function smPuffer(g, f = 0, pose = 0) {
   const P = SM_PUFF;
   const ph = sxPhase(f);
@@ -188,7 +188,7 @@ export function smPuffer(g, f = 0, pose = 0) {
 }
 
 // ───────────── 소라게 ───────────── 집채만 한 소라를 이고 온다. pose 1 = 들이받으려고 집게를 치켜든다
-const SM_HERM = Object.freeze({ shell: '#d8c3a4', shellShade: '#84697a', shellLight: '#fff3d6', band: '#a8687a', leg: '#d07a4a', legDark: '#8a4236', legLight: '#ffc08a', claw: '#e2874c', clawShade: '#97463a', clawLight: '#ffd29a', weed: '#5f9a5a', halo: '#8f7a80' });
+const SM_HERM = Object.freeze({ shell: '#d8c3a4', shellShade: '#84697a', shellLight: '#fff3d6', band: '#a8687a', leg: '#d07a4a', legDark: '#8a4236', legLight: '#ffc08a', claw: '#e2874c', clawShade: '#97463a', clawLight: '#ffd29a', weed: '#5f9a5a', halo: PEN_FOE });
 function smClaw(g, s, open, P) {
   g.save();
   g.scale(s, s);
@@ -252,7 +252,7 @@ export function smHermit(g, f = 0, pose = 0) {
 }
 
 // ───────────── 초롱아귀(우두머리) ───────────── 몸의 절반이 입이다. pose 1 = 입을 쩍 벌린다. 이마의 낚싯대와 가짜 등불은 판에서 그린다(smLure)
-const SM_ANGL = Object.freeze({ body: '#5b4480', shade: '#2a1a4a', light: '#a78ad8', belly: '#8f7a9c', bellyShade: '#4d3a68', fin: '#c2566a', finShade: '#6a2450', finLight: '#ffa08a', mouth: '#2a0820', gum: '#a8325a', wart: '#7d62a8', halo: '#8e6cd0' });
+const SM_ANGL = Object.freeze({ body: '#5b4480', shade: '#2a1a4a', light: '#a78ad8', belly: '#8f7a9c', bellyShade: '#4d3a68', fin: '#c2566a', finShade: '#6a2450', finLight: '#ffa08a', mouth: '#2a0820', gum: '#a8325a', wart: '#7d62a8', halo: PEN_FOE });
 export const SM_ROD = Object.freeze([14, -66]); // 낚싯대가 솟는 이마
 export function smAngler(g, f = 0, pose = 0) {
   const P = SM_ANGL;

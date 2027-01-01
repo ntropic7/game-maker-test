@@ -82,7 +82,7 @@ export function createGuide({ store, allowed, held, onOpen, onSettle, onClose })
           wait = null;
           if (state.t - t < GP_LATE) open(state, id, event, true);
         } else if (!now && !wait) {
-          const id = guideWatch(state);
+          const id = guideWatch(state, data.seen);
           if (id && !data.seen[id]) open(state, id, null);
         }
       }

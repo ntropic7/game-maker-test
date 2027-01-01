@@ -2707,7 +2707,7 @@ export function createRenderer(canvas) {
       drawSnapsAndHugs(dt);
       if (seaBoss) seaBoss.drawInk(); // v0.33 화면에 튄 먹물(예고는 그 위에 보인다)
       drawTelegraphs(state);
-      if (voyaging) scene.fx.drawTele(state, Math.floor(clock * 16) % 2 === 0); // v0.38 상어의 길 · 복어와 해파리의 고리 · 떼가 몰려오는 쪽
+      if (voyaging) scene.fx.drawTele(state, Math.floor(clock * 16) % 2 === 0, bossShot); // v0.38 상어의 길 · 복어와 해파리의 고리 · 떼가 몰려오는 쪽(보스를 비추는 동안에는 쉰다)
       t21 = performance.now();
       beasts.drawTele(state); // v0.21 새 적 예고(피오 반투명 실루엣보다 먼저)
       moveFx.drawTele(state, Math.floor(clock * 16) % 2 === 0);

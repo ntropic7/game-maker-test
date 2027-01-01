@@ -1,17 +1,18 @@
 // 날치: 바다의 떼(나방 자리, enemy.look 'fish'). v0.34에 그렸고 v0.35 항해(voyageFoes.voySchool)가 쓴다
 // 배에서 내려다보는 적이라 위에서 본 모습이 본모습이다: 가는 쪽으로 몸을 통째로 돌려 그린다(놓는 일은 packFx.js).
-// 헤엄칠 때는 날개를 접어 짙은 쪽빛 몸만 보이고, 뛰어오르기 직전에 주황 날개를 편다. 색과 윤곽이 바뀌는 것이 곧 예고다.
+// 헤엄칠 때는 날개를 접어 은빛 몸만 보이고, 뛰어오르기 직전에 주황 날개를 편다. 색과 윤곽이 바뀌는 것이 곧 예고다.
+// v0.40 몸이 쪽빛일 때는 밤바다와 밝기가 같아 떼가 통째로 물에 묻혔다. 은빛으로 바꿔 떼가 덩어리로 보인다.
 // 옆모습은 카드 · 도감(날아오른 모습)과 갯벌(파닥이는 모습)에만 쓴다.
 //   mbDrawFishTop(g, pose, f)  0 헤엄 · 1 겨눔 · 2 뛰어오름. 원점은 몸 한가운데, 오른쪽(+x)을 본다
 //   mbDrawFish(g, pose, f)     0 날아오름 · 1 파닥임. 원점은 발밑 가운데
 import { TAU } from '../core/math.js';
-import { penBlob, penCurve, penDot, penFigure, penFill, penLine, penOnly, penPart, penShadow, penSpike } from './pen.js';
+import { PEN_FOE, penBlob, penCurve, penDot, penFigure, penFill, penLine, penOnly, penPart, penShadow, penSpike } from './pen.js';
 
 const FA_BONE = Object.freeze(['#c08a3c', '#f2d48a', '#fff6d6']);
 const FA = Object.freeze({
-  body: '#3f5cb8', shade: '#1d2766', light: '#9cc4ff', stripe: '#c8f0ff', belly: '#e8eef4', bellyShade: '#9fb0cc',
+  body: '#c6d2f6', shade: '#6f78bf', light: '#ffffff', stripe: '#ffffff', belly: '#e8eef4', bellyShade: '#9fb0cc',
   wing: '#ff8d58', wingShade: '#b43a5e', wingLight: '#ffdca0', ray: 'rgba(112,24,58,0.62)', spot: '#fff3cf',
-  eye: '#160c22', iris: '#ffd23f', gum: '#7a1f3e', halo: '#5a86d8',
+  eye: '#160c22', iris: '#ffd23f', gum: '#7a1f3e', halo: PEN_FOE,
 });
 const faPhase = f => (f / 8) * TAU;
 
@@ -131,7 +132,7 @@ export function mbDrawFishTop(g, pose, f) {
       penDot(g, FA.iris, 10.4, y + s * 0.3, 1.6, 1.5);
       penDot(g, '#fffbe8', 10.8, y - 0.3, 0.7, 0.7);
     }
-  }, 1.7, pose ? 1 : 0.5, pose ? '#ffb25a' : FA.halo);
+  }, 1.7, pose ? 1.3 : 1.1, pose ? '#ffb25a' : FA.halo);
 }
 
 // ── 옆에서 본 몸 ── 원점은 몸 한가운데. bend = 휜 정도(+는 머리와 꼬리가 들림)

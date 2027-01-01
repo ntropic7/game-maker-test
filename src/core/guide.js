@@ -4,7 +4,7 @@
 // 갈 곳(하늘빛)이나 때릴 곳(금빛)이 싸움터에 보인다(render/guideFx.js).
 // 이 파일은 상태를 읽기만 한다. 무엇을 이미 봤는지는 main.js가 저장한다.
 //   guideOf(state, event)  이 사건은 어느 공격의 시작인가 → GUIDE의 열쇠 | null
-//   guideWatch(state)      사건 없이 눈에 띄는 것(알 · 떨어진 별 · 석등) → 열쇠 | null
+//   guideWatch(state, seen)  사건 없이 눈에 띄는 것(첫 보스 · 알 · 떨어진 별 · 석등) → 열쇠 | null. seen = 이미 본 안내
 //   guideOpen(state, id, event)  안내 하나를 연다 → { id, at, until, … }
 //   guideLive(state, g)    아직 하는 중인가
 //   guideSpot(state, g)    지금 갈 곳 { kind: 'go', x, y } · 때릴 곳 { kind: 'hit', spots: [{ x, y, r }] } · 없으면 null
@@ -25,6 +25,7 @@ const gdRow = (what, order, mark, tail, cause = [], late = 0) => Object.freeze({
 export const GUIDE = Object.freeze({
   // ── 어디서나 ──
   red: gdRow('붉은 곳은 적의 공격입니다', '하늘색 점이 닿지 않게 피하세요', 'self', 1.2),
+  aim: gdRow('금색 테두리가 지금 노리는 적입니다', '보스를 노리려면 가까이 다가가세요', 'hit', 3.4), // 첫 보스: 무엇을 겨누는지(core/aim.js)
   star: gdRow('별똥별이 떨어집니다', '붉은 원 밖으로 나가세요', 'go', 0.1, ['skyStar']),
   twister: gdRow('회오리바람이 지나갑니다', '붉은 길에서 비키세요', 'go', 1.8, ['twister'], 0.85),
   pieceLand: gdRow('별을 주우면 주변 적이 다칩니다', '벌레가 먹기 전에 별을 주우세요', 'go', 6),
@@ -131,9 +132,11 @@ const GD_RED = new Set(['telegraph', 'burrCharge', 'boarAim', 'voySharkAim', 'vo
 export function guideRed(state, event) {
   return GD_RED.has(event.type) && event.x > 0 && Math.hypot(event.x - state.player.x, event.y - state.player.y) < 190;
 }
-export function guideWatch(state) {
+export function guideWatch(state, seen = {}) {
   if (state.phase !== 'playing') return null;
   const boss = gdLast(state);
+  const foe = gdMid(state) || boss;
+  if (!seen.aim && foe && foe.state !== 'enter' && !foe.airborne && Math.hypot(foe.x - state.player.x, foe.y - state.player.y) < 360) return 'aim';
   if (boss && boss.state === 'walk' && !boss.airborne && boss.chargeTimer < 2.8 && state.stats.bossFirstCharge && !state.stats.stunned && state.stones.some(stone => !stone.broken)) return 'stone';
   for (const enemy of state.enemies) if (enemy.kind === 'spiderEgg' && !enemy.dead) return 'eggs';
   const pieces = state.stepRun && state.stepRun.pieces;
@@ -167,7 +170,7 @@ const GD_WHILE = Object.freeze({
   fireRun: (state, g) => Boolean(g.boss.fireRun),
 });
 const GD_BOSSLESS = new Set(['red', 'star', 'twister', 'pieceLand', 'pieceSea', 'wave']);
-export const guideMinor = id => GD_BOSSLESS.has(id); // 보스의 공격이 아닌 것
+export const guideMinor = id => GD_BOSSLESS.has(id) || id === 'aim'; // 보스의 공격이 아닌 것
 export function guideLive(state, g) {
   if (state.phase !== 'playing' && state.phase !== 'cards' && state.phase !== 'chest') return false;
   if (state.t >= g.until) return false;
@@ -578,6 +581,7 @@ const GD_FIND = Object.freeze({
   eggs: state => gdHit(gdEggs(state).map(egg => ({ x: egg.x, y: egg.y - 14, r: 26 }))),
   lunge: (state, g) => gdHit([{ x: g.boss.x, y: g.boss.y - 180, r: 62, own: true }]),
   stun: (state, g) => gdHit([{ x: g.boss.x, y: g.boss.y - 60, r: 78 }]),
+  aim: (state, g) => gdHit([{ x: g.boss.x, y: g.boss.y - 60, r: 78 }]),
   stone: gdStone,
   leap: gdLeap,
   beams: gdUnder,

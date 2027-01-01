@@ -498,7 +498,7 @@ export const VX_KILL = Object.freeze({
   starbug: [22, 36, '#ffcf6a', ['#4c56c0', '#ffd84a']],
   spiderEgg: [18, 30, 'shade', ['#efe6ff', '#8a6cc4']],
   // 갯마을 바다
-  fish: [8, 24, '#5a86d8', ['#3f5cb8', '#ff8d58']],
+  fish: [8, 24, '#a9b9ea', ['#c6d2f6', '#ff8d58']],
   octo: [20, 31, 'shade', ['#c4527e', '#ff9cb4']],
   jelly: [26, 27, '#b070ff', ['#e2b8ff']],
 });

@@ -1,7 +1,7 @@
 // 갯마을 바다의 몹 그림: 돌게 · 주꾸미 · 해파리. 날치는 fishArt.js, 다른 바다의 적은 seaMobArt.js가 그린다.
 // mobArt.js의 몹과 같은 재료로 그린다(굵은 먹선 · 두 톤 명암 · 제 색 테). 원점은 발밑 가운데이고 오른쪽을 본다. f는 0~8, 자세는 하나뿐이다.
 import { TAU } from '../core/math.js';
-import { penFigure, penPart, penBlob, penLimb, penOnly, penSide, penDot, penFill, penShadow, penSpike } from './pen.js';
+import { PEN_FOE, penFigure, penPart, penBlob, penLimb, penOnly, penSide, penDot, penFill, penShadow, penSpike } from './pen.js';
 
 const SB_BONE = Object.freeze(['#c08a3c', '#f2d48a', '#fff6d6']);
 const SB_SIDES = Object.freeze([-1, 1]);
@@ -9,7 +9,7 @@ const sbPhase = f => (f / 8) * TAU;
 const sbMix = (a, b, k) => a + (b - a) * k;
 
 // ───────────── 농게: 제 몸만 한 흰 집게를 흔들며 옆걸음으로 온다. 자세 0 ─────────────
-const SB_CRAB = Object.freeze({ shell: '#c25a55', shade: '#6a2742', light: '#f39a7c', leg: '#a24654', claw: '#ffe6bd', clawShade: '#d08c5c', clawLight: '#fffbe6', halo: '#a05a62' });
+const SB_CRAB = Object.freeze({ shell: '#c25a55', shade: '#6a2742', light: '#f39a7c', leg: '#a24654', claw: '#ffe6bd', clawShade: '#d08c5c', clawLight: '#fffbe6', halo: PEN_FOE });
 const sbCrabBob = f => -Math.abs(Math.sin(sbPhase(f))) * 1.5;
 // 집게 하나(원점 = 손목, +x로 뻗는다). open = 벌린 각
 function sbClaw(g, s, open, P) {
@@ -75,7 +75,7 @@ export function mbDrawCrab(g, pose, f) {
 }
 
 // ───────────── 문어: 다리를 오므렸다 펴며 헤엄친다 ─────────────
-const SB_OCTO = Object.freeze({ body: '#c4527e', shade: '#631f56', light: '#ff9cb4', sucker: '#ffd9cf', spot: '#8e2f68', mouth: '#2a0a2c', halo: '#a04c7c' });
+const SB_OCTO = Object.freeze({ body: '#c4527e', shade: '#631f56', light: '#ff9cb4', sucker: '#ffd9cf', spot: '#8e2f68', mouth: '#2a0a2c', halo: PEN_FOE });
 const sbOctoHead = f => ({ ry: 14.4 + Math.sin(sbPhase(f)) * 0.6, rx: 13.4, y: -24 + Math.sin(sbPhase(f)) * 0.8 });
 export const mbOctoEye = f => { const h = sbOctoHead(f); return [0, h.y + h.ry * 0.54]; };
 export function mbDrawOcto(g, pose, f) {
@@ -130,7 +130,7 @@ export function mbDrawOcto(g, pose, f) {
 }
 
 // ───────────── 해파리: 갓을 폈다 오므리며 떠 있다 ─────────────
-const SB_JELLY = Object.freeze({ bell: '#b56be0', shade: '#5f2c98', light: '#f2c4ff', rim: '#ffb0e6', limb: '#d490f2', organ: '#ff8ad0', halo: '#9a5ad0' });
+const SB_JELLY = Object.freeze({ bell: '#b56be0', shade: '#5f2c98', light: '#f2c4ff', rim: '#ffb0e6', limb: '#d490f2', organ: '#ff8ad0', halo: PEN_FOE });
 export const mbJellyEye = f => [0, -29.4 + Math.sin(sbPhase(f)) * 1.6];
 export function mbDrawJelly(g, pose, f) {
   const P = SB_JELLY;
