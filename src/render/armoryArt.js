@@ -8,6 +8,7 @@ import { penHash } from './pen.js';
 import { liCanvas, liDisc, liRgba } from './lightArt.js';
 import { AR_METAL, arBody, arDot, arGem, arGlowLine, arInside, arLin, arLine, arOval, arPoly, arRad } from './armoryPen.js';
 import { AR_HERO } from './armoryHero.js';
+import { NV_PAINT } from './newArmsArt.js';
 import { VX_FORGED, vxPalette } from './vfxArt.js';
 
 const AR_PX = 1.3; // 그림 단위 1 = 굽는 화소
@@ -322,7 +323,7 @@ const AR_PAINT = {
     arInside(g, rock, () => { g.fillStyle = arLin(g, 20, 0, 98, 0, liRgba(E[2], 0), liRgba(E[2], 0.85), '#ffffff'); g.fillRect(10, -110, 110, 220); });
   }],
 };
-Object.assign(AR_PAINT, AR_HERO); // 피오 · 다올 · 도담 전용 무기
+Object.assign(AR_PAINT, AR_HERO, NV_PAINT); // 피오 · 다올 · 도담 무기 · v0.39 새 무기
 
 // 굽기: 몸을 그린 뒤 둘레에 빛 번짐을 입힌다
 function arBake(id, color, look) {
@@ -380,4 +381,17 @@ export function arPut(g, id, x, y, r, a = 0, color = arGlow(), look = 0, sx = 1,
   if (sx !== 1 || sy !== 1) g.scale(sx, sy);
   g.drawImage(sprite, -w / 2, -h / 2, w, h);
   g.restore();
+}
+// 빛으로만 된 무기(수호진 · 파동 · 장판 · 고리탄)는 밝은 바탕(가방 줄의 폭주 노랑 · 카드의 흰 칸)에서 사라진다: 아이콘에는 어두운 판을 깐다(64칸)
+export function arPlate(g) {
+  const dark = g.createRadialGradient(32, 27, 4, 32, 32, 30);
+  dark.addColorStop(0, '#4a4783');
+  dark.addColorStop(1, '#1f1c42');
+  g.fillStyle = dark;
+  g.beginPath();
+  g.arc(32, 32, 29.5, 0, Math.PI * 2);
+  g.fill();
+  g.strokeStyle = '#0e0a20';
+  g.lineWidth = 2.4;
+  g.stroke();
 }

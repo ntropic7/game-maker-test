@@ -11,8 +11,9 @@ const GF_PX = 384; // 굽는 크기(폰 2.6배 화면에서 230쯤으로 보인�
 // 아이콘은 비스듬히 놓여 있다: 날 · 총구 · 부리가 아래를 보게 돌리는 각. spin = 돌며 떨어지는 것
 const GF_TURN = Object.freeze({
   swatter: 2.36, snipe: 2.29, firefly: 2.27, needle: 2.36, split: 2.36, scatter: 2.36, kite: 2.27, spray: 1.92, meteor: 0.78, cart: 0.4,
+  gatling: 2.36, grenade: 2.36, scissors: 2.36, ballista: 2.36, spikes: Math.PI,
 });
-const GF_SPIN = Object.freeze(['top', 'boomerang', 'hoop', 'pong', 'coil', 'lasso', 'blaze']);
+const GF_SPIN = Object.freeze(['ringshot', 'boomerang', 'hoop', 'pong', 'coil', 'lasso', 'blaze']);
 const gfArt = weapon => kiCanvas(weapon, null, GF_PX, true, 2);
 export const gfWarm = weapon => { gfArt(weapon); };
 

@@ -1054,10 +1054,10 @@ export function createGoldenFx({ ctx, camera, particles, sprites }) {
     ctx.restore();
   }
 
-  // v0.32 다쳤을 때: 지금 맡기면 하트가 차는지. 2단계부터는 단계와 마을마다 필요한 사람 수가 다르다(difficulty.healMinOf)
+  // v0.32 다쳤을 때: 지금 맡기면 하트가 차는지. 단계와 마을마다 필요한 사람 수가 다르다(difficulty.healMinOf). 처음 배우는 3명이면 보이지 않는다
   function drawHealHint(state, x, top) {
     const healMin = healMinOf(state);
-    if (!(state.step > 1) || !healMin || state.player.hearts >= state.player.maxHearts) return;
+    if (healMin <= 3 || state.player.hearts >= state.player.maxHearts) return;
     const left = healMin - pv.n;
     const text = left > 0 ? `${left}명 더` : `+${healFor(state, pv.n)}`;
     ctx.font = '800 14px Afterlight, "Noto Sans KR", sans-serif';

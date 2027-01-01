@@ -2,7 +2,7 @@
 // 전략 매개변수: bankAt(몇 명 모이면 맡기나), lure(적을 끌고 갈 때까지 기다리나), useStones(보스를 돌등에 박게 하나),
 // weapons(false면 v0.18 무기 카드를 고르지 않는 대조군), noWeapons(['iceField', …] 그 무기만 고르지 않는 탐침).
 // 봇 결과는 완주 가능성과 균형의 근거일 뿐 재미의 증거가 아니다.
-import { BOSS, PLAYER, HEAT, ENEMIES, THREAD, BUILDER, WEAVER, MIDBOSS, INFUSION } from './config.js';
+import { BOSS, PLAYER, HEAT, ENEMIES, THREAD, BUILDER, WEAVER, MIDBOSS, INFUSION, STEP_TWISTER } from './config.js';
 import { dist2 } from './math.js';
 import { lineMax, goldThresholds, lighthouseRecharge } from './run.js';
 import { burstRadius, countK } from './lighthouse.js';
@@ -12,6 +12,7 @@ import { KIT_AWAKE, KIT_ELEMENT_BY_ID, KIT_WEAPONS } from './kit.js';
 import { healMinOf } from './difficulty.js';
 import { arcAt, inGap } from './bossMoves.js';
 import { createVoyageBot } from './botVoyage.js';
+import { twisterAt } from './twister.js';
 
 export const STRATEGIES = Object.freeze({
   timid: { bankAt: 2, lure: 0, useStones: false },
@@ -429,6 +430,11 @@ function botBeastDanger(state, side) {
     if (band) { ax += band.x; ay += band.y; }
   }
   for (const fire of state.fires || []) push(fire.x, fire.y, fire.r + PLAYER.hurtRadius + 14, 2.4);
+  // v0.39 회오리바람: 곧 지나갈 길(1.3초 몫)을 비킨다
+  for (const tw of (state.stepRun && state.stepRun.twisters) || []) for (let k = 0; k < 5; k++) {
+    twisterAt(tw, tw.s + (STEP_TWISTER.speed * 1.3 * k) / 4, botSpot);
+    push(botSpot.x, botSpot.y, STEP_TWISTER.r + PLAYER.hurtRadius + 26, 2.2);
+  }
   const mb = state.director && state.director.midboss;
   if (mb && !mb.dead && mb.kind === 'queenSpider') {
     const spec = MIDBOSS.queenSpider;

@@ -403,7 +403,8 @@ function startRun(overrides = {}) {
 }
 
 // ── v0.36 시험장(core/arena.js, 화면 ui/arena.js): 무기와 진화를 바로 바꿔 들고 휘둘러 본다. 판 밖이라 기록 · 보상이 없다 ──
-const arenaFits = (weapon, char) => { const def = KIT_WEAPON_BY_ID[weapon]; return Boolean(def) && (!def.chars || def.chars.includes(char)); };
+const ARENA_FIRST = Object.freeze({ pio: 'snipe', daol: 'coil', dodam: 'pylon' });
+const arenaFits = (weapon, char) => { const def = KIT_WEAPON_BY_ID[weapon]; return Boolean(def) && def.chars.includes(char); };
 function dressArena(prev) {
   const { char, weapon, el, star, awake } = arena;
   state = startArena({ char, weapon, el, star, awake, seed: 7, meta: metaFor(profile, char) }, prev);
@@ -412,9 +413,9 @@ function dressArena(prev) {
 }
 function openArena(pick) {
   if (scene === 'night' || scene === 'intro') return;
-  const weapon = KIT_WEAPON_BY_ID[pick.weapon] ? pick.weapon : 'coil';
-  const { chars } = KIT_WEAPON_BY_ID[weapon];
   const wanted = pick.char || 'pio';
+  const weapon = KIT_WEAPON_BY_ID[pick.weapon] ? pick.weapon : ARENA_FIRST[wanted]; // 고른 캐릭터의 무기부터 들고 선다
+  const { chars } = KIT_WEAPON_BY_ID[weapon];
   arena = { weapon, char: arenaFits(weapon, wanted) ? wanted : chars[0], el: pick.el === undefined ? KIT_EVOLVED[weapon].show : pick.el, star: Number(pick.star) || 0, awake: Boolean(pick.awake), from: pick.from || 'title' };
   audio.unlock();
   audio.play('ui');

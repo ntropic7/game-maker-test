@@ -15,6 +15,8 @@ import { addTrauma, isOnScreen } from './camera.js';
 import { sgInfused } from './signatureFx.js';
 import { HERO_GRIP } from './heroFigure.js';
 import { createHeroWings } from './heroWings.js';
+import { createHeroAct } from './heroAct.js';
+import { createHeroSlab } from './heroRig.js';
 import { hopPose } from './gait.js';
 import { lyWave } from './toolLight.js';
 import { arPut } from './armoryArt.js';
@@ -564,6 +566,8 @@ export function createRosterFx({ ctx, camera, particles, sprites, strikes }) {
   const fireBorn = new WeakMap(); // 불 자리 → 처음 본 렌더 시각(타오르기 시작)
   let scanStamp = 0;
   const heroWings = createHeroWings(ctx); // v0.31 진화할 때마다 자라는 빛 날개
+  const acts = createHeroAct(); // v0.39 쏘기 · 베기 · 노 젓기 · 끌어올리기 같은 몸짓
+  const putActing = createHeroSlab();
 
   function reset() {
     for (const pool of [booms, pulses, zaps, ghosts]) for (const item of pool) { item.on = false; item.points = null; }
@@ -571,6 +575,7 @@ export function createRosterFx({ ctx, camera, particles, sprites, strikes }) {
     swing.on = false;
     builtAt.clear();
     heroWings.reset();
+    acts.reset();
     Object.assign(rxPose, { lean: 0, side: 1, turn: 0, foot: -1, stop: 1, on: false });
   }
 
@@ -865,6 +870,7 @@ export function createRosterFx({ ctx, camera, particles, sprites, strikes }) {
   // ── 갱신 ──
   function update(dt, state, busyNow = 0) {
     clock += dt;
+    acts.update(dt);
     busy = busyNow;
     rxAge(booms, dt);
     rxAge(pulses, dt);
@@ -1225,6 +1231,20 @@ export function createRosterFx({ ctx, camera, particles, sprites, strikes }) {
     }
   }
 
+  // v0.39 몸짓: 하는 일이 있거나 배 위에 있으면 두 팔과 무기를 따로 놀리는 그림으로 그린다(자세는 heroAct.js, 그리기는 heroRig.js). 그렸으면 true
+  function drawActing(player, state, alpha, look, glow, turn, wings, guard, blow) {
+    const pose = acts.pose(player, state, { turn, guard, swing: blow });
+    if (!pose) return false;
+    ctx.save();
+    if (state.voyage) ctx.translate(player.x, player.y);
+    else heroBody(player, turn, clock);
+    if (wings) heroWings.draw(state, clock, player.moving, alpha);
+    if (glow > 0) rxGoldHalo(glow);
+    putActing(ctx, pose, look, ((player.moving ? turn : clock * 1.1) % 1) * 8, alpha, glow);
+    ctx.restore();
+    return true;
+  }
+
   // ── 주인공 도담: 이름 있는 주민 외형 1.25배. 망치를 휘두르는 동안은 손에 든 망치를 돌려 그린다. ──
   // v0.19 「멈추면 뚝딱」: 멈춰 고리가 차는 동안(builds.charge.k) 망치를 앞쪽 아래에서 머리 위 뒤로 천천히 치켜든다.
   //   고리가 차면 buildPlaced에서 그대로 내려친다(휘두르기 그림이 치켜든 자세에서 시작하므로 이어진다).
@@ -1236,6 +1256,8 @@ export function createRosterFx({ ctx, camera, particles, sprites, strikes }) {
     const ch = state.builds && state.builds.charge;
     const windK = !swinging && !down && ch && ch.k > 0 ? clamp(ch.k, 0, 1) : 0;
     const dir = player.facing < 0 ? -1 : 1;
+    const blow = swinging ? { th: rxSwingAngle(swing.t, 1), glow: 0.3 } : windK > 0 ? { th: lerp(0.62, -Math.PI / 2 - 1.05, easeOutCubic(windK)), glow: clamp((windK - 0.85) / 0.15, 0, 1) } : null;
+    if (!down && drawActing(player, state, alpha, look, glow, turn, wings, false, blow)) return;
     ctx.save();
     if (down) ctx.translate(player.x, player.y);
     else heroBody(player, turn, clock);
@@ -1277,6 +1299,7 @@ export function createRosterFx({ ctx, camera, particles, sprites, strikes }) {
       ctx.restore();
       return;
     }
+    if (drawActing(player, state, alpha, look, glow, turn, wings, variant % 2 === 1, null)) return;
     ctx.save();
     heroBody(player, turn, time);
     const runOpts = { time, air: player.hop !== undefined, turn: player.moving ? turn : undefined, moving: player.moving, flip: player.facing < 0, alpha, pose: player.cheer ? 'cheer' : null, variant, look };
@@ -1288,11 +1311,15 @@ export function createRosterFx({ ctx, camera, particles, sprites, strikes }) {
 
   // v0.22 진화 순간 0.5초: 같은 그림의 흰 실루엣을 겹쳐 주인공이 빛난다(뒤에 금빛 한 장). 새 모습은 그 아래서 드러난다
   const rxGlowOpts = { time: 0, air: false, turn: undefined, moving: false, flip: false, alpha: 1, pose: null, variant: 0, look: '', white: true };
-  function rxHeroGlow(kind, opts, glow) {
+  function rxGoldHalo(glow) {
     ctx.globalCompositeOperation = 'screen';
     ctx.globalAlpha = 0.7 * glow;
     ctx.drawImage(glowSprite('#ffe08a'), -34, -58, 68, 68);
     ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = 1;
+  }
+  function rxHeroGlow(kind, opts, glow) {
+    rxGoldHalo(glow);
     rxGlowOpts.time = opts.time;
     rxGlowOpts.turn = opts.turn;
     rxGlowOpts.air = opts.air;
@@ -1904,5 +1931,5 @@ export function createRosterFx({ ctx, camera, particles, sprites, strikes }) {
     ctx.globalCompositeOperation = 'screen';
   }
 
-  return { reset, prewarm, handle, onKill, update, addLights, collect, drawItem, drawHero, drawRunner, drawUnder, drawWorld, drawShots, drawFx, killCauses };
+  return { reset, prewarm, handle, act: acts.handle, onKill, update, addLights, collect, drawItem, drawHero, drawRunner, drawUnder, drawWorld, drawShots, drawFx, killCauses };
 }

@@ -1,4 +1,4 @@
-// v0.38 바다의 물과 하늘(갯마을): 흘러오는 바다 · 소용돌이 · 폭풍 바다의 벼락 · 단계마다의 돌풍과 별똥별과 어둠.
+// v0.38 바다의 물과 하늘(갯마을): 흘러오는 바다 · 소용돌이 · 폭풍 바다의 벼락과 돌풍 · 별똥별과 어둠. 단계마다의 규칙은 voyageNight.js.
 // 좌표가 거북과 함께 가므로 물에 떠 있는 것(사람 · 물건 · 바위 · 해파리 · 지나온 물길)이 voyage.flowX · flowY만큼 흘러간다.
 // 내 배는 무엇에도 끌려가지 않는다(오너 테스트 #14 "배가 제멋대로 움직여"). 소용돌이와 바람은 사람과 적만 움직인다.
 // 돌풍과 별의 상태(state.stepRun)와 사건은 뭍의 밤(stepRules.js)과 같은 모양이라 그림(render/stepFx.js)과 소리를 함께 쓴다.
@@ -7,11 +7,11 @@ import { SEA_HOME, VOYAGE, VOYAGE_WATER } from './voyageTable.js';
 import { shellGap, shellPush } from './voyageHull.js';
 import { voyLight, voyShock } from './voyage.js';
 import { voyLead } from './voyageFoes.js';
+import { dropStarPiece, seaRule } from './voyageNight.js';
 import { addHazard } from './enemies.js';
 import { killEnemy } from './damage.js';
 import { damageLighthouse } from './beacon.js';
 import { hurtPlayer } from './player.js';
-import { stepInfo } from './difficulty.js';
 import { emit } from './run.js';
 import { clamp } from './math.js';
 
@@ -28,6 +28,16 @@ function vwMoor(box, dt) {
   shellPush(box, 16);
 }
 
+// 거북은 바위를 비켜 간다: 거북이 갈 길에 든 바위는 가까워질수록 옆으로 벌어진다(거북이 내 배를 따라 비스듬히 갈 때도 바위를 들이받지 않는다)
+function vwSkirt(rock, dt) {
+  const dx = rock.x - SEA_HOME.x;
+  const dy = rock.y - SEA_HOME.y;
+  const near = VOYAGE.shell.rx + rock.r + 26;
+  if (Math.abs(dx) >= near || dy < -380 || dy > 130) return;
+  const step = Math.min(near - Math.abs(dx), 150 * dt);
+  rock.x += (dx < 0 ? -1 : 1) * step;
+}
+
 // ── 바다가 흘러온다 ──
 function vwFlow(state, dt) {
   const { voyage } = state;
@@ -36,7 +46,7 @@ function vwFlow(state, dt) {
   voyage.seaX += dx;
   voyage.seaY += dy;
   voyage.trip += Math.hypot(dx, dy);
-  for (const rock of voyage.rocks) { rock.x += dx; rock.y += dy; }
+  for (const rock of voyage.rocks) { rock.x += dx; rock.y += dy; if (!rock.soft && !rock.fork) vwSkirt(rock, dt); }
   for (const villager of state.lost) {
     if (villager.seal) { vwMoor(villager, dt); continue; }
     if (!villager.afloat && villager.status !== 'dropped' && villager.status !== 'hiding') continue;
@@ -94,7 +104,7 @@ function vwWhirls(state, dt) {
   const { voyage, player } = state;
   const spec = VOYAGE_WATER.whirl;
   for (const pit of voyage.rocks) {
-    if (pit.kind !== 'whirl' || pit.y < SEA_HOME.y - VOYAGE.view.h - 200) continue;
+    if (pit.kind !== 'whirl' || pit.y < voyage.cam.y - voyage.view.h - 200) continue;
     if (Math.hypot(pit.x - player.x, (pit.y - player.y) / 0.8) < spec.eye + 10) hurtPlayer(state, 'whirl');
     for (const villager of state.lost) {
       if (villager.seal) continue;
@@ -128,6 +138,7 @@ function vwLand(state) {
     if (drop.kind === 'star') {
       voyLight(state, drop.x, drop.y, spec.light);
       emit(state, 'starHit', { x: drop.x, y: drop.y, r: spec.r, kills });
+      dropStarPiece(state, drop.x, drop.y); // 떨어진 별이 물에 뜬다
     }
   }
 }
@@ -155,13 +166,13 @@ function vwStorm(state) {
 }
 
 // ── 돌풍 ── 내 배는 밀리지 않는다. 적이 바람을 타고 빨라지고(voyageFoes.vfPace) 등대 불빛이 가늘어진다
-function vwWind(state, run, storm) {
+function vwWind(state, run) {
   const spec = VOYAGE_WATER.wind;
   const { voyage, rng } = state;
   const { wind } = run;
   if (!wind) {
     voyage.beam.wind = 1;
-    if (!run.next) run.next = state.t + (storm ? spec.stormFirst : spec.first);
+    if (!run.next) run.next = state.t + spec.first;
     if (state.t < run.next || state.phase !== 'playing') return;
     const side = run.side = -(run.side || (rng.chance(0.5) ? 1 : -1));
     const a = (side > 0 ? 0 : Math.PI) + rng.range(-0.34, 0.34);
@@ -175,9 +186,8 @@ function vwWind(state, run, storm) {
     emit(state, 'windStart', { dx: wind.dx, dy: wind.dy, dur: spec.dur });
   }
   if (state.t >= wind.until) {
-    const gap = storm ? spec.stormGap : spec.gap;
     run.wind = null;
-    run.next = state.t + rng.range(gap[0], gap[1]);
+    run.next = state.t + rng.range(...spec.gap);
     voyage.beam.wind = 1;
     emit(state, 'windEnd', {});
     return;
@@ -215,19 +225,18 @@ function vwDim(state, dt) {
   damageLighthouse(state, VOYAGE_WATER.dim.leak * dt, 'dim');
 }
 
-// 한 틱(적이 움직인 다음). 단계의 규칙: 2 돌풍 · 3 별똥별 · 4 꺼져 가는 밤 · 5 모두
+// 한 틱(적이 움직인 다음)
 export function updateWater(state, dt) {
   const { voyage } = state;
   vwFlow(state, dt);
   if (state.phase === 'dawn') return;
   const run = state.stepRun ||= { next: 0, wind: null, stars: [] };
-  const { id } = stepInfo(state);
   const storm = voyage.route.leg === 'storm';
   vwRocks(state);
   vwWhirls(state, dt);
   if (storm) vwStorm(state);
-  if (storm || run.wind || id === 'wind' || id === 'moon') vwWind(state, run, storm);
-  if (id === 'star' || id === 'moon') vwStars(state);
-  if (id === 'dim' || id === 'moon') vwDim(state, dt);
+  if (storm || run.wind) vwWind(state, run);
+  if (seaRule(state, 'star')) vwStars(state);
+  if (seaRule(state, 'dark')) vwDim(state, dt);
   vwLand(state);
 }

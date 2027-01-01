@@ -13,14 +13,14 @@ import { TL_TAU, tlAgain, tlArea, tlBig, tlBlast, tlBoss, tlCrowd, tlDamage, tlH
 
 const ctNear = [];
 const ctArea = tlArea;
-const ctMany = (state, id, values, level) => tlLevel(values, level) + forgeMore(state, id); // 대장간 ★3이면 하나 더
-const ctFx = (tools, id, make) => tools[id] || (tools[id] = make());
-const ctHit = (state, id, level) => tlDamage(state, id, tlLevel(TOOL_SPEC[id].damage, level));
-const ctEvo = (state, id, level, hit) => ctHit(state, id, level) * hit;
+export const ctMany = (state, id, values, level) => tlLevel(values, level) + forgeMore(state, id); // 대장간 ★3이면 하나 더
+export const ctFx = (tools, id, make) => tools[id] || (tools[id] = make());
+export const ctHit = (state, id, level) => tlDamage(state, id, tlLevel(TOOL_SPEC[id].damage, level));
+export const ctEvo = (state, id, level, hit) => ctHit(state, id, level) * hit;
 
 // ── 날아가는 작은 것(산탄 · 분신의 총알 · 해바라기 씨) ── { id, x, y, vx, vy, r, left, pierce, damage, last }
 // big = 보스 · 우두머리에게 주는 배수
-function ctFly(state, list, dt, id, push, big = 1) {
+export function ctFly(state, list, dt, id, push, big = 1) {
   const boss = tlBoss(state);
   for (let i = list.length - 1; i >= 0; i--) {
     const shot = list[i];
@@ -51,7 +51,7 @@ function ctFly(state, list, dt, id, push, big = 1) {
 
 // range 안에서 가장 튼튼한 적 n마리(보스가 있으면 먼저)
 const ctTough = [];
-function ctStrongest(state, x, y, range, n) {
+export function ctStrongest(state, x, y, range, n) {
   ctTough.length = 0;
   for (const enemy of state.grid.query(x, y, range, ctNear)) if (tlLive(enemy) && dist2(enemy.x, enemy.y, x, y) < range * range) ctTough.push(enemy);
   ctTough.sort((a, b) => b.hp - a.hp || a.id - b.id);
@@ -59,7 +59,7 @@ function ctStrongest(state, x, y, range, n) {
   if (boss && dist2(boss.x, boss.y, x, y) < (range + 60) ** 2) ctTough.unshift(boss);
   return ctTough.slice(0, n);
 }
-const ctAim = (x, y, target) => Math.atan2(target.y - (target.kind === 'boss' || target.midboss ? 30 : 0) - y, target.x - x);
+export const ctAim = (x, y, target) => Math.atan2(target.y - (target.kind === 'boss' || target.midboss ? 30 : 0) - y, target.x - x);
 
 // 실 한 가닥에 닿은 적(바늘이 남긴 실 · 연줄): 틱마다 조금씩
 function ctThread(state, x0, y0, x1, y1, half, damage, cause, key, gap, slow) {
@@ -364,26 +364,6 @@ export const CHAR_RUN = Object.freeze({
       if (boss && dist2(boss.x, boss.y - 30, kite.x, kite.y) < (r + boss.radius) ** 2 && tlAgain(state, boss, kite.id, again)) damageBoss(state, damage * spec.boss, 'shot', 'kite');
       ctThread(state, player.x, player.y - 16, kite.x, kite.y, spec.lineR, damage * spec.line, 'kiteLine', -kite.id, again, 0);
     });
-  },
-  // 바위: 떼 위로 떨어진다
-  anvil(state, tools, level, dt) {
-    const spec = TOOL_SPEC.anvil;
-    const fx = ctFx(tools, 'anvil', () => ({ cd: 0.7 }));
-    if (!castReady(state, fx, dt)) return;
-    const { player } = state;
-    const r = tlLevel(spec.r, level) * ctArea(state, 'anvil');
-    const spots = [];
-    for (let i = 0; i < ctMany(state, 'anvil', spec.count, level); i++) {
-      const spot = tlCrowd(state, player.x, player.y, spec.look, r, spots);
-      if (!spot) break;
-      spots.push(spot);
-      castAdd(state, tools, { kind: 'anvil', weapon: 'anvil', x: Math.round(spot.x), y: Math.round(spot.y), at: state.t + spec.warn + i * 0.16, r, hit: false, damage: ctHit(state, 'anvil', level) });
-    }
-    if (!spots.length) {
-      fx.cd = 0.15;
-      return;
-    }
-    castFire(state, fx, tlLevel(spec.every, level), 'anvil');
   },
   // 충차: 떼 쪽으로 굴러가며 앞의 적을 밀고 가다가 끝에서 부서진다
   cart(state, tools, level, dt) {
@@ -822,15 +802,6 @@ export const CHAR_STEP = Object.freeze({
     const hits = tlBlast(state, item.x, item.y, item.r, item.damage, 'kite', 110, item.x, item.y, null, evoSpec(state, 'kite').boss);
     castHit(state, item, item.x, item.y, item.r, hits, { power: 0.5 });
     return true;
-  },
-  anvil(state, tools, item) {
-    if (!item.hit && state.t >= item.at) {
-      const spec = TOOL_SPEC.anvil;
-      item.hit = true;
-      const hits = castArea(state, item.x, item.y, item.r, item.r * 0.88, item.damage, 'anvil', { push: spec.push, stun: spec.stun, boss: spec.boss });
-      castHit(state, item, item.x, item.y, item.r, hits, { power: 1.2 });
-    }
-    return state.t > item.at + 0.42;
   },
   house(state, tools, item) {
     const evo = evoSpec(state, 'anvil');

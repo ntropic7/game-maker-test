@@ -5,6 +5,8 @@
 //   뒤끝: 무기마다 재료가 다르다(쇠 · 물 · 돌 · 불 · 유리)
 // 무기가 넷이라 소리가 겹친다: 자주 나는 것(기본 무기 · 속성)은 짧고 작게(pri 0), 진화의 큰 한 방은 pri 1, 필살만 2.
 // audio.js가 합성 기본기를 넘겨주고, 돌려받은 표를 SOUNDS에 펼친다
+import { newArmsSounds } from './newArmsSound.js';
+
 export function armorySounds({ tone, hiss, thump, vary, noteHz, penta, plip, canPlay, sidePan, duck, clock }) {
   const side = (detail, listenerX, k = 0.6) => sidePan(detail, listenerX) * k;
   // ── 재료 ──
@@ -50,8 +52,11 @@ export function armorySounds({ tone, hiss, thump, vary, noteHz, penta, plip, can
     return rec[0];
   };
 
+  const fresh = newArmsSounds({ tone, hiss, thump, vary, noteHz, snap, smack, boom, clang, swish, zap, rubble }); // v0.39 새 무기
+
   // ── 진화한 무기가 겨눈다 ──
   const START = {
+    ...fresh.start,
     cut: pan => { // 스르릉
       swish(700, 5200, 0.08, 0.36, pan);
       clang(2640, 0.02, 0.5, pan, 0.04);
@@ -136,6 +141,7 @@ export function armorySounds({ tone, hiss, thump, vary, noteHz, penta, plip, can
 
   // ── 맞는 순간 ──
   const HIT = {
+    ...fresh.hit,
     cut: (pan, detail) => {
       if (!detail.second) { // 베는 순간은 높고 짧게, 다 멈춘 뒤에 터진다
         snap(0.13, pan);
@@ -236,12 +242,6 @@ export function armorySounds({ tone, hiss, thump, vary, noteHz, penta, plip, can
       tone({ freq: vary(520, 0.08), to: 150, type: 'triangle', dur: 0.09, vol: 0.09, attack: 0.001, pan, pri: 0 });
       hiss({ dur: 0.16, vol: 0.09, type: 'bandpass', freq: 700, to: 2200, q: 0.9, attack: 0.02, pan, pri: 0 });
     },
-    anvil: pan => { // 바위: 쿵, 와르르
-      snap(0.08, pan);
-      thump(vary(112, 0.05), 36, 0.22, 0.34, 0, 1);
-      smack(0.8, pan);
-      rubble(0.1, pan);
-    },
     house: (pan, detail) => { // 태산: 두 번째는 땅이 울린다
       if (detail.second) hiss({ dur: 0.8, vol: 0.22, type: 'lowpass', freq: 1000, to: 120, attack: 0.01, trem: { rate: 13, depth: 0.5 }, pan, pri: 0 });
       else {
@@ -275,17 +275,14 @@ export function armorySounds({ tone, hiss, thump, vary, noteHz, penta, plip, can
     },
   };
   // 같은 소리가 겹쳐 뭉개지지 않게 종류마다 쉬는 시간(ms). 작은 것이 잇달아 떨어지는 것만 짧다
-  const HIT_GAP = { lava: 90, arrow: 70, drop: 60, post: 110, feather: 90, claw: 120, tide: 240, storm: 260 };
+  const HIT_GAP = { lava: 90, arrow: 70, drop: 60, post: 110, feather: 90, claw: 120, tide: 240, storm: 260, ...fresh.gap };
 
   // ── 기본 무기가 나갈 때 ──
   const THROW = {
+    ...fresh.cast,
     spray: pan => { // 파동: 슈웅
       hiss({ dur: 0.34, vol: 0.17, type: 'bandpass', freq: 380, to: 1700, q: 0.8, attack: 0.06, pan, pri: 0 });
       tone({ freq: 150, to: 74, type: 'sine', dur: 0.26, vol: 0.06, attack: 0.01, pan, pri: 0 });
-    },
-    top: pan => { // 톱날이 돈다
-      tone({ freq: 210, to: 330, type: 'sawtooth', dur: 0.3, vol: 0.034, attack: 0.05, filter: { type: 'bandpass', freq: 2400, q: 2 }, vib: { rate: 40, depth: 18 }, pan, pri: 0 });
-      clang(2900, 0.007, 0.25, pan);
     },
     boomerang: pan => hiss({ dur: 0.3, vol: 0.08, type: 'highpass', freq: 2600, to: 4200, attack: 0.03, trem: { rate: 24, depth: 0.85 }, pan, pri: 0 }),
     hoop: pan => { // 칼바퀴가 구른다
@@ -337,6 +334,13 @@ export function armorySounds({ tone, hiss, thump, vary, noteHz, penta, plip, can
       const id = THROW[detail?.id] ? detail.id : 'boomerang';
       if (!canPlay(`toolThrow:${id}`, id === 'spray' ? 420 : 300)) return;
       THROW[id](side(detail, listenerX, 0.4));
+    },
+    rigSet: (detail, listenerX) => { // 설치물이 펼쳐진다: 철컥
+      if (canPlay('rigSet', 160)) fresh.rig.set(side(detail, listenerX));
+    },
+    rigShot: (detail, listenerX) => {
+      const shot = fresh.rig[detail?.id];
+      if (shot && detail.id !== 'set' && canPlay(`rigShot:${detail.id}`, detail.id === 'pylon' ? 260 : 150)) shot(side(detail, listenerX));
     },
     toolPop: (detail, listenerX) => { // 중력구: 훅 빨아들였다가 쿵
       if (!canPlay('toolPop', 130)) return;

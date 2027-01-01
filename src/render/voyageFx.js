@@ -14,15 +14,16 @@ import { PEN_INK } from './pen.js';
 import { vmPoint } from './voyageMesh.js';
 import { VS_DECK } from './voyageShipArt.js';
 import { smHull } from './seaMobArt.js';
-import { SEA_DRIFT, SEA_TONES, drawSeaRock, drawSeaRockFoot, drawSeaWhirl } from './voyageSea.js';
+import { SEA_DRIFT, drawSeaRock, drawSeaRockFoot, drawSeaWhirl, seaLeg, seaTone } from './voyageSea.js';
 import { yardBoat, yardForget, yardFrame, yardPump, yardWarm, yardWarmBoat } from './voyageBake.js';
 import { createTurtleFx } from './turtleFx.js';
 import { createSeaMobFx } from './seaMobFx.js';
 import { createSeaFolk } from './seaFolkFx.js';
+import { createNightSeaFx } from './nightSeaFx.js';
 import { createVoyageBossFx } from './voyageBossFx.js';
 import { createVoyageGearFx } from './voyageGearFx.js';
 import { createVoyageLost } from './voyageLost.js';
-import { VQ_FLOTSAM, VQ_FOG, VQ_RAIN, VQ_RIPPLE, VQ_SCRAPS, VQ_SPLASH, vqFloat, vqFog, vqHotBall, vqInk, vqLace, vqRain, vqRipple, vqScrap, vqSign, vqSpit, vqSplash, vqSurge } from './voyageBits.js';
+import { VQ_FLOTSAM, VQ_FOG, VQ_RAIN, VQ_RIPPLE, VQ_SCRAPS, VQ_SPLASH, vqFlame, vqFloat, vqFog, vqHotBall, vqInk, vqLace, vqRain, vqRipple, vqScrap, vqSign, vqSpit, vqSplash, vqSurge } from './voyageBits.js';
 
 // 바다마다의 어둠: 등대 불빛이 보이려면 어두워야 하고, 몰려오는 떼가 보이려면 너무 어두우면 안 된다
 const VO_DARK = Object.freeze({ shoal: 0.42, reef: 0.38, graves: 0.46, fog: 0.36, glow: 0.52, whirl: 0.46, storm: 0.5, abyss: 0.56, dawn: 0 });
@@ -34,7 +35,8 @@ export function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
   let clock = 0;
   let seaX = 0;
   let seaY = 0;
-  let toneNow = 'shoal';
+  let toneNow = 'shoal'; // 물빛(구간.단계)
+  let legNow = 'shoal'; // 그 가운데 구간
   let kick = 0; // 내 배가 덜컹인 세기
   let fitAt = -9; // 쌍돛을 단 때
   let bolt = 0; // 번개가 비친 정도
@@ -46,6 +48,7 @@ export function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
   let drift = 0; // 새벽에 판이 멈춘 동안 물이 흐른 만큼(voyageWorld.js와 같은 셈)
   let darkNow = VO_DARK.shoal;
   let sailsNow = false;
+  let warmedStep = ''; // 이 단계에만 나오는 적을 구워 두었나
   const trail = []; // 내 배가 지나온 물길
   const scraps = []; // 튀는 널조각
   const splashes = [];
@@ -102,7 +105,7 @@ export function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
   }
   // 물에 잠긴 발치
   function wadeRing(x, y, r, alpha = 0.9) {
-    const C = SEA_TONES[toneNow] || SEA_TONES.shoal;
+    const C = seaTone(toneNow);
     const beat = 1 + Math.sin(clock * 3 + x) * 0.05;
     ctx.globalAlpha = 0.62 * alpha;
     ctx.fillStyle = C.lite;
@@ -122,6 +125,7 @@ export function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
   const turtle = createTurtleFx({ ctx, camera, particles, sprites, water });
   const mobs = createSeaMobFx({ ctx, camera, particles, sprites, water });
   const folk = createSeaFolk({ ctx, sprites, water });
+  const night = createNightSeaFx({ ctx, camera, water });
   const bosses = createVoyageBossFx({ ctx, camera, particles, stage, water });
   const gear = createVoyageGearFx({ ctx, camera, particles, water, mouth: turtle.mouth });
   const lost = createVoyageLost({ ctx, water });
@@ -133,10 +137,12 @@ export function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
     boltNext = 6;
     trailAt = null;
     sunrise = sailsNow = false;
-    toneNow = 'shoal';
+    toneNow = legNow = 'shoal';
     darkNow = VO_DARK.shoal;
     turtle.reset();
     mobs.reset();
+    night.reset();
+    warmedStep = '';
     bosses.reset();
     gear.reset();
     lost.reset();
@@ -156,7 +162,7 @@ export function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
       if (event.type === 'voyPart' && event.id === 'sails') fitAt = clock;
       return true;
     }
-    if (gear.handle(event) || mobs.handle(event, state)) return true;
+    if (gear.handle(event) || night.handle(event) || mobs.handle(event, state)) return true;
     const near = event.x === undefined || isOnScreen(camera, event.x, event.y, 160);
     switch (event.type) {
       case 'bankStart':
@@ -208,6 +214,8 @@ export function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
     seaX = voyage.seaX;
     seaY = voyage.seaY + drift;
     const leg = voyage.route && voyage.route.leg;
+    const { id: stepId } = stepInfo(state);
+    if (warmedStep !== stepId) { warmedStep = stepId; mobs.warmNight(stepId); }
     kick = Math.max(0, kick - dt * 4.2);
     const step = (list, fn) => { for (let i = list.length - 1; i >= 0; i--) { const item = list[i]; item.t += dt; if (item.t >= item.d) list.splice(i, 1); else if (fn) fn(item); } };
     step(splashes);
@@ -242,7 +250,7 @@ export function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
     // 바다마다의 하늘
     fogK += ((leg === 'fog' ? 1 : 0) - fogK) * Math.min(1, dt * 0.9);
     const rough = leg === 'storm' || (voyage.boss && voyage.boss.kind === 'imugi' && !voyage.boss.dead);
-    rainK += ((rough ? 1 : 0) - rainK) * Math.min(1, dt * 0.9);
+    rainK += ((rough ? 1 : stepId === 'wind' && !sunrise ? 0.86 : 0) - rainK) * Math.min(1, dt * 0.9);
     bolt = Math.max(0, bolt - dt * 3.4);
     if (rainK > 0.5) {
       boltNext -= dt;
@@ -256,6 +264,7 @@ export function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
     }
     turtle.update(dt, state);
     mobs.update(dt, state);
+    night.update(dt, state, stepId, toneNow, sunrise);
     bosses.update(dt, state);
     gear.update(dt, state);
     lost.update(dt);
@@ -291,7 +300,7 @@ export function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
         ctx.drawImage(vqLace(i + (side > 0 ? 2 : 0)), x - w, y - w * 0.8, w * 2, w * 1.6);
       }
     }
-    if (toneNow === 'glow') {
+    if (legNow === 'glow') {
       ctx.globalCompositeOperation = 'screen';
       const light = glowSprite('#3fe6ff');
       for (let i = 0; i < n; i += 3) {
@@ -330,7 +339,7 @@ export function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
   const VO_CELL = 196;
   const VO_ROW = 150;
   function eachFloat(fn) {
-    const list = VQ_FLOTSAM[sunrise ? 'dawn' : toneNow] || VQ_FLOTSAM.shoal;
+    const list = VQ_FLOTSAM[sunrise ? 'dawn' : legNow] || VQ_FLOTSAM.shoal;
     const left = camera.x - camera.viewW / 2 - 90 - seaX;
     const top = camera.y - camera.viewH / 2 - 90 - seaY;
     for (let row = Math.floor(top / VO_ROW), last = Math.ceil((top + camera.viewH + 180) / VO_ROW); row <= last; row++) {
@@ -406,6 +415,7 @@ export function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
     const { voyage } = state;
     if (!voyage) return;
     sunrise = Boolean(dawned);
+    if (!sunrise) night.drawSky();
     eachFloat((kind, x, y, seed) => {
       if (!VO_LOW[kind]) return;
       ctx.globalAlpha = kind === 'glow' ? 0.7 + 0.3 * Math.sin(clock * 1.6 + seed * 40) : 0.85;
@@ -427,6 +437,7 @@ export function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
     gear.drawUnder(state);
     turtle.drawUnder(state, sunrise ? 0 : level);
     gear.drawThorns();
+    night.drawFakes(state);
     folk.drawRopes(state);
     if (!lost.on) {
       drawTrail();
@@ -461,6 +472,7 @@ export function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
     const { voyage } = state;
     if (!voyage) return;
     turtle.headItem(push);
+    if (!sunrise) night.collect(push, state);
     for (const rock of voyage.rocks) {
       if (rock.kind === 'whirl' || rock.gone || !isOnScreen(camera, rock.x, rock.y, rock.r * 2 + 20)) continue;
       push(rock.kind === 'wreck' ? rock.y - 8 : rock.y + rock.r * 0.3, rock);
@@ -472,6 +484,7 @@ export function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
   function drawItem(item, state) {
     const { ref } = item;
     if (ref.turtle) { turtle.drawHead(state); return; }
+    if (ref.breaker) { night.drawWave(ref.breaker, toneNow); return; }
     if (ref.float) {
       const s = 0.72 + ref.seed * 0.4;
       ctx.save();
@@ -506,6 +519,36 @@ export function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
       return;
     }
     drawSeaRock(ctx, ref.x, ref.y, ref.r, ref.seed, toneNow);
+    if (ref.isle) drawSignalFire(ref);
+  }
+  // 섬에 갇힌 사람들이 피운 모닥불: 연기가 높이 올라 멀리서도 보인다
+  function drawSignalFire(isle) {
+    const x = isle.x + isle.r * 0.1;
+    const y = isle.y + isle.r * 0.44;
+    for (let i = 0; i < 10; i++) {
+      const q = (clock * 0.13 + i / 10) % 1;
+      const s = 9 + q * 34;
+      ctx.globalAlpha = Math.min(1, q * 8) * (1 - q * 0.75) * 0.9;
+      ctx.drawImage(vxPuffFrames('#b9b3c4')[Math.min(5, Math.floor(q * 6))], x - s + Math.sin(q * 7 + i) * (4 + q * 12) + q * 30, y - 26 - q * 210 - s, s * 2, s * 2);
+    }
+    ctx.globalAlpha = 1;
+    for (const [grow, color] of [[2.4, PEN_INK], [0, '#c9ae82'], [-4, '#e2cda2']]) { // 모래톱
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.ellipse(x, y + 5, 31 + grow, 11 + grow * 0.8, 0, 0, TAU);
+      ctx.fill();
+    }
+    ctx.lineCap = 'round';
+    for (const [color, w] of [[PEN_INK, 8], ['#9c6238', 4.6]]) {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = w;
+      ctx.beginPath();
+      ctx.moveTo(x - 13, y + 4); ctx.lineTo(x + 11, y - 5);
+      ctx.moveTo(x + 13, y + 4); ctx.lineTo(x - 11, y - 5);
+      ctx.stroke();
+    }
+    const h = 1 + Math.sin(clock * 9 + isle.x) * 0.06;
+    ctx.drawImage(vqFlame(Math.floor(clock * 11)), x - 21, y - 2 - 52 * h, 42, 60 * h);
   }
   // 바다의 사람(떠 있는 사람 · 줄에 매달린 사람)
   const drawFolk = (who, state, towed) => { if (towed) folk.drawTowed(who, state, clock); else folk.drawFloat(who, state, clock); };
@@ -580,7 +623,7 @@ export function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
       const y = atY(s);
       if (!isOnScreen(camera, x, y, 70)) continue;
       ctx.globalAlpha = 0.95;
-      ctx.drawImage(vqSplash(Math.floor((s.t / s.d) * VQ_SPLASH), toneNow === 'glow' ? '#5fd8ec' : '#8cc6da'), x - 48 * s.s, y - 86 * s.s, 96 * s.s, 120 * s.s);
+      ctx.drawImage(vqSplash(Math.floor((s.t / s.d) * VQ_SPLASH), legNow === 'glow' ? '#5fd8ec' : '#8cc6da'), x - 48 * s.s, y - 86 * s.s, 96 * s.s, 120 * s.s);
     }
     ctx.globalAlpha = 1;
   }
@@ -651,6 +694,7 @@ export function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
   }
   // 떼가 몰려오는 쪽을 가리키는 꺾쇠(등대 쪽으로 밀려온다)와 적의 빨간 예고
   function drawTele(state, blinkOn) {
+    night.drawTele(state, blinkOn);
     mobs.drawTele(state, blinkOn);
     eachFront((x, y, a, k, f) => {
       ctx.save();
@@ -684,15 +728,17 @@ export function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
     if (!sunrise) turtle.addLights(lighting, state, level);
     if (stepInfo(state).id !== 'dim') lighting.add(player.x, player.y - 10, 176, 1, '#ffd9a0', 0.16); // 깜깜한 밤의 등불은 renderer가 stepFx.sight만큼만 비춘다
     mobs.addLights(lighting, state);
+    if (!sunrise) night.addLights(lighting, state);
     folk.addLights(lighting, state);
     gear.addLights(lighting, state);
     for (const b of blasts) if (b.t >= 0) lighting.add(b.x, b.y, b.r * 2, 1 - b.t / b.d, b.color === 'foe' ? '#ff6a4a' : '#ffc060', 0.3 * (1 - b.t / b.d));
     for (const shot of state.enemyShots) if (shot.sea) lighting.add(shot.x, shot.y, 42, 0.8);
+    for (const rock of voyage.rocks) if (rock.isle && !rock.gone) lighting.add(rock.x, rock.y, 190, 0.9, '#ff9a4a', 0.2);
     eachFloat((kind, x, y) => { if (kind === 'glow') lighting.add(x, y, 90, 0.6, '#4fe8ff', 0.16); });
   }
 
   function dark(state) {
-    const want = (VO_DARK[toneNow] ?? 0.4) + (state && stepInfo(state).id === 'dim' && !sunrise ? 0.2 : 0);
+    const want = (VO_DARK[legNow] ?? 0.4) + (state && stepInfo(state).id === 'dim' && !sunrise ? 0.2 : 0);
     darkNow += (want - darkNow) * 0.03;
     return darkNow * (1 - bolt * 0.7);
   }
@@ -723,11 +769,11 @@ export function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
     reset, warm, handle, update, dark, drawGhost, drawUnder, drawDawn, collect, drawItem, drawFolk, wade, drawSail, addLights, drawOverDark, drawFx, drawShots, drawTele,
     bosses, geyser,
     drawLamp: state => { if (!sunrise) turtle.drawLamp(state); },
-    drawEnemy: mobs.drawEnemy,
+    drawEnemy: foe => (foe.phase === 'fake' ? (folk.drawFake(foe, clock), true) : mobs.drawEnemy(foe)),
     drawTub: tub => folk.drawTub(tub.x, tub.y, 0.92, tub, clock, { pose: 'cheer', lamp: true, tilt: tub.tilt }), // 새벽에 등대 둘레로 모인 사람
     drawFish: mobs.drawFish,
     get tone() { return toneNow; },
-    set tone(v) { toneNow = v; },
+    set tone(v) { if (v !== toneNow) { toneNow = v; legNow = seaLeg(v); night.drop(v); } },
     behindHead: turtle.behindHead,
     pump: yardPump,
   };

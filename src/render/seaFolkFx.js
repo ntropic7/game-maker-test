@@ -61,6 +61,10 @@ export function createSeaFolk({ ctx, sprites, water }) {
     const lured = who.lured ? Math.sin(clock * 7) * 0.05 : 0;
     drawTub(who.x, who.y + bob, 0.9, who, clock, { pose: wave ? 'cheer' : 'idle', lamp: true, tilt: Math.sin(clock * 1.4 + who.id) * 0.06 + lured });
   }
+  // 사람인 척하는 꼬마아귀(core/voyageNight.js): 등불이 푸르스름하고 손을 흔들지 않는다
+  function drawFake(foe, clock) {
+    drawTub(foe.x, foe.y + Math.sin(clock * 1.9 + (foe.bob || 0)) * 1.2, 0.9, foe, clock * 0.25, { pose: 'idle', lamp: false, tilt: 0 });
+  }
   // 줄에 매달린 사람
   function drawTowed(who, state, clock) {
     const bob = Math.sin(clock * 2.6 + who.id) * 1.5;
@@ -113,9 +117,16 @@ export function createSeaFolk({ ctx, sprites, water }) {
       ctx.globalAlpha = 0.8;
       ctx.drawImage(g, who.x + side * 6 - r, who.y - 22 - r, r * 2, r * 2);
     }
+    const green = glow('#a8ff7a');
+    for (const foe of state.enemies) {
+      if (foe.phase !== 'fake' || foe.dead) continue;
+      const r = 15 + 2 * Math.sin(clock * 3 + foe.id);
+      ctx.globalAlpha = 0.9;
+      ctx.drawImage(green, foe.x + 9 - r, foe.y - 25 - r, r * 2, r * 2);
+    }
     ctx.globalCompositeOperation = 'source-over';
     ctx.globalAlpha = 1;
   }
 
-  return { warm, drawFloat, drawTowed, drawRopes, drawTub, wadeBox, addLights, drawOver };
+  return { warm, drawFloat, drawFake, drawTowed, drawRopes, drawTub, wadeBox, addLights, drawOver };
 }

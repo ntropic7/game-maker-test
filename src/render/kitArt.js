@@ -3,6 +3,7 @@
 import { clamp, lerp, easeOutCubic } from '../core/math.js';
 import { afChain, afFireField, afFrostRing } from './afflictArt.js';
 import { AS_BASE, AS_EVO } from './armoryScenes.js';
+import { NS_BASE, NS_EVO } from './newArmsScenes.js';
 import { avCyclone, avNova, avRoar } from './armoryVfx.js';
 import { eaLoop } from './emberArt.js';
 import { kaBack, kaFoes, kaHero } from './kitStage.js';
@@ -11,7 +12,8 @@ import { taBomb, taPool } from './toolArt.js';
 const ka05 = (g, x, y, draw) => { g.save(); g.translate(x, y); g.scale(0.5, 0.5); draw(); g.restore(); };
 
 const KA_SCENES = {
-  ...AS_BASE, // 무기 28종
+  ...AS_BASE, // 무기(armoryScenes.js)
+  ...NS_BASE, // v0.39 새 무기(newArmsScenes.js)
   // ── 속성 혼자 있을 때(판 안 toolFx.js와 같은 그림을 절반으로) ──
   'el-thunder'(g, time, char) { // 하늘에서 떨어져 옆으로 튄다
     const t = eaLoop(time, 1.7);
@@ -83,14 +85,16 @@ const KA_SCENES = {
   },
 };
 const KA_STILL = Object.freeze({
-  swatter: 0.5, coil: 0.68, spray: 0.7, top: 0.62, boomerang: 0.5, hoop: 0.6, flail: 0.62, gong: 0.56, bubble: 1, landmine: 1.12, firefly: 0.52, orbit: 0.42, meteor: 0.66,
-  split: 0.36, scatter: 0.34, snipe: 0.6, pong: 0.6, twin: 0.42, silk: 1.7, blaze: 0.9, needle: 0.36, lasso: 0.8, kite: 0.9, turret: 0.5, totem: 0.52, scarecrow: 1.1, anvil: 0.76, cart: 0.7,
+  swatter: 0.5, coil: 0.68, spray: 0.7, boomerang: 0.5, hoop: 0.6, flail: 0.62, gong: 0.56, bubble: 1, landmine: 1.12, firefly: 0.52, orbit: 0.42, meteor: 0.66,
+  split: 0.36, scatter: 0.34, snipe: 0.6, pong: 0.6, twin: 0.42, silk: 1.7, blaze: 0.9, needle: 0.36, lasso: 0.8, kite: 0.9, turret: 0.5, totem: 0.52, scarecrow: 1.1, cart: 0.7,
+  gatling: 0.62, ringshot: 0.72, grenade: 0.8, scissors: 0.36, anvil: 0.62, top: 0.7, ballista: 0.6, pylon: 0.46, spikes: 0.84, flamer: 0.5, lamp: 0.16,
   'el-thunder': 0.68, 'el-flame': 0.9, 'el-frost': 0.6, 'el-venom': 1.6, 'el-gust': 1, 'el-blast': 0.86,
 });
 // 진화한 무기의 멈춘 그림(새 모습이 가장 잘 보이는 때)
 const KA_STILL_EVO = Object.freeze({
   swatter: 0.68, coil: 0.42, spray: 0.8, top: 0.9, boomerang: 0.5, hoop: 0.8, flail: 0.7, gong: 0.86, bubble: 0.9, landmine: 0.86, firefly: 0.72, orbit: 0.9, meteor: 0.82,
   split: 0.8, scatter: 0.78, snipe: 0.8, pong: 0.9, twin: 0.58, silk: 1.6, blaze: 0.92, needle: 0.9, lasso: 0.72, kite: 0.55, turret: 0.5, totem: 1.05, scarecrow: 0.72, anvil: 0.72, cart: 0.86,
+  gatling: 0.9, ringshot: 0.86, grenade: 0.84, scissors: 0.66, ballista: 0.66, pylon: 0.95, spikes: 1.36, flamer: 0.9, lamp: 0.8,
 });
 const kaStill = (id, el) => (el && KA_STILL_EVO[id]) || KA_STILL[id] || 0.5;
 export const kaHas = id => Boolean(KA_SCENES[id]);
@@ -99,7 +103,7 @@ export const kaStart = (id, el = null) => kaStill(id, el) - 0.12;
 
 // (0, 0)~(size, size)에 그림 한 장. id = 무기 id 또는 'el-<속성>', el = 진화한 속성. t = 초(null이면 멈춘 그림)
 export function kaDraw(g, id, size, t = null, char = 'pio', el = null) {
-  const scene = (el && AS_EVO[id]) || KA_SCENES[id];
+  const scene = (el && (AS_EVO[id] || NS_EVO[id])) || KA_SCENES[id];
   if (!scene) return false;
   g.save();
   g.beginPath();

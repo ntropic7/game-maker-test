@@ -11,9 +11,10 @@ function interpLists(state) {
 }
 // v0.31 용의 마디 · 해와 달 · 나타났다 사라지는 공격(casts) · 캐릭터 무기까지
 function interpTools(tools) {
-  const { scatter, snipe, pong, twin, needle, kite } = tools;
+  const { scatter, snipe, pong, twin, needle, kite, gatling, gatlingEvo, ringshot, ballista } = tools;
   return [tools.top.list, tools.boomerang.list, tools.hoop.list, tools.flail.balls, tools.bubble.list, tools.spray.list, tools.casts, tools.coil.dragon && tools.coil.dragon.seg, tools.sky && tools.sky.list,
-    scatter && scatter.list, snipe && snipe.spears, pong && pong.list, pong && pong.table && pong.table.posts, twin && twin.list, twin && twin.shots, needle && needle.list, kite && kite.list];
+    scatter && scatter.list, snipe && snipe.spears, pong && pong.list, pong && pong.table && pong.table.posts, twin && twin.list, twin && twin.shots, needle && needle.list, kite && kite.list,
+    gatling && gatling.list, gatlingEvo && gatlingEvo.list, ringshot && ringshot.list, ballista && ballista.bolts]; // v0.39 빛탄 · 쇠뇌의 화살(세워 둔 것은 움직이지 않는다)
 }
 
 function interpSingles(state) {

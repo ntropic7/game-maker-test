@@ -1,7 +1,7 @@
 // v0.36 시험장 화면(오너 테스트 #13): 판 그림(캔버스) 위에 위쪽 이름 줄과 아래쪽 고르는 판만 얹는다. 무기 · 속성 · 모습을 누르면 그 자리에서 바뀐다.
 // 여기는 그리기와 누르기만 한다. 판은 core/arena.js, 바꿔 끼우는 일은 main.js(onArena).
 import { GROWTH_COPY } from '../core/growthCopy.js';
-import { EVO_AWAKE, KIT_ELEMENTS, KIT_ELEMENT_BY_ID, KIT_EVOLVED, KIT_SHARED, KIT_WEAPONS, KIT_WEAPON_BY_ID, fusedName, kitForgeIds } from '../core/kit.js';
+import { EVO_AWAKE, KIT_ELEMENTS, KIT_ELEMENT_BY_ID, KIT_EVOLVED, KIT_WEAPONS, KIT_WEAPON_BY_ID, fusedName, kitForgeIds } from '../core/kit.js';
 import { forgeLook } from '../core/items.js';
 import { forgeWeapons } from '../growth.js';
 import { uiCount, uiEsc, uiShardIcon } from './bag.js';
@@ -11,13 +11,12 @@ import { uiKitIcon } from './kitCards.js';
 import { UI_CHARS } from './result.js';
 
 const UI_ARN_STARS = [0, 3, 5]; // 기본 · 은빛 · 흑금
-export const uiArenaGroup = weapon => { const def = KIT_WEAPON_BY_ID[weapon]; return def && def.chars ? def.chars[0] : 'common'; };
-const uiArenaIds = group => (group === 'common' ? KIT_SHARED : kitForgeIds(group).filter(id => KIT_WEAPON_BY_ID[id] && !KIT_SHARED.includes(id)));
+export const uiArenaGroup = weapon => (KIT_WEAPON_BY_ID[weapon] ? KIT_WEAPON_BY_ID[weapon].chars[0] : 'pio');
+const uiArenaIds = group => kitForgeIds(group).filter(id => KIT_WEAPON_BY_ID[id]); // 전설은 시험장에 없다
 export const uiArenaName = pick => (pick.el ? fusedName(pick.weapon, pick.el) : KIT_WEAPON_BY_ID[pick.weapon].name);
 // 아직 안 산 무기의 값(산 무기 · 처음부터 있는 무기는 null)
 function uiArenaCost(profile, weapon) {
-  const char = (KIT_WEAPON_BY_ID[weapon].chars || ['pio'])[0];
-  const entry = forgeWeapons(profile, char).find(item => item.id === weapon);
+  const entry = forgeWeapons(profile, KIT_WEAPON_BY_ID[weapon].chars[0]).find(item => item.id === weapon);
   return entry && entry.state === 'sale' ? entry.cost : null;
 }
 
@@ -42,7 +41,7 @@ export function uiArenaMount(root, profile, first, on) {
     <div class="arn-panel">
       <p class="arn-line" id="arena-line"></p>
       <div class="arn-row">
-        <div class="arn-tabs" role="group" aria-label="${uiEsc(A.weapons)}">${UI_FORGE_GROUPS.map(id => { const c = UI_CHARS.find(item => item.id === id); return `<button class="arn-tab" id="arena-tab-${id}" type="button" data-arn-tab="${id}" aria-label="${uiEsc(c ? c.name : GROWTH_COPY.trainTabs.common)}">${c ? uiCharFace(c.exp || 'pio') : `<span aria-hidden="true">${uiEsc(GROWTH_COPY.trainTabs.common)}</span>`}</button>`; }).join('')}</div>
+        <div class="arn-tabs" role="group" aria-label="${uiEsc(A.weapons)}">${UI_FORGE_GROUPS.map(id => { const c = UI_CHARS.find(item => item.id === id); return `<button class="arn-tab" id="arena-tab-${id}" type="button" data-arn-tab="${id}" aria-label="${uiEsc(c.name)}">${uiCharFace(c.exp || 'pio')}</button>`; }).join('')}</div>
         <div class="arn-stars" role="group" aria-label="${uiEsc(GROWTH_COPY.forge.up)}" id="arena-stars"></div>
       </div>
       <ul class="arn-list" id="arena-list"></ul>

@@ -114,13 +114,71 @@ export function ttLogo(canvas) {
   document.fonts?.load?.('800 58px Afterlight', '새벽빛구조대').then(bake, () => {});
 }
 
+// ── v0.39 고른 단계의 하늘(오너 테스트 #15 "몰랐는데 내가 2단계더라?"): 2 빗줄기와 번개 · 3 보랏빛에 떨어지는 별 · 4 먹물 같은 어둠 · 5 붉은 달밤 ──
+// 구워 둔 풍경에 색을 곱하고 그 위에 날씨를 그린다. 등대 불빛과 주인공은 이 위에 그려서 물들지 않는다
+const TT_SKY = Object.freeze({ wind: ['#71888c', 0.94], star: ['#8a72f0', 0.86], dim: ['#2b3140', 0.95], moon: ['#e84a62', 0.9] });
+const ttRand = (i, k) => { const q = Math.sin(i * 127.1 + k * 311.7) * 43758.5453; return q - Math.floor(q); };
+function ttSky(g, w, h, feet, t, id) {
+  const look = TT_SKY[id];
+  if (!look) return;
+  g.save();
+  g.globalCompositeOperation = 'multiply';
+  g.globalAlpha = look[1];
+  g.fillStyle = look[0];
+  g.fillRect(0, 0, w, h);
+  g.restore();
+  g.save();
+  g.lineCap = 'round';
+  if (id === 'wind') {
+    for (let pass = 0; pass < 2; pass++) { // 먼 비는 가늘고 느리게, 가까운 비는 굵고 빠르게
+      g.strokeStyle = pass ? 'rgba(222,238,246,0.5)' : 'rgba(190,212,224,0.3)';
+      g.lineWidth = pass ? 1.7 : 1;
+      g.beginPath();
+      for (let i = 0; i < 34; i++) {
+        const long = (pass ? 26 : 15) + ttRand(i, 3) * 16;
+        const y = ((ttRand(i, 1) + t * (pass ? 1.5 : 1) * (0.8 + 0.4 * ttRand(i, 2))) % 1) * (feet + 60) - 30;
+        const x = ((ttRand(i, 4 + pass) * 1.3 - (y / (feet + 60)) * 0.24 + 1) % 1.1) * w;
+        g.moveTo(x, y);
+        g.lineTo(x - long * 0.3, y + long);
+      }
+      g.stroke();
+    }
+    const q = t % 6.4;
+    const flash = q < 0.1 ? 1 : q > 0.18 && q < 0.26 ? 0.55 : 0;
+    if (flash) { g.globalAlpha = 0.3 * flash; g.fillStyle = '#e6f0ff'; g.fillRect(0, 0, w, h); }
+  } else if (id === 'star') {
+    for (let i = 0; i < 5; i++) {
+      const k = (t * 0.34 + i * 0.21) % 1;
+      if (k > 0.4) continue;
+      const u = k / 0.4;
+      const round = Math.floor(t * 0.34 + i * 0.21);
+      const x = (0.25 + 0.85 * ttRand(i, round)) * w - u * w * 0.34;
+      const y = (0.04 + 0.3 * ttRand(i + 9, round)) * feet + u * feet * 0.46;
+      const fade = Math.sin(u * Math.PI);
+      const tail = g.createLinearGradient(x, y, x + w * 0.16, y - feet * 0.215);
+      tail.addColorStop(0, `rgba(255,246,214,${0.95 * fade})`);
+      tail.addColorStop(1, 'rgba(190,165,255,0)');
+      g.strokeStyle = tail;
+      g.lineWidth = 3.4;
+      g.beginPath();
+      g.moveTo(x, y);
+      g.lineTo(x + w * 0.16, y - feet * 0.215);
+      g.stroke();
+      g.globalAlpha = fade;
+      g.drawImage(glowSprite('#fff0c0'), x - 9, y - 9, 18, 18);
+      g.globalAlpha = 1;
+    }
+  }
+  g.restore();
+}
+
 // 쉬는 틈에 한 토막씩 한다(없는 브라우저는 잠깐 뒤에)
 const ttRest = work => (typeof globalThis.requestIdleCallback === 'function' ? globalThis.requestIdleCallback(work, { timeout: 3000 }) : setTimeout(work, 400));
 
 // canvas는 시작 화면을 덮고(같은 스크롤 안), stage는 주인공이 설 칸. char()는 지금 고른 캐릭터 id, lit()은 켜진 창문 수(0~16),
 // asleep()이 참이면(마을 화면이 덮고 있을 때) 그리지 않는다
 // night()는 지금 고른 마을: 바뀌면 풍경과 보스 그림자를 그 마을 것으로 바꾼다. towns()는 고를 수 있는 마을들: 쉬는 틈에 미리 구워 둔다
-export function ttMount({ canvas, stage, char, night = () => 'orchard', towns = () => [], lit = () => 0, asleep = () => false, reducedMotion = false }) {
+export function ttMount({ canvas, stage, char, night = () => 'orchard', step = () => 'calm', towns = () => [], lit = () => 0, asleep = () => false, reducedMotion = false }) {
   let raf = 0;
   let stopped = false;
   let last = -1;
@@ -249,6 +307,7 @@ export function ttMount({ canvas, stage, char, night = () => 'orchard', towns = 
     g.drawImage(S.titan.glow, 0, breathe, S.w, th);
     g.restore();
     g.drawImage(S.front, 0, 0, S.w, S.h);
+    ttSky(g, S.w, S.h, S.feet, t, step());
     // 등대 빛줄기 둘과 등실의 불
     const L = S.lamp;
     g.save();

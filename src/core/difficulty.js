@@ -4,6 +4,7 @@
 import { DIFFICULTY, EMBER_NIGHT, LIGHTHOUSE, MISSION, RANK, STAGE_STEPS } from './config.js';
 import { itemChar } from './items.js';
 import { KIT_NIGHT, kitVillage } from './kit.js';
+import { VOYAGE } from './voyageTable.js';
 
 // v0.27 스테이지 단계(1~5). 5단계 붉은 달 밤 = 옛 깊은 밤(difficulty 'deep')이라 아래 값이 그대로 쓰인다.
 export function stepInfo(state) {
@@ -64,7 +65,8 @@ export function deepGnawerExtra(state) {
 }
 
 // 등대에 데려오면 하트가 차는 인원(0 = 안 찬다)
-export const healMinOf = state => stepInfo(state).healMin;
+export const healMinAt = (village, step) => (village === 'shore' ? VOYAGE.healMin : STAGE_STEPS.map(row => row.healMin))[step - 1];
+export const healMinOf = state => healMinAt(state.night?.id, stepInfo(state).n);
 // 주민 n명을 데려가면 차는 하트 수
 export function healFor(state, n) {
   const need = healMinOf(state);

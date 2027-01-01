@@ -2,7 +2,7 @@
 // AI_BASE = 진화 전(대장간 모습 look 0~2), AI_EVO = 진화 뒤(속성 색 color, t = 움직이는 때).
 import { TAU } from '../core/math.js';
 import { afChain } from './afflictArt.js';
-import { arPut } from './armoryArt.js';
+import { arPlate, arPut } from './armoryArt.js';
 import { avBeam, avClaw, avCut, avCyclone, avHole, avMagic, avNova, avTrail, avWave } from './armoryVfx.js';
 import { caDragon, caFireball, caVent } from './castArt.js';
 import { chAurora, chSpiritPut } from './charArt.js';
@@ -10,39 +10,26 @@ import { eaGlow } from './emberArt.js';
 import { figDrawPerson } from './figureArt.js';
 import { hsPut } from './heroSheet.js';
 import { hvBed, hvConstellation, hvCord, hvNet, hvTurret } from './heroVfx.js';
+import { NI_BASE, NI_EVO } from './newArmsIcon.js';
 import { VX_FORGED, vxPalette } from './vfxArt.js';
 
 const aiIn = (g, x, y, s, draw) => { g.save(); g.translate(x, y); g.scale(s, s); draw(); g.restore(); };
 const aiFan = (g, x, y, far, r, list, look, id = 'bullet') => { for (const a of list) arPut(g, id, x + Math.cos(a) * far, y + Math.sin(a) * far, r, a, aiC(look), look); };
 
 const aiC = (look = 0) => VX_FORGED[look]; // 벼린 모습의 빛(0 그대로 · 1 은빛 · 2 흑금)
-// 빛으로만 된 무기(수호진 · 파동 · 장판)는 밝은 바탕(가방 줄의 폭주 노랑 · 카드의 흰 칸)에서 사라진다: 어두운 판을 깐다
-function aiPlate(g) {
-  const dark = g.createRadialGradient(32, 27, 4, 32, 32, 30);
-  dark.addColorStop(0, '#4a4783');
-  dark.addColorStop(1, '#1f1c42');
-  g.fillStyle = dark;
-  g.beginPath();
-  g.arc(32, 32, 29.5, 0, TAU);
-  g.fill();
-  g.strokeStyle = '#0e0a20';
-  g.lineWidth = 2.4;
-  g.stroke();
-}
 export const AI_BASE = Object.freeze({
-  // ── 함께 쓰는 무기 ──
+  ...NI_BASE, // v0.39 새 무기(newArmsIcon.js)
   swatter: (g, look) => arPut(g, 'swatter', 32, 32, 30, -0.79, aiC(look), look),
   coil(g, look) {
-    aiPlate(g);
+    arPlate(g);
     if (look) eaGlow(g, vxPalette(aiC(look))[2], 32, 32, 30, 0.5);
     for (let i = 0; i < 2; i++) aiIn(g, 32, 32, 0.29, () => avMagic(g, 0, 0, 92, 0.4, aiC(look), 1, 0.3));
   },
   spray(g, look) {
-    aiPlate(g);
+    arPlate(g);
     aiIn(g, 30, 33, 0.3, () => avWave(g, -28, 0, -0.35, 62, 70, aiC(look), 0.7, false, 0.1));
     aiIn(g, 32, 33, 0.3, () => avWave(g, 42, -14, -0.35, 88, 92, aiC(look), 1, false, 0.5));
   },
-  top: (g, look) => arPut(g, 'top', 32, 32, 27, 0.2, aiC(look), look),
   boomerang: (g, look) => arPut(g, 'boomerang', 32, 32, 28, 0.35, aiC(look), look),
   hoop: (g, look) => arPut(g, 'hoop', 32, 32, 27, 0.2, aiC(look), look),
   flail: (g, look) => arPut(g, 'flail', 33, 32, 28, 0.2, aiC(look), look),
@@ -79,7 +66,7 @@ export const AI_BASE = Object.freeze({
   },
   // ── 다올 ──
   blaze(g, look) {
-    aiPlate(g);
+    arPlate(g);
     hvBed(g, 32, 32, 26, 0.2, aiC(look), 1, look);
   },
   needle(g, look) {
@@ -92,7 +79,6 @@ export const AI_BASE = Object.freeze({
   turret: (g, look) => hvTurret(g, 30, 56, 23, -0.42, 0, aiC(look), look),
   totem: (g, look) => arPut(g, 'totem', 32, 32, 19.5, 0, aiC(look), look),
   scarecrow: (g, look) => arPut(g, 'knight', 32, 32, 22.5, 0, aiC(look), look),
-  anvil: (g, look) => arPut(g, 'boulder', 32, 32, 27, 0, aiC(look), look),
   cart: (g, look) => arPut(g, 'ram', 32, 32, 23, -0.4, aiC(look), look),
 });
 
@@ -108,6 +94,7 @@ const AI_DRAGON = (() => { // 똬리를 튼 용: 머리(오른쪽 위) → 가�
 const AI_STARS = Object.freeze(Array.from({ length: 5 }, (_, i) => Object.freeze({ x: 32 + Math.cos(-Math.PI / 2 + (i / 5) * TAU) * 23, y: 33 + Math.sin(-Math.PI / 2 + (i / 5) * TAU) * 23 })));
 
 export const AI_EVO = Object.freeze({
+  ...NI_EVO,
   swatter(g, t, c, look) {
     avCut(g, 32, 32, -0.79, 82, 9, 0.24, c);
     arPut(g, 'swatter', 36, 28, 22, -0.79, c, look);

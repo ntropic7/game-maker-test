@@ -5,10 +5,11 @@
 // 켜는 법: startNight({ draft: { open: [무기 id…], avoid: [지난 판 첫 창 id…] } }). 없으면 v0.27 규칙 그대로다.
 import { PIO_WEAPONS, DAOL_WEAPONS, BUILDER, THREAD, PLAYER } from './config.js';
 
-export const KIT_WEAPON_SLOTS = 4; // 기본 무기 말고 네 칸
+export const KIT_WEAPON_SLOTS = 4; // 기본 무기 말고 네 칸(v0.39 처음에는 KIT_SLOT_FROM칸만 열려 있다)
+export const KIT_SLOT_FROM = 2; // 처음 열린 무기 칸. 보스를 쓰러뜨릴 때마다 하나씩 열린다(오너 테스트 #15 "거의 첫보스전에 다모아서 의미가없는듯")
 export const KIT_ELEMENT_SLOTS = 2;
-export const KIT_GEAR_SLOTS = 3;
-export const KIT_VILLAGE_SLOTS = 3;
+export const KIT_GEAR_SLOTS = 4; // v0.39 세 장의 종류가 늘 달라서 장비와 마을이 전보다 자주 나온다: 칸을 하나씩 늘려 고를 것이 바닥나지 않게 한다
+export const KIT_VILLAGE_SLOTS = 4;
 export const KIT_WEAPON_MAX = 5;
 export const KIT_ELEMENT_MAX = 3;
 
@@ -20,8 +21,8 @@ export const TOOL_SPEC = Object.freeze({
   coil: Object.freeze({ damage: [19, 26, 34, 43, 52], radius: [146, 148, 150, 152, 154], tick: 0.76, push: 46, slow: 0.86 }),
   // 파동: 떼 쪽으로 초승달 물결이 밀려간다. 갈수록 넓어지고(half → half × grow) 닿은 적을 밀어낸다
   spray: Object.freeze({ damage: [13, 17, 20, 24, 30], count: [1, 1, 2, 2, 3], every: [1.35, 1.3, 1.3, 1.25, 1.15], range: [240, 255, 272, 295, 320], half: [40, 44, 48, 54, 62], grow: 1.5, speed: 440, gap: 0.16, fan: 0.26, push: 200, look: 270 }),
-  // 톱날: 화면 안에 늘 돌아다닌다. 적과 화면 끝에 부딪혀 튕긴다(한 번 튕기면 plough초 동안은 닿는 적을 뚫고 간다). seek초 헛돌면 적 쪽으로 튼다
-  top: Object.freeze({ damage: [74, 82, 96, 102, 110], count: [1, 2, 2, 3, 4], speed: [420, 425, 430, 435, 440], r: 27, again: 0.3, plough: 0.24, seek: 0.24, halfW: 170, halfH: 250, knock: 5, bossScale: 0.55 }),
+  // 풍차(도담): 떼 쪽에 세우면 바람으로 적을 끌어당겨 날개로 벤다. v0.39 전에는 저 혼자 튕겨 다니는 톱날이었다(설치형 도담에게 맞게 땅에 세운다)
+  top: Object.freeze({ damage: [7, 8, 9, 10, 11], r: [72, 76, 80, 86, 94], max: [1, 1, 2, 2, 3], every: [4, 4, 3.6, 3.6, 3.2], life: 12, tick: 0.4, pull: 1.6, force: 70, toss: 150, push: 40, boss: 2.2 }),
   // 수리검: 멀리 갔다가 내게 돌아온다. 오가며 모두 꿰뚫는다
   boomerang: Object.freeze({ damage: [22, 28, 34, 42, 52], count: [1, 1, 2, 2, 3], every: [1.25, 1.25, 1.25, 1.25, 1.25], far: [270, 272, 274, 276, 280], r: [22, 22, 23, 23, 24], speed: 330, look: 320, again: 0.3, knock: 4 }),
   // 칼바퀴: 걷는 쪽으로 굴러가며 모두 뚫는다
@@ -54,10 +55,29 @@ export const TOOL_SPEC = Object.freeze({
   lasso: Object.freeze({ damage: [36, 46, 60, 77, 98], r: [66, 72, 80, 88, 98], count: [1, 1, 1, 2, 2], every: [2.1, 2, 1.85, 1.8, 1.65], look: 260, fly: 0.24, pull: 0.42, to: 20, stun: 0.35, boss: 1.8 }),
   // 연(다올): 실에 매달려 날면서 떼를 덮친다. 연줄에 닿은 적도 line배로 다친다
   kite: Object.freeze({ damage: [15, 18, 21, 25, 30], count: [1, 1, 2, 2, 3], len: [145, 158, 172, 188, 208], r: [23, 25, 27, 30, 34], speed: 330, turn: 5.4, again: 0.4, line: 0.3, lineR: 8, push: 130, boss: 1.6 }),
-  // 모루(도담): 떼 위로 떨어진다
-  anvil: Object.freeze({ damage: [44, 56, 72, 84, 102], r: [50, 54, 58, 63, 69], count: [1, 1, 1, 2, 2], every: [2.5, 2.3, 2.15, 2.15, 1.95], look: 250, warn: 0.34, stun: 0.45, push: 120, boss: 1.8 }),
+  // 투석기(도담): 세워 두면 떼를 골라 바위를 던진다. v0.39 전에는 내 둘레에 저절로 떨어지는 바위였다
+  anvil: Object.freeze({ damage: [36, 42, 48, 56, 66], r: [56, 60, 64, 69, 75], max: [1, 1, 2, 2, 3], fire: [1.5, 1.45, 1.45, 1.35, 1.25], every: [4.4, 4.2, 3.8, 3.8, 3.4], life: 16, look: 300, flight: 0.52, stun: 0.45, push: 120, boss: 2.1 }),
   // 수레(도담): 떼 쪽으로 굴러가며 앞의 적을 밀고 가다가 끝에서 부서진다
   cart: Object.freeze({ damage: [34, 41, 50, 54, 66], count: [1, 1, 1, 2, 2], r: [28, 30, 32, 35, 39], run: [300, 330, 360, 400, 440], every: [2.1, 1.95, 1.85, 1.85, 1.65], speed: 310, blast: 58, blastHit: 1.4, again: 0.3, push: 330, look: 300, boss: 1.6 }),
+  // ── v0.39 셋의 길에 맞춰 새로 만든 아홉(newTools.js · rigTools.js) ──
+  // 연발탄(피오): burst발을 gap마다 쏟아붓는다. 겨눈 쪽에서 양옆 sweep만큼 훑는다
+  gatling: Object.freeze({ damage: [28, 30, 33, 37, 42], burst: [12, 14, 17, 20, 24], every: [1.25, 1.2, 1.15, 1.1, 1], range: [290, 300, 310, 325, 340], pierce: [0, 0, 1, 1, 2], gap: 0.042, sweep: 0.3, speed: 660, r: 7, look: 300, push: 70, boss: 0.5 }),
+  // 고리탄(피오): 사방으로 한꺼번에 퍼진다
+  ringshot: Object.freeze({ damage: [42, 43, 44, 45, 46], shots: [14, 16, 18, 21, 25], rings: [1, 1, 2, 2, 3], every: [1.6, 1.55, 1.5, 1.45, 1.35], range: [230, 240, 255, 270, 290], pierce: [1, 1, 1, 2, 2], gap: 0.17, speed: 360, r: 9, look: 290, push: 120, boss: 0.42 }),
+  // 유탄(피오): 떼 위로 넘겨 터뜨리고, 터진 자리에서 작은 탄 bits개가 튀어 한 번 더 터진다
+  grenade: Object.freeze({ damage: [24, 28, 32, 37, 44], r: [58, 62, 66, 70, 76], count: [1, 1, 2, 2, 3], bits: [3, 3, 4, 4, 5], every: [1.7, 1.65, 1.6, 1.5, 1.4], look: 320, fly: 0.46, bitR: 38, bitHit: 0.42, bitAt: 0.22, out: [34, 74], push: 160, boss: 2.6 }),
+  // 가위(다올): 앞의 적을 두 날 사이로 몰아 자른다. 3단계부터 이어서 자른다
+  scissors: Object.freeze({ damage: [28, 32, 37, 43, 52], len: [176, 180, 184, 190, 198], snips: [1, 1, 2, 2, 3], every: [1.15, 1.15, 1.15, 1.12, 1.1], half: 0.5, windup: 0.16, gap: 0.24, look: 220, squeeze: 170, boss: 2.2 }),
+  // 쇠뇌(도담): 세워 두면 가장 튼튼한 적에게 굵은 화살을 쏜다. 꿰뚫고 지나간다
+  ballista: Object.freeze({ damage: [86, 100, 114, 130, 150], max: [1, 1, 2, 2, 3], fire: [1.15, 1.1, 1.1, 1, 0.9], every: [4.4, 4.2, 3.8, 3.8, 3.4], life: 16, look: 420, speed: 900, range: 560, r: 13, push: 160, rest: 0.6, boss: 0.9 }),
+  // 벼락탑(도담): 둘레의 적에게 전기가 튄다. 두 탑이 wire 안에 서면 그 사이에 전깃줄이 걸린다
+  pylon: Object.freeze({ damage: [30, 36, 40, 44, 48], max: [2, 2, 3, 3, 4], fire: 0.72, links: [4, 4, 5, 5, 6], hop: 120, reach: [184, 190, 196, 204, 214], wire: 330, wireHit: 0.5, tick: 0.3, every: [3.8, 3.4, 3.2, 3, 2.8], life: 14, boss: 1.3 }),
+  // 목책(도담): 떼 앞에 뾰족한 말뚝이 늘어선다. 닿은 적은 찔리고 밀려난다
+  spikes: Object.freeze({ damage: [30, 38, 48, 60, 76], stakes: [5, 6, 7, 8, 9], max: [1, 2, 2, 3, 3], every: [3.2, 3, 2.8, 2.6, 2.4], life: 10, step: 0.33, toss: 96, r: 18, again: 0.45, push: 260, boss: 1.3 }),
+  // 화염통(도담): 세워 두면 가까운 적 쪽으로 돌면서 불을 뿜는다
+  flamer: Object.freeze({ damage: [7, 8, 9, 10, 12], range: [156, 162, 168, 176, 186], half: [0.4, 0.42, 0.44, 0.46, 0.5], max: [1, 1, 2, 2, 3], every: [4.4, 4.2, 3.8, 3.8, 3.4], life: 13, tick: 0.2, turn: 3, toss: 110, boss: 1.4 }),
+  // 탐조등(도담): 작은 등대를 세운다. 빛줄기가 돌면서 닿은 적을 태운다
+  lamp: Object.freeze({ damage: [28, 32, 36, 41, 48], len: [236, 246, 258, 272, 290], half: 15, spin: [2.1, 2.2, 2.3, 2.4, 2.6], max: [1, 1, 2, 2, 3], every: [5, 4.8, 4.4, 4.2, 3.8], life: 16, again: 0.34, push: 90, boss: 1.8 }),
 });
 
 // 속성 여섯. solo = 혼자 있을 때 하는 일, fuse = 진화한 무기에 맞은 적의 상태(타다 · 얼다 · 중독), trait = 때린 자리에 남기는 특기(traits.js)
@@ -188,6 +208,25 @@ export const EVO_SPEC = Object.freeze({
   turret: Object.freeze({ body: 1, shells: 1, size: 1.22, push: 250, toss: 34, stun: 0.25, boss: 2.9 }),
   totem: Object.freeze({ body: 1, echo: 0, echoAt: 0.24, toss: 26, stun: 0.3 }),
   scarecrow: Object.freeze({ body: 1, echo: 0, echoAt: 0.18, size: 1.36, push: 230, toss: 30, stun: 0.25 }),
+  // ── v0.39 새 무기의 진화 ──
+  // 탄막: 빛탄이 arms갈래로 소용돌이치며 fire초 동안 사방을 채운다
+  gatling: Object.freeze({ arms: 3, every: 2.1, fire: 1.5, gap: 0.055, spin: 3.4, speed: 330, run: 430, r: 11, pierce: 3, push: 120, hit: 0.62, look: 330, boss: 0.7 }),
+  // 일식: 떼 위에 검은 해가 떠 빛 고리를 rings번 퍼뜨리고, 마지막에 boom만큼 터진다
+  ringshot: Object.freeze({ every: 3.1, look: 320, open: 0.36, r: 200, rings: 5, gap: 0.27, push: 90, hit: 1.5, boom: 250, boomHit: 3.6, toss: 46, stun: 0.3, boss: 1.8 }),
+  // 융단폭격: 떼를 가로지르는 줄을 따라 폭탄 bombs개가 차례로 떨어진다. rows = 나란한 줄 수
+  grenade: Object.freeze({ rows: 1, apart: 124, every: 2.5, look: 300, len: 600, bombs: 9, gap: 0.055, warn: 0.34, r: 88, push: 240, toss: 46, hit: 1.5, boss: 1.3 }),
+  // 단죄: 하늘에서 큰 가위가 내려와 두 날이 닫힌다(close초). 사이에 든 적은 가운데로 몰리고, 닫히는 순간 잘린다
+  scissors: Object.freeze({ snips: 1, every: 2.2, look: 290, len: 640, wide: 0.46, warn: 0.22, close: 0.3, gap: 0.5, half: 54, squeeze: 340, stun: 0.45, toss: 44, hit: 0.9, hit2: 2.8, boss: 1.6 }),
+  // 천궁: 큰 활이 당겨졌다가(draw초) 화면을 가르는 화살이 나간다. after초 뒤 지나간 길이 한 번 더 터진다
+  ballista: Object.freeze({ arrows: 1, fan: 0.24, every: 2.3, look: 420, draw: 0.5, len: 940, half: 42, push: 320, toss: 50, stun: 0.35, hit: 2.6, after: 0.2, hit2: 1, boss: 1.2 }),
+  // 뇌옥: 기둥 poles개가 떼를 에워싸 꽂히고, hold초 동안 벼락 벽에 갇힌 뒤 한가운데로 큰 벼락이 떨어진다
+  pylon: Object.freeze({ jails: 1, every: 2.9, look: 310, r: 138, poles: 5, drop: 0.28, hold: 0.95, tick: 0.16, tickHit: 0.42, hit: 4, toss: 58, stun: 0.4, push: 260, boss: 1.8 }),
+  // 철옹성: 내 둘레에 쇠벽이 솟아 적을 밀어내고, hold초 뒤 창이 사방으로 뻗는다. walls = 겹
+  spikes: Object.freeze({ walls: 1, step: 84, every: 2.7, look: 290, r: 122, rise: 0.26, hold: 0.75, tick: 0.2, tickHit: 0.5, thrust: 285, hit: 2.8, push: 380, stun: 0.3, toss: 36, boss: 1.8 }),
+  // 용광로: 떼 한가운데에 용광로가 솟아 쇳물을 jets줄기로 뿜으며 돌고, 끝나면 쇳덩이 blobs개가 튄다
+  flamer: Object.freeze({ every: 3.2, look: 300, rise: 0.3, time: 1.7, jets: 3, len: 235, half: 26, spin: 3.1, again: 0.3, hit: 1.5, blobs: 8, from: 90, to: 210, blobR: 56, blobHit: 1.7, push: 150, toss: 40, boss: 1.8 }),
+  // 백야: 내 자리에서 빛줄기 beams개가 뻗어 turn만큼 돌며 쓸고, 마지막에 온 둘레가 하얗게 터진다
+  lamp: Object.freeze({ beams: 4, every: 2.8, look: 340, time: 1.1, turn: 1.6, len: 470, half: 22, hit: 1.9, flash: 320, flashHit: 1.9, stun: 0.35, push: 200, boss: 1.6 }),
 });
 
 // v0.36 각성: 진화한 무기를 at번 더 키우면 한 번 더 바뀐다. 전에는 둘째 진화(4분쯤) 뒤 새벽까지 나오는 것이 "공격력 +12%" 카드뿐이라 판의 뒤 절반에 새로 볼 것이 없었다.
@@ -222,6 +261,15 @@ export const EVO_AWAKE = Object.freeze({
   turret: Object.freeze({ body: 1.22, shells: 3, what: '포탄을 세 발씩 쏩니다' }),
   totem: Object.freeze({ body: 1.3, echo: 1.4, what: '더 커져서 두 번씩 내리찍습니다' }),
   scarecrow: Object.freeze({ body: 1.3, size: 1.6, echo: 1.5, power: 1.3, what: '커지고, 땅울림이 두 번 퍼집니다' }),
+  gatling: Object.freeze({ arms: 5, what: '소용돌이가 다섯 갈래가 됩니다' }),
+  ringshot: Object.freeze({ rings: 9, gap: 0.16, boom: 290, what: '빛 고리가 아홉 번 퍼집니다' }),
+  grenade: Object.freeze({ rows: 3, what: '폭탄이 세 줄로 떨어집니다' }),
+  scissors: Object.freeze({ snips: 3, gap: 0.3, what: '가위가 세 번 닫힙니다' }),
+  ballista: Object.freeze({ arrows: 3, what: '화살이 세 대가 됩니다' }),
+  pylon: Object.freeze({ jails: 2, what: '감옥이 둘씩 생깁니다' }),
+  spikes: Object.freeze({ walls: 2, thrust: 350, what: '성벽이 두 겹이 됩니다' }),
+  flamer: Object.freeze({ jets: 6, len: 275, what: '쇳물을 여섯 줄기로 뿜습니다' }),
+  lamp: Object.freeze({ beams: 8, what: '빛줄기가 여덟 개가 됩니다' }),
 });
 
 // v0.33 속성마다 진화한 무기가 움직이는 법도 달라진다: 번개 = 더 자주(every, 늘 돌아다니는 것은 fast), 얼음 = 더 크게(size), 독 = 더 오래(time), 바람 = 더 멀리 · 빠르게(reach).
@@ -255,6 +303,15 @@ const EVO_MOLD = Object.freeze({
   kite: { every: ['every'], size: ['r', 'featherR'], time: [], reach: ['wide', 'look'] },
   anvil: { every: ['every'], size: ['r', 'r2'], time: ['stun'], reach: ['look'] },
   cart: { every: ['every'], size: ['r'], time: [], reach: ['run', 'speed'] },
+  gatling: { every: ['every', 'gap'], size: ['r'], time: ['fire'], reach: ['speed', 'run'] },
+  ringshot: { every: ['every', 'gap'], size: ['r', 'boom'], time: ['stun'], reach: ['look', 'r'] },
+  grenade: { every: ['every', 'gap'], size: ['r'], time: [], reach: ['len', 'look'] },
+  scissors: { every: ['every', 'close'], size: ['half'], time: ['stun'], reach: ['len', 'look'] },
+  ballista: { every: ['every', 'draw'], size: ['half'], time: ['stun'], reach: ['len', 'look'] },
+  pylon: { every: ['every', 'tick'], size: ['r'], time: ['hold'], reach: ['look'] },
+  spikes: { every: ['every', 'tick'], size: ['r'], time: ['hold'], reach: ['thrust'] },
+  flamer: { every: ['every', 'again'], size: ['half', 'blobR'], time: ['time'], reach: ['len', 'to'] },
+  lamp: { every: ['every', 'time'], size: ['half'], time: ['stun'], reach: ['len', 'flash'] },
 });
 const evoMolded = new Map();
 // 이 판에서 진화한 무기의 움직임 수치(합친 속성의 몫이 든 것). 그림도 같은 것을 읽는다
@@ -286,20 +343,22 @@ export const FUSE_SPEC = Object.freeze({
   wipe: Object.freeze({ r: 430, hit: 3.2, boss: 0.05 }), // 진화하는 순간 화면을 쓸어 버린다(깨무는 벌레 체력의 hit배: 덩치도 쓰러진다. 큰 적과 보스는 제 체력의 boss만큼)
   power: Object.freeze({
     split: 6.59, silk: 2.4, blaze: 2.97, turret: 0.86, totem: 2.4, scarecrow: 2.73, firefly: 3.67, orbit: 5.35, meteor: 3.4,
-    swatter: 3.37, coil: 6.73, spray: 9.52, top: 1.96, boomerang: 4.41, hoop: 4.22, flail: 4.33, gong: 4.71, bubble: 2.13, landmine: 3.44,
-    scatter: 1.63, snipe: 0.82, pong: 1.47, twin: 0.71, needle: 2.2, lasso: 1.54, kite: 2.86, anvil: 1.94, cart: 5.14,
+    swatter: 3.37, coil: 6.73, spray: 9.52, top: 14.2, boomerang: 4.41, hoop: 4.22, flail: 4.33, gong: 4.71, bubble: 2.13, landmine: 3.44,
+    scatter: 1.63, snipe: 0.82, pong: 1.47, twin: 0.71, needle: 2.2, lasso: 1.54, kite: 2.86, anvil: 2.88, cart: 5.14,
+    gatling: 3.58, ringshot: 1.98, grenade: 4.35, scissors: 2.46, ballista: 2.32, pylon: 2.62, spikes: 2.71, flamer: 10.08, lamp: 2.91,
   }),
   // 카드에 적는 배수: 떼를 상대로 5단계 무기의 몇 배나 세지나(재는 틀 scripts/weapon-bench.mjs, 여섯 속성의 가운데. 시험이 어긋나지 않는지 본다)
   times: Object.freeze({
-    swatter: 6.5, coil: 6.5, spray: 5, top: 8, boomerang: 5.5, hoop: 6.5, flail: 6.5, gong: 7, bubble: 5, landmine: 7, firefly: 6.5, orbit: 7.5, meteor: 4,
-    split: 7, silk: 6.5, blaze: 4, turret: 7.5, totem: 5, scarecrow: 5, scatter: 6.5, snipe: 4.5, pong: 6, twin: 6, needle: 4, lasso: 5.5, kite: 4.5, anvil: 5.5, cart: 6,
+    swatter: 6.5, coil: 6.5, spray: 5, top: 3.5, boomerang: 5.5, hoop: 6.5, flail: 6.5, gong: 7, bubble: 5, landmine: 7, firefly: 6.5, orbit: 7.5, meteor: 4,
+    split: 7, silk: 6.5, blaze: 4, turret: 7.5, totem: 5, scarecrow: 5, scatter: 6.5, snipe: 4.5, pong: 6, twin: 6, needle: 4, lasso: 5.5, kite: 4.5, anvil: 4.5, cart: 6,
+    gatling: 6, ringshot: 5, grenade: 4.5, scissors: 4.5, ballista: 4, pylon: 4.5, spikes: 5, flamer: 4, lamp: 5,
   }),
   // 짝마다 고르는 배율: 속성을 따로 든 것보다 덜 세지는 짝은 올리고, 넘치는 짝은 낮춘다(재는 틀로 맞춘 값)
   pairPower: Object.freeze({
     split: Object.freeze({ thunder: 1.12, flame: 0.9, frost: 1.08, venom: 0.67, gust: 1.18, blast: 1.15 }),
     silk: Object.freeze({ thunder: 0.96, flame: 0.86, frost: 1.29, venom: 0.81, gust: 1.49, blast: 0.78 }),
     blaze: Object.freeze({ thunder: 0.86, flame: 0.75, frost: 1.19, venom: 0.6, gust: 1.8, blast: 1.2 }),
-    turret: Object.freeze({ thunder: 0.93, flame: 0.87, gust: 1.07, blast: 1.17 }),
+    turret: Object.freeze({ thunder: 0.93, flame: 0.87, gust: 1.14, blast: 1.17 }),
     totem: Object.freeze({ thunder: 0.96, flame: 1.05, frost: 1.42, venom: 1.1, gust: 0.81, blast: 0.79 }),
     scarecrow: Object.freeze({ thunder: 0.92, flame: 1.04, frost: 0.95, gust: 0.79, blast: 1.38 }),
     firefly: Object.freeze({ thunder: 1.05, flame: 0.8, frost: 1.15, venom: 0.77, gust: 1.8, blast: 0.75 }),
@@ -308,7 +367,7 @@ export const FUSE_SPEC = Object.freeze({
     swatter: Object.freeze({ flame: 0.87, frost: 0.97, venom: 0.85, gust: 1.79, blast: 0.8 }),
     coil: Object.freeze({ thunder: 1.07, flame: 0.66, frost: 1.31, venom: 0.59, gust: 1.78 }),
     spray: Object.freeze({ thunder: 1.18, frost: 0.79, venom: 1.26, gust: 0.58, blast: 1.49 }),
-    top: Object.freeze({ thunder: 1.25, flame: 1.6, frost: 1.4, venom: 1.05, gust: 0.62, blast: 0.78 }),
+    top: Object.freeze({ thunder: 1.11, flame: 1.12, frost: 1.49, venom: 1.11, gust: 0.66, blast: 0.73 }),
     boomerang: Object.freeze({ flame: 0.9, frost: 1.07, venom: 0.75, gust: 1.5, blast: 0.92 }),
     hoop: Object.freeze({ flame: 0.85, frost: 1.31, venom: 0.86, gust: 1.08 }),
     flail: Object.freeze({ flame: 0.88, frost: 0.88, venom: 1.1, gust: 1.15, blast: 1.04 }),
@@ -322,8 +381,17 @@ export const FUSE_SPEC = Object.freeze({
     needle: Object.freeze({ thunder: 0.96, flame: 0.62, frost: 1.54, venom: 0.64, gust: 1.75, blast: 0.97 }),
     lasso: Object.freeze({ thunder: 1.06, flame: 1.33, frost: 1.22, venom: 1.21, gust: 0.72, blast: 0.67 }),
     kite: Object.freeze({ thunder: 1.42, flame: 1.04, frost: 0.87, venom: 0.94, blast: 0.83 }),
-    anvil: Object.freeze({ thunder: 0.89, flame: 0.96, frost: 0.86, venom: 1.06, gust: 1.1, blast: 1.17 }),
+    anvil: Object.freeze({ thunder: 0.91, flame: 0.88, gust: 1.22 }),
     cart: Object.freeze({ thunder: 1.43, flame: 0.93, frost: 0.76, venom: 0.89, gust: 0.82, blast: 1.35 }),
+    gatling: Object.freeze({ thunder: 0.85, flame: 0.58, frost: 1.26, venom: 0.63, gust: 1.8 }),
+    grenade: Object.freeze({ thunder: 1.42, flame: 0.84, frost: 0.73, venom: 0.85, blast: 1.34 }),
+    ringshot: Object.freeze({ thunder: 0.84, flame: 0.68, frost: 1.11, venom: 0.86, gust: 1.8, blast: 0.9 }),
+    scissors: Object.freeze({ thunder: 1.74, flame: 0.91, frost: 0.83, gust: 0.69, blast: 1.13 }),
+    ballista: Object.freeze({ thunder: 1.31, flame: 0.77, venom: 0.86, gust: 1.14 }),
+    pylon: Object.freeze({ flame: 0.77, frost: 1.49, venom: 0.82, gust: 1.08 }),
+    spikes: Object.freeze({ thunder: 0.9, flame: 0.75, frost: 1.29, venom: 0.91, gust: 1.29 }),
+    flamer: Object.freeze({ thunder: 0.86, flame: 0.74, frost: 1.21, venom: 0.78, gust: 1.74 }),
+    lamp: Object.freeze({ thunder: 0.93, flame: 0.74, frost: 1.06, venom: 0.91, gust: 1.72, blast: 0.88 }),
   }),
   // 캐릭터 기본 무기의 모양이 커지는 몫(개수 · 크기). 함께 쓰는 무기는 EVO_SPEC이 맡는다
   extra: Object.freeze({
@@ -349,16 +417,13 @@ export const KIT_FIRST_LIGHT_LEVELS = Object.freeze([3, ...KIT_LIGHT_LEVELS.slic
 // 카드 뽑기 무게(kitDraft.js)
 export const KIT_OFFER = Object.freeze({
   weights: Object.freeze({ ownWeapon: 3.2, ownElement: 3.4, newWeapon: 2.4, newElement: 2.4, fused: 2, ownGear: 1.5, newGear: 1.2, ownVillage: 1.1, newVillage: 0.8 }),
-  freshWeaponUntil: 3, // 이 창까지는 새 무기를 꼭 한 장
-  elementFrom: 2, // 이 창부터는 속성이 하나도 없으면 꼭 한 장
-  dryMax: 2, // 가진 무기 · 속성의 다음 단계가 이만큼 안 나오면 꼭 넣는다
-  riseDry: 1, // 각성을 앞둔 무기의 다음 단계는 이만큼만 기다린다(한 창 걸러 한 장)
-  leadDry: 1, // 첫 진화 전에는 키우던 속성을 이만큼만 기다린다(한 창 걸러 한 장)
-  sideMax: 2, // 장비 · 마을 카드는 한 창에 이만큼까지
+  freshUntil: 4, // 이 창까지는
+  freshEarly: 0.6, // 무기 카드가 새 무기일 몫(칸이 비어 있을 때)
+  fresh: 0.34, // 그 뒤
+  lead: 0.45, // 무기 · 속성 카드가 가장 많이 키운 것일 몫
+  dryMax: 2, // 가장 많이 키운 것이 이만큼 안 나오면 다음 창에 꼭 나온다
   goldGain: 2, // 금빛 창 카드는 두 단계씩
   starPull: 0.15, // 대장간 ★마다 그 무기가 새 무기 카드로 나올 무게
-  charPull: 4, // 새 무기 카드의 절반이 그 캐릭터만 쓰는 무기가 되게 올리는 무게의 상한(하나만 남으면 계속 그것만 나오지 않게)
-  startOwn: 1, // 첫 창에 나오는 전용 무기 수
 });
 
 // 속성을 품은 대장: 쓰러뜨리면 그 속성이 든 상자를 떨군다(색으로 보인다). 과수원 장면표의 대장 시각을 이것으로 바꾼다
@@ -421,49 +486,56 @@ const toolStat = (id, key, label, unit = '', extra = {}) => kitStat(key, label, 
 
 // 무기 목록. price = 대장간에서 사는 값(엽전). 없으면 처음부터 갖고 있다(v0.36 오너 테스트 #13 "무기언락자체도 돈으로 하는게 좋지않을까?"). what = 처음 얻을 때 카드 한 줄. stats = 단계마다 바뀌는 수치(카드 글이 여기서 나온다)
 export const KIT_WEAPONS = Object.freeze([
-  // ── 함께 쓰는 무기 13 ──
-  kitW('swatter', '대검', '큰 칼로 앞의 적을 한꺼번에 벱니다', { stats: [toolStat('swatter', 'swings', '연속', '번'), toolStat('swatter', 'damage', '피해'), toolStat('swatter', 'radius', '거리'), toolStat('swatter', 'every', '쿨타임', '초')] }),
-  kitW('coil', '수호진', '발밑의 진이 울릴 때마다 주변 적이 다칩니다', { stats: [toolStat('coil', 'damage', '피해'), toolStat('coil', 'radius', '범위')] }),
-  kitW('spray', '파동', '물결이 밀려가며 적을 밀어냅니다', { price: 300, stats: [toolStat('spray', 'count', '파동', '번'), toolStat('spray', 'damage', '피해'), toolStat('spray', 'half', '크기'), toolStat('spray', 'every', '쿨타임', '초')] }),
-  kitW('top', '톱날', '톱날이 여기저기 튕기며 적을 벱니다', { price: 400, stats: [toolStat('top', 'count', '톱날', '개'), toolStat('top', 'damage', '피해'), toolStat('top', 'speed', '속도')] }),
-  kitW('boomerang', '수리검', '던지면 적을 베고 돌아옵니다', { stats: [toolStat('boomerang', 'count', '수리검', '개'), toolStat('boomerang', 'damage', '피해'), toolStat('boomerang', 'far', '거리'), toolStat('boomerang', 'every', '쿨타임', '초')] }),
-  kitW('hoop', '칼바퀴', '걷는 쪽의 적에게 굴러가며 가릅니다', { price: 900, stats: [toolStat('hoop', 'count', '칼바퀴', '개'), toolStat('hoop', 'damage', '피해'), toolStat('hoop', 'r', '크기'), toolStat('hoop', 'every', '쿨타임', '초')] }),
-  kitW('flail', '철퇴', '철퇴를 끌고 다닙니다. 빠를수록 세집니다', { price: 1200, stats: [toolStat('flail', 'damage', '피해'), toolStat('flail', 'r', '크기')] }),
-  kitW('gong', '포효', '울부짖어 주변 적을 밀어냅니다', { price: 700, stats: [toolStat('gong', 'rings', '연속', '번'), toolStat('gong', 'damage', '피해'), toolStat('gong', 'radius', '범위'), toolStat('gong', 'every', '쿨타임', '초')] }),
-  kitW('bubble', '중력구', '적을 한데 끌어당겼다가 터집니다', { price: 1600, stats: [toolStat('bubble', 'count', '중력구', '개'), toolStat('bubble', 'damage', '피해'), toolStat('bubble', 'pop', '폭발 범위'), toolStat('bubble', 'every', '쿨타임', '초')] }),
-  kitW('landmine', '지뢰', '지나간 자리에 지뢰를 놓습니다', { stats: [toolStat('landmine', 'damage', '피해'), toolStat('landmine', 'radius', '폭발 범위'), toolStat('landmine', 'max', '최대', '개'), toolStat('landmine', 'every', '쿨타임', '초')] }),
-  kitW('firefly', '추적탄', '적을 끝까지 쫓아가는 탄을 쏩니다', { stats: [kitStat('count', '추적탄', KIT_FIREFLY.count, '발'), kitStat('damage', '피해', kitTuned('firefly', KIT_FIREFLY.damage)), kitStat('pierce', '관통', KIT_FIREFLY.pierce, '번'), kitStat('interval', '쿨타임', KIT_FIREFLY.interval, '초')] }),
-  kitW('orbit', '위성', '내 주위를 돌면서 적을 때립니다', { price: 500, stats: [kitStat('count', '위성', KIT_ORBIT.count, '개'), kitStat('damage', '피해', kitTuned('orbit', KIT_ORBIT.damage)), kitStat('hitR', '크기', KIT_ORBIT.hitR), kitStat('radius', '거리', KIT_ORBIT.radius)] }),
-  kitW('meteor', '운석', '적이 있는 곳에 운석이 떨어집니다', { price: 2200, stats: [kitStat('count', '운석', KIT_METEOR.count, '개'), kitStat('radius', '폭발 범위', KIT_METEOR.radius), kitStat('interval', '쿨타임', KIT_METEOR.interval, '초')] }),
-  // ── 캐릭터 기본 무기(처음부터 갖고 있고 네 칸에 세지 않는다) ──
+  // ── 피오: 탄막 ── 첫 줄이 처음부터 드는 무기(네 칸에 세지 않는다)
   kitW('split', '탄환', '가까운 적을 자동으로 쏩니다', { chars: ['pio'], signature: 'pio', stats: [kitStat('shots', '탄환', PIO_WEAPONS.split.spread.map(list => list.length), '발'), kitStat('pierce', '관통', KIT_SPLIT_PIERCE, '번'), kitStat('damage', '피해', kitTuned('split', PIO_WEAPONS.split.damageScale.map(value => value * PLAYER.shotDamage))), kitStat('r', '크기', PIO_WEAPONS.split.r)] }),
-  kitW('silk', '실', '지나간 길에 적을 태우는 실이 남습니다', { chars: ['daol'], signature: 'daol', stats: [toolStat('silk', 'damage', '피해', '/초'), kitStat('life', '지속 시간', [0, 1, 2, 3, 4].map(i => THREAD.lifetime + DAOL_WEAPONS.silk.lifePerLevel * i), '초'), kitStat('width', '굵기', DAOL_WEAPONS.silk.width.map(v => Math.round(v * 100)), '%')] }),
-  kitW('blaze', '장판', '적이 모인 곳에 장판을 깝니다', { chars: ['daol'], signature: 'daol', stats: [toolStat('blaze', 'count', '장판', '개'), toolStat('blaze', 'damage', '피해', '/초'), toolStat('blaze', 'r', '크기'), toolStat('blaze', 'every', '쿨타임', '초')] }),
-  kitW('turret', '포탑', '포탑을 세웁니다. 멈춰 있으면 더 빠릅니다', { chars: ['dodam'], signature: 'dodam', stats: [kitStat('max', '최대', BUILDER.turret.max, '개'), kitStat('damage', '피해', kitTuned('turret', [0, 1, 2, 3, 4].map(() => BUILDER.turret.damage))), kitStat('shots', '한 번에', BUILDER.turret.shots, '발'), kitStat('pierce', '관통', KIT_SPLIT_PIERCE, '번'), kitStat('fire', '쿨타임', BUILDER.turret.fire, '초'), kitStat('life', '지속 시간', BUILDER.turret.life, '초')] }),
-  // ── 캐릭터마다 따로 나오는 무기(네 칸에 든다) ──
   kitW('scatter', '산탄', '가까운 적에게 총알을 넓게 뿌립니다', { chars: ['pio'], stats: [toolStat('scatter', 'pellets', '총알', '발'), toolStat('scatter', 'damage', '피해'), toolStat('scatter', 'pierce', '관통', '번'), toolStat('scatter', 'range', '거리'), toolStat('scatter', 'every', '쿨타임', '초')] }),
   kitW('snipe', '저격', '가장 튼튼한 적을 노려 꿰뚫습니다', { chars: ['pio'], stats: [toolStat('snipe', 'shots', '연속', '발'), toolStat('snipe', 'damage', '피해'), toolStat('snipe', 'every', '쿨타임', '초')] }),
+  kitW('gatling', '연발탄', '총알을 쉬지 않고 쏟아붓습니다', { chars: ['pio'], stats: [toolStat('gatling', 'burst', '총알', '발'), toolStat('gatling', 'pierce', '관통', '번'), toolStat('gatling', 'damage', '피해'), toolStat('gatling', 'every', '쿨타임', '초')] }),
+  kitW('grenade', '유탄', '터지면 작은 탄이 튀어 또 터집니다', { chars: ['pio'], stats: [toolStat('grenade', 'count', '유탄', '발'), toolStat('grenade', 'bits', '작은 탄', '개'), toolStat('grenade', 'damage', '피해'), toolStat('grenade', 'r', '폭발 범위'), toolStat('grenade', 'every', '쿨타임', '초')] }),
+  kitW('boomerang', '수리검', '던지면 적을 베고 돌아옵니다', { chars: ['pio'], stats: [toolStat('boomerang', 'count', '수리검', '개'), toolStat('boomerang', 'damage', '피해'), toolStat('boomerang', 'far', '거리'), toolStat('boomerang', 'every', '쿨타임', '초')] }),
+  kitW('firefly', '추적탄', '적을 끝까지 쫓아가는 탄을 쏩니다', { chars: ['pio'], stats: [kitStat('count', '추적탄', KIT_FIREFLY.count, '발'), kitStat('damage', '피해', kitTuned('firefly', KIT_FIREFLY.damage)), kitStat('pierce', '관통', KIT_FIREFLY.pierce, '번'), kitStat('interval', '쿨타임', KIT_FIREFLY.interval, '초')] }),
   kitW('pong', '연쇄탄', '적에서 적으로 튕겨 다닙니다', { chars: ['pio'], price: 700, stats: [toolStat('pong', 'balls', '연쇄탄', '발'), toolStat('pong', 'bounces', '튕기는 횟수', '번'), toolStat('pong', 'damage', '피해'), toolStat('pong', 'every', '쿨타임', '초')] }),
+  kitW('ringshot', '고리탄', '사방으로 한꺼번에 쏩니다', { chars: ['pio'], price: 900, stats: [toolStat('ringshot', 'rings', '연속', '번'), toolStat('ringshot', 'shots', '총알', '발'), toolStat('ringshot', 'damage', '피해'), toolStat('ringshot', 'every', '쿨타임', '초')] }),
   kitW('twin', '분신', '분신이 따라다니면서 같이 쏩니다', { chars: ['pio'], price: 1500, stats: [toolStat('twin', 'count', '분신', '명'), toolStat('twin', 'pierce', '관통', '번'), toolStat('twin', 'damage', '피해'), toolStat('twin', 'fire', '쿨타임', '초')] }),
+  kitW('bubble', '중력구', '적을 한데 끌어당겼다가 터집니다', { chars: ['pio'], price: 1600, stats: [toolStat('bubble', 'count', '중력구', '개'), toolStat('bubble', 'damage', '피해'), toolStat('bubble', 'pop', '폭발 범위'), toolStat('bubble', 'every', '쿨타임', '초')] }),
+  kitW('meteor', '운석', '적이 있는 곳에 운석이 떨어집니다', { chars: ['pio'], price: 2200, stats: [kitStat('count', '운석', KIT_METEOR.count, '개'), kitStat('radius', '폭발 범위', KIT_METEOR.radius), kitStat('interval', '쿨타임', KIT_METEOR.interval, '초')] }),
+  // ── 다올: 근거리와 장판 ── 첫 두 줄이 처음부터 드는 무기
+  kitW('silk', '실', '지나간 길에 적을 태우는 실이 남습니다', { chars: ['daol'], signature: 'daol', stats: [toolStat('silk', 'damage', '피해', '/초'), kitStat('life', '지속 시간', [0, 1, 2, 3, 4].map(i => THREAD.lifetime + DAOL_WEAPONS.silk.lifePerLevel * i), '초'), kitStat('width', '굵기', DAOL_WEAPONS.silk.width.map(v => Math.round(v * 100)), '%')] }),
+  kitW('blaze', '장판', '적이 모인 곳에 장판을 깝니다', { chars: ['daol'], signature: 'daol', stats: [toolStat('blaze', 'count', '장판', '개'), toolStat('blaze', 'damage', '피해', '/초'), toolStat('blaze', 'r', '크기'), toolStat('blaze', 'every', '쿨타임', '초')] }),
   kitW('needle', '은침', '적을 꿰뚫고 지나간 자리에 실을 남깁니다', { chars: ['daol'], stats: [toolStat('needle', 'count', '은침', '개'), toolStat('needle', 'damage', '피해'), toolStat('needle', 'seam', '실 지속 시간', '초'), toolStat('needle', 'every', '쿨타임', '초')] }),
   kitW('lasso', '올가미', '적을 한데 모아 꽉 조입니다', { chars: ['daol'], stats: [toolStat('lasso', 'count', '올가미', '개'), toolStat('lasso', 'damage', '피해'), toolStat('lasso', 'r', '크기'), toolStat('lasso', 'every', '쿨타임', '초')] }),
+  kitW('swatter', '대검', '큰 칼로 앞의 적을 한꺼번에 벱니다', { chars: ['daol'], stats: [toolStat('swatter', 'swings', '연속', '번'), toolStat('swatter', 'damage', '피해'), toolStat('swatter', 'radius', '거리'), toolStat('swatter', 'every', '쿨타임', '초')] }),
+  kitW('scissors', '가위', '앞의 적을 두 날로 몰아 자릅니다', { chars: ['daol'], stats: [toolStat('scissors', 'snips', '연속', '번'), toolStat('scissors', 'damage', '피해'), toolStat('scissors', 'len', '거리'), toolStat('scissors', 'every', '쿨타임', '초')] }),
+  kitW('coil', '수호진', '발밑의 진이 울릴 때마다 주변 적이 다칩니다', { chars: ['daol'], stats: [toolStat('coil', 'damage', '피해'), toolStat('coil', 'radius', '범위')] }),
+  kitW('spray', '파동', '물결이 밀려가며 적을 밀어냅니다', { chars: ['daol'], price: 300, stats: [toolStat('spray', 'count', '파동', '번'), toolStat('spray', 'damage', '피해'), toolStat('spray', 'half', '크기'), toolStat('spray', 'every', '쿨타임', '초')] }),
+  kitW('orbit', '위성', '내 주위를 돌면서 적을 때립니다', { chars: ['daol'], price: 500, stats: [kitStat('count', '위성', KIT_ORBIT.count, '개'), kitStat('damage', '피해', kitTuned('orbit', KIT_ORBIT.damage)), kitStat('hitR', '크기', KIT_ORBIT.hitR), kitStat('radius', '거리', KIT_ORBIT.radius)] }),
+  kitW('gong', '포효', '울부짖어 주변 적을 밀어냅니다', { chars: ['daol'], price: 700, stats: [toolStat('gong', 'rings', '연속', '번'), toolStat('gong', 'damage', '피해'), toolStat('gong', 'radius', '범위'), toolStat('gong', 'every', '쿨타임', '초')] }),
+  kitW('hoop', '칼바퀴', '걷는 쪽의 적에게 굴러가며 가릅니다', { chars: ['daol'], price: 900, stats: [toolStat('hoop', 'count', '칼바퀴', '개'), toolStat('hoop', 'damage', '피해'), toolStat('hoop', 'r', '크기'), toolStat('hoop', 'every', '쿨타임', '초')] }),
   kitW('kite', '송골매', '송골매가 날아다니며 적을 덮칩니다', { chars: ['daol'], price: 1000, stats: [toolStat('kite', 'count', '송골매', '마리'), toolStat('kite', 'damage', '피해'), toolStat('kite', 'len', '줄 길이'), toolStat('kite', 'r', '크기')] }),
+  kitW('flail', '철퇴', '철퇴를 끌고 다닙니다. 빠를수록 세집니다', { chars: ['daol'], price: 1200, stats: [toolStat('flail', 'damage', '피해'), toolStat('flail', 'r', '크기')] }),
+  // ── 도담: 설치 ── 첫 줄이 처음부터 드는 무기
+  kitW('turret', '포탑', '포탑을 세웁니다. 멈춰 있으면 더 빠릅니다', { chars: ['dodam'], signature: 'dodam', stats: [kitStat('max', '최대', BUILDER.turret.max, '개'), kitStat('damage', '피해', kitTuned('turret', [0, 1, 2, 3, 4].map(() => BUILDER.turret.damage))), kitStat('shots', '한 번에', BUILDER.turret.shots, '발'), kitStat('pierce', '관통', KIT_SPLIT_PIERCE, '번'), kitStat('fire', '쿨타임', BUILDER.turret.fire, '초'), kitStat('life', '지속 시간', BUILDER.turret.life, '초')] }),
   kitW('totem', '토템', '불을 뿜는 토템을 세웁니다', { chars: ['dodam'], stats: [kitStat('max', '최대', BUILDER.totem.max, '개'), kitStat('damage', '피해', kitTuned('totem', [0, 1, 2, 3, 4].map(() => BUILDER.totem.damage))), kitStat('radius', '범위', BUILDER.totem.radius), kitStat('slow', '감속', BUILDER.totem.slow, '', { gain: '맞은 적이 느려짐' })] }),
+  kitW('anvil', '투석기', '떼에 바위를 던지는 투석기를 세웁니다', { chars: ['dodam'], stats: [toolStat('anvil', 'max', '최대', '대'), toolStat('anvil', 'damage', '피해'), toolStat('anvil', 'r', '폭발 범위'), toolStat('anvil', 'fire', '쿨타임', '초')] }),
+  kitW('ballista', '쇠뇌', '튼튼한 적을 노려 꿰뚫는 쇠뇌를 세웁니다', { chars: ['dodam'], stats: [toolStat('ballista', 'max', '최대', '대'), toolStat('ballista', 'damage', '피해'), toolStat('ballista', 'fire', '쿨타임', '초')] }),
+  kitW('pylon', '벼락탑', '탑을 세웁니다. 탑 사이에 전기가 흐릅니다', { chars: ['dodam'], stats: [toolStat('pylon', 'max', '최대', '개'), toolStat('pylon', 'links', '맞는 적', '마리'), toolStat('pylon', 'damage', '피해'), toolStat('pylon', 'reach', '거리')] }),
+  kitW('spikes', '목책', '떼 앞을 뾰족한 말뚝으로 막습니다', { chars: ['dodam'], stats: [toolStat('spikes', 'max', '최대', '개'), toolStat('spikes', 'stakes', '말뚝', '개'), toolStat('spikes', 'damage', '피해')] }),
+  kitW('landmine', '지뢰', '지나간 자리에 지뢰를 놓습니다', { chars: ['dodam'], stats: [toolStat('landmine', 'damage', '피해'), toolStat('landmine', 'radius', '폭발 범위'), toolStat('landmine', 'max', '최대', '개'), toolStat('landmine', 'every', '쿨타임', '초')] }),
+  kitW('top', '풍차', '적을 끌어당겨 베는 풍차를 세웁니다', { chars: ['dodam'], price: 400, stats: [toolStat('top', 'max', '최대', '개'), toolStat('top', 'damage', '피해'), toolStat('top', 'r', '크기')] }),
   kitW('scarecrow', '철갑병', '떼로 뛰어들어 적을 모은 뒤 폭발합니다', { chars: ['dodam'], price: 700, stats: [kitStat('max', '최대', BUILDER.scarecrow.max, '개'), kitStat('burstDamage', '폭발 피해', kitTuned('scarecrow', BUILDER.scarecrow.burstDamage.map(v => v * KIT_CROW.hit))), kitStat('taunt', '유인 범위', BUILDER.scarecrow.taunt.map((v, i) => Math.round(v * KIT_CROW.taunt[i]))), kitStat('hp', '체력', BUILDER.scarecrow.hp)] }),
-  kitW('anvil', '바위', '적 머리 위로 바위를 떨어뜨립니다', { chars: ['dodam'], stats: [toolStat('anvil', 'count', '바위', '개'), toolStat('anvil', 'damage', '피해'), toolStat('anvil', 'r', '크기'), toolStat('anvil', 'every', '쿨타임', '초')] }),
+  kitW('flamer', '화염통', '돌면서 불을 뿜는 통을 세웁니다', { chars: ['dodam'], price: 900, stats: [toolStat('flamer', 'max', '최대', '개'), toolStat('flamer', 'damage', '피해'), toolStat('flamer', 'range', '거리')] }),
+  kitW('lamp', '탐조등', '빛줄기가 도는 작은 등대를 세웁니다', { chars: ['dodam'], price: 1200, stats: [toolStat('lamp', 'max', '최대', '개'), toolStat('lamp', 'damage', '피해'), toolStat('lamp', 'len', '거리'), toolStat('lamp', 'spin', '속도')] }),
   kitW('cart', '충차', '쇠머리 충차가 적을 밀고 나갑니다', { chars: ['dodam'], price: 1500, stats: [toolStat('cart', 'count', '충차', '대'), toolStat('cart', 'damage', '피해'), toolStat('cart', 'run', '거리'), toolStat('cart', 'every', '쿨타임', '초')] }),
 ]);
 export const KIT_WEAPON_BY_ID = Object.freeze(Object.fromEntries(KIT_WEAPONS.map(item => [item.id, item])));
-export const KIT_SHARED = Object.freeze(KIT_WEAPONS.filter(item => !item.chars).map(item => item.id));
 // 사야 나오는 무기, 싼 것부터. 판에서 무기 상자로 만나면 그 판에 바로 써 보고 반값에 살 수 있다(growth.weaponPrice)
 export const KIT_SALE = Object.freeze(KIT_WEAPONS.filter(item => item.price).sort((a, b) => a.price - b.price).map(item => item.id));
 // 전설(3막 보스가 떨구는 봉인 상자. 대장간에서 엽전으로 푼다)
 export const KIT_LEGENDS = Object.freeze({ pio: 'milkyway', daol: 'moonHalo', dodam: 'fireTower' });
-// 대장간 목록: 기본 무기 → 그 캐릭터만 쓰는 무기 → 함께 쓰는 무기 → 전설
+// 대장간 목록: 처음부터 드는 무기 → 나머지 → 전설
 export const kitForgeIds = char => [
   ...KIT_WEAPONS.filter(item => item.signature === char).map(item => item.id),
-  ...KIT_WEAPONS.filter(item => item.chars && item.chars.includes(char) && item.signature !== char).map(item => item.id),
-  ...KIT_SHARED,
+  ...KIT_WEAPONS.filter(item => item.chars.includes(char) && item.signature !== char).map(item => item.id),
   KIT_LEGENDS[char],
 ];
 
@@ -513,6 +585,15 @@ export const KIT_EVOLVED = Object.freeze({
   scarecrow: kitEvo('거신', '쇠 거인이 걸어 다니며 밟습니다', 'thunder', 'b'),
   anvil: kitEvo('태산', '하늘에서 산이 떨어집니다', 'gust'),
   cart: kitEvo('철마', '철길이 깔리고 기차가 지나갑니다', 'flame'),
+  gatling: kitEvo('탄막', '빛탄이 소용돌이치며 사방을 채웁니다', 'thunder'),
+  ringshot: kitEvo('일식', '검은 해가 떠 빛 고리를 퍼뜨립니다', 'blast'),
+  grenade: kitEvo('융단폭격', '폭탄이 줄지어 떨어지며 터집니다', 'flame'),
+  scissors: kitEvo('단죄', '하늘에서 큰 가위가 내려와 자릅니다', 'frost'),
+  ballista: kitEvo('천궁', '화면을 가르는 큰 화살을 쏩니다', 'thunder'),
+  pylon: kitEvo('뇌옥', '떼를 벼락 감옥에 가둡니다', 'thunder'),
+  spikes: kitEvo('철옹성', '쇠벽이 솟고 창이 사방으로 뻗습니다', 'blast'),
+  flamer: kitEvo('용광로', '용광로가 솟아 쇳물을 뿜습니다', 'flame'),
+  lamp: kitEvo('백야', '빛줄기가 돌다가 하얗게 터집니다', 'frost'),
 });
 
 // 피해 원인 → 무기 id(damage.js가 무기별 피해를 세고, 진화한 무기의 속성을 부른다). 속성 자신의 피해(el-…)는 여기 없다: 되풀이해 물리지 않는다
@@ -530,6 +611,7 @@ export const KIT_CAUSE_WEAPON = Object.freeze({
   swatter: 'swatter', coil: 'coil', dragon: 'coil', breath: 'coil', spray: 'spray', top: 'top', storm: 'top', boomerang: 'boomerang', hoop: 'hoop', flail: 'flail', gong: 'gong', bubble: 'bubble', hole: 'bubble', landmine: 'landmine',
   silk: 'silk', veil: 'silk', flare: 'silk', field: 'blaze', petal: 'blaze', needle: 'needle', stitch: 'needle', lasso: 'lasso', kite: 'kite', kiteLine: 'kite',
   scatter: 'scatter', snipe: 'snipe', pong: 'pong', twin: 'twin', anvil: 'anvil', cart: 'cart',
+  gatling: 'gatling', ringshot: 'ringshot', grenade: 'grenade', scissors: 'scissors', ballista: 'ballista', pylon: 'pylon', spikes: 'spikes', flamer: 'flamer', lamp: 'lamp',
 });
 
 // ── 도우미(상태를 읽기만 한다) ──
@@ -545,7 +627,7 @@ export function createDraft(options) {
     fusions: [], // 진화한 순서 [{ weapon, el, t }]
     fusing: null, // 진화 연출 { weapon, el, t0 }
     waking: [], // 각성할 무기 id: 카드 창이 닫히면 fuse.js가 차례로 터뜨린다
-    dry: { weapon: 0, element: 0, fused: 0 }, // 가진 무기 · 속성 · 각성을 앞둔 무기의 다음 단계가 안 나온 창 수(운이 나쁠 때 채워 준다)
+    dry: { weapon: 0, element: 0 }, // 가장 많이 키운 무기 · 속성이 안 나온 창 수(운이 나쁠 때 채워 준다)
     hits: [], // 진화한 무기가 맞힌 것(damage.js가 넣고 elements.js가 비운다)
     readyAt: null, // 진화가 준비된 시각(HUD "등대에서 진화")
     want: false, // 준비된 채 등대 원에 들어왔다(진화 창이 열릴 때까지 기억한다)
@@ -596,7 +678,7 @@ export function ownedElements(state) {
   return KIT_ELEMENTS.filter(item => (owned[item.id] || 0) > 0).map(item => ({ id: item.id, level: owned[item.id] }));
 }
 // 이 캐릭터에게 나오는 무기인가(기본 무기 포함)
-export const kitFor = (item, char) => !item.chars || item.chars.includes(char);
+export const kitFor = (item, char) => item.chars.includes(char);
 export function kitOpen(state, id) {
   const def = KIT_WEAPON_BY_ID[id];
   if (!def || !state.draft) return false;
@@ -605,6 +687,8 @@ export function kitOpen(state, id) {
 }
 // 앞으로 더 진화할 수 있는 수. 0이면 새 속성도 진화 예고도 나오지 않는다
 export const evoLeft = state => (state.draft ? Math.max(0, state.draft.evoMax - state.draft.fusions.length) : 0);
+// 지금 열린 무기 칸: 막이 하나 끝날 때마다(보스를 쓰러뜨릴 때마다) 하나씩 는다
+export const kitSlots = state => Math.min(KIT_WEAPON_SLOTS, KIT_SLOT_FROM + Math.max(0, (state.act || 1) - 1));
 // 네 칸에 든 무기 수(기본 무기와 전설 시험 칸은 세지 않는다)
 export function draftWeaponCount(state, char) {
   const owned = state.cards.owned;

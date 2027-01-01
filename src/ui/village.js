@@ -195,12 +195,12 @@ function uiTrainPanel(profile, view, opts) {
 
 // 대장간: 진화 횟수 → 묶음 고르기 → 무기 칸(가진 것 · 파는 것). 칸을 누르면 큰 창(forge.js uiForgeSheet)
 function uiForgePanel(profile, view, opts) {
-  const group = UI_FORGE_GROUPS.includes(opts.char) ? opts.char : 'common';
+  const group = UI_FORGE_GROUPS.includes(opts.char) ? opts.char : 'pio';
   const coachTarget = opts.coach === 'forge' ? uiCoachForge(profile, group) : null;
   const buys = uiVillageBuys(profile).chars;
   const tabs = UI_FORGE_GROUPS.map(id => {
-    const c = id === 'common' ? null : UI_CHARS.find(item => item.id === id);
-    const name = c ? c.name : GROWTH_COPY.trainTabs.common;
+    const c = UI_CHARS.find(item => item.id === id);
+    const { name } = c;
     return `<button class="tg-tab group-${id}${id === group ? ' on' : ''}${buys[id] ? ' has-buy' : ''}" id="fchar-${id}" type="button" data-fchar="${id}" aria-pressed="${id === group}" aria-label="${uiEsc(uiVCanBuyLabel(name, buys[id]))}">${c ? `<i class="tg-face" aria-hidden="true">${uiCharFace(c.exp || 'pio')}</i>` : ''}<span aria-hidden="true">${uiEsc(name)}</span>${buys[id] ? '<i class="vb-dot" aria-hidden="true"></i>' : ''}</button>`;
   }).join('');
   return `${uiKeeper('forge', opts.mood, group, opts.firstForge)}
@@ -326,7 +326,7 @@ const uiVRestart = (el, cls) => {
 export function uiVillageMount(host, profile, ctx = {}) {
   let current = profile;
   let tab = UI_VILLAGE_TABS.includes(ctx.tab) ? ctx.tab : 'training';
-  let char = UI_FORGE_GROUPS.includes(ctx.char) ? ctx.char : 'common';
+  let char = UI_FORGE_GROUPS.includes(ctx.char) ? ctx.char : 'pio';
   let group = UI_TRAIN_GROUPS.includes(ctx.group) ? ctx.group : 'common';
   let pending = null;
   let pendingTimer = 0;

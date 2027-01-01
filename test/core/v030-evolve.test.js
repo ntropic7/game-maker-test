@@ -8,6 +8,7 @@ import { FUSE_SPEC, KIT_ELEMENTS, KIT_EVOLVED, KIT_WEAPONS, KIT_WEAPON_BY_ID, fu
 import { objectivePace, createObjectivePace } from '../../src/core/objective.js';
 import { AI_BASE, AI_EVO } from '../../src/render/armoryIcon.js';
 import { AS_BASE, AS_EVO } from '../../src/render/armoryScenes.js';
+import { NS_BASE, NS_EVO } from '../../src/render/newArmsScenes.js';
 
 const some = (events, type, ok = () => true) => events.some(event => event.type === type && ok(event));
 const cast = kind => state => state.tools.casts.some(item => item.kind === kind);
@@ -41,11 +42,21 @@ const SIGN = {
   scarecrow: (state, events) => some(events, 'crowStomp'),
   anvil: cast('house'),
   cart: cast('train'),
+  // v0.39 새 무기 아홉(newTools.js · rigTools.js)
+  gatling: state => Boolean(state.tools.gatlingEvo) && state.tools.gatlingEvo.list.length > 0,
+  grenade: cast('nCarpet'),
+  ringshot: cast('nSun'),
+  scissors: cast('nShear'),
+  ballista: cast('nBow'),
+  pylon: cast('nJail'),
+  spikes: cast('nWall'),
+  flamer: cast('nPot'),
+  lamp: cast('nBeams'),
 };
 
-test('무기 28종 모두 진화한 이름 · 한 줄 · 아이콘 · 카드 그림이 있다', () => {
+test('무기 서른일곱 모두 진화한 이름 · 한 줄 · 아이콘 · 카드 그림이 있다', () => {
   const ids = KIT_WEAPONS.map(def => def.id).sort();
-  for (const table of [KIT_EVOLVED, AI_EVO, AS_BASE, AS_EVO, SIGN]) assert.deepEqual(Object.keys(table).sort(), ids);
+  for (const table of [KIT_EVOLVED, AI_EVO, { ...AS_BASE, ...NS_BASE }, { ...AS_EVO, ...NS_EVO }, SIGN]) assert.deepEqual(Object.keys(table).sort(), ids);
   for (const id of ids) assert.notEqual(KIT_EVOLVED[id].name, KIT_WEAPON_BY_ID[id].name);
 });
 

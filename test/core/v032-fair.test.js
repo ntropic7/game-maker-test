@@ -5,8 +5,8 @@ import assert from 'node:assert/strict';
 import { ENEMIES, BOSS_SPECIAL, STEP_PACKS, STEP_STAR } from '../../src/core/config.js';
 import { playBot } from './helpers12.js';
 
-const KIND = { biterDash: 'biter', slam: 'slam', ash: 'ash', charge: 'charge', spine: 'spine', kingBurrRoll: 'kingBurrRoll', wisp: 'wisp', boarCharge: 'boarCharge', leap: 'leap', skyStar: 'skyStar', bat: 'bat', hopper: 'hopper' };
-const WARN = { burrCharge: 'spine', midbossNovaCharge: 'spine', midbossSpiralCharge: 'spine', midbossCharge: 'kingBurrRoll', wispBlink: 'wisp', boarAim: 'boarCharge', starFall: 'skyStar', batWarn: 'bat', hopperPack: 'hopper' };
+const KIND = { biterDash: 'biter', slam: 'slam', ash: 'ash', charge: 'charge', spine: 'spine', kingBurrRoll: 'kingBurrRoll', wisp: 'wisp', boarCharge: 'boarCharge', leap: 'leap', skyStar: 'skyStar', bat: 'bat', hopper: 'hopper', twister: 'twister' };
+const WARN = { twisterAim: 'twister', burrCharge: 'spine', midbossNovaCharge: 'spine', midbossSpiralCharge: 'spine', midbossCharge: 'kingBurrRoll', wispBlink: 'wisp', boarAim: 'boarCharge', starFall: 'skyStar', batWarn: 'bat', hopperPack: 'hopper' };
 // v0.33 보스 특기는 moveWarn 하나로 알린다(kind = 다치게 하는 까닭). 떨어진 밤송이에서 튀는 가시도 그 예고(십자)가 알린다
 for (const kind of ['burrDrop', 'shadowRoll', 'webSnap', 'queenSwing', 'blade', 'starRow', 'quake']) KIND[kind] = kind;
 KIND.pounce = 'pounce';

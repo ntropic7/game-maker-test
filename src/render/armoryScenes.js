@@ -1,4 +1,4 @@
-// v0.36 카드 속 움직이는 그림: 무기 28종의 진화 전(AS_BASE) · 진화 뒤(AS_EVO). 100×100 칸, 판 안과 같은 그림을 절반쯤 줄여 쓴다.
+// v0.36 카드 속 움직이는 그림: 무기의 진화 전(AS_BASE) · 진화 뒤(AS_EVO). v0.39 새 무기 열하나는 newArmsScenes.js. 100×100 칸, 판 안과 같은 그림을 절반쯤 줄여 쓴다.
 // 고르는 순간 글보다 그림이 먼저 말한다: 적이 오고, 무기가 때리고, 적이 사라진다. 바탕 · 적 · 주인공은 kitStage.js. 상태는 모른다.
 import { TAU, clamp, easeInCubic, easeOutBack, easeOutCubic, lerp } from '../core/math.js';
 import { afChain } from './afflictArt.js';
@@ -13,17 +13,17 @@ import { kaBack, kaFoes, kaHero } from './kitStage.js';
 import { taColor } from './toolArt.js';
 import { vxPalette } from './vfxArt.js';
 
-const asIn = (t, from, to) => clamp((t - from) / (to - from), 0, 1);
-const asAt = (g, x, y, s, draw) => { g.save(); g.translate(x, y); g.scale(s, s); draw(); g.restore(); };
-const asBoom = (g, x, y, r, since, color = arGlow(), turn = 0.3, dur = 0.5) => { if (since > 0 && since < dur) asAt(g, x, y, 0.5, () => avNova(g, 0, 0, r * 2, since / dur, color, turn)); };
-const asRoar = (g, x, y, r, since, color = arGlow(), dur = 0.44) => { if (since > 0 && since < dur) asAt(g, x, y, 0.5, () => avRoar(g, 0, 0, r * 2, since / dur, color)); };
-const asFade = (g, a, draw) => { if (a <= 0.02) return; const base = g.globalAlpha; g.globalAlpha = base * Math.min(1, a); draw(); g.globalAlpha = base; };
+export const asIn = (t, from, to) => clamp((t - from) / (to - from), 0, 1);
+export const asAt = (g, x, y, s, draw) => { g.save(); g.translate(x, y); g.scale(s, s); draw(); g.restore(); };
+export const asBoom = (g, x, y, r, since, color = arGlow(), turn = 0.3, dur = 0.5) => { if (since > 0 && since < dur) asAt(g, x, y, 0.5, () => avNova(g, 0, 0, r * 2, since / dur, color, turn)); };
+export const asRoar = (g, x, y, r, since, color = arGlow(), dur = 0.44) => { if (since > 0 && since < dur) asAt(g, x, y, 0.5, () => avRoar(g, 0, 0, r * 2, since / dur, color)); };
+export const asFade = (g, a, draw) => { if (a <= 0.02) return; const base = g.globalAlpha; g.globalAlpha = base * Math.min(1, a); draw(); g.globalAlpha = base; };
 // 맞고 떠오른 적: at초에 맞아 높이 h까지 솟았다 사라진다
-const asToss = (foes, t, at, h) => foes.map(([x, y]) => { const k = asIn(t, at, at + 0.45); return [x, y - h * 4 * k * (1 - k), k > 0 && k < 1 ? at + 0.45 : t < at ? at + 9 : at + 0.45]; });
+export const asToss = (foes, t, at, h) => foes.map(([x, y]) => { const k = asIn(t, at, at + 0.45); return [x, y - h * 4 * k * (1 - k), k > 0 && k < 1 ? at + 0.45 : t < at ? at + 9 : at + 0.45]; });
 // 밀려난 적: (cx, cy)에서 바깥으로 far만큼
-const asShove = (foes, t, at, cx, cy, far, gone = 0.2) => foes.map(([x, y]) => { const d = Math.hypot(x - cx, y - cy) || 1; const k = far * easeOutCubic(asIn(t, at, at + 0.22)); return [x + ((x - cx) / d) * k, y + ((y - cy) / d) * k, at + gone]; });
+export const asShove = (foes, t, at, cx, cy, far, gone = 0.2) => foes.map(([x, y]) => { const d = Math.hypot(x - cx, y - cy) || 1; const k = far * easeOutCubic(asIn(t, at, at + 0.22)); return [x + ((x - cx) / d) * k, y + ((y - cy) / d) * k, at + gone]; });
 // 날아가는 탄 하나
-const asShot = (g, x0, y0, x1, y1, k, u, color = arGlow(), id = 'bullet', tail = 1) => {
+export const asShot = (g, x0, y0, x1, y1, k, u, color = arGlow(), id = 'bullet', tail = 1) => {
   if (k <= 0 || k >= 1) return;
   const a = Math.atan2(y1 - y0, x1 - x0);
   const x = lerp(x0, x1, k);
@@ -31,10 +31,9 @@ const asShot = (g, x0, y0, x1, y1, k, u, color = arGlow(), id = 'bullet', tail =
   if (tail) avTrail(g, x, y, a, u * 3.4 * tail, u * 0.5, k * 3, color, 0.9);
   arPut(g, id, x, y, u, a, color);
 };
-const asRing = (n, r, cx, cy, off = 0, flat = 0.86) => Array.from({ length: n }, (_, i) => [cx + Math.cos(off + (i / n) * TAU) * r, cy + Math.sin(off + (i / n) * TAU) * r * flat]);
+export const asRing = (n, r, cx, cy, off = 0, flat = 0.86) => Array.from({ length: n }, (_, i) => [cx + Math.cos(off + (i / n) * TAU) * r, cy + Math.sin(off + (i / n) * TAU) * r * flat]);
 
 export const AS_BASE = Object.freeze({
-  // ───────── 함께 쓰는 무기 ─────────
   swatter(g, time, char) {
     const t = eaLoop(time, 1.4);
     kaBack(g);
@@ -62,16 +61,6 @@ export const AS_BASE = Object.freeze({
     kaFoes(g, [[50, 50], [62, 66], [56, 82], [78, 56]].map(([fx, fy]) => { const k = clamp(x + 4 - fx, 0, 20); return [fx + k, fy, 0.2 + 0.8 * ((fx + 16 - 24) / 84)]; }), t, time);
     kaHero(g, char, time, 17, 90);
     if (run > 0 && run < 1) asAt(g, x, lerp(74, 62, run), 0.5, () => avWave(g, 0, 0, -0.14, 46 + 40 * run, 78, arGlow(), Math.min(1, run * 6) * (1 - asIn(run, 0.8, 1)), false, time));
-  },
-  top(g, time, char) {
-    const len = 2.4;
-    const t = eaLoop(time, len);
-    kaBack(g);
-    const path = [[14, 84], [48, 26], [88, 60], [56, 92], [14, 84]];
-    const at = q => { const u = eaLoop(q / len, 1) * 4; const i = Math.min(3, Math.floor(u)); return [lerp(path[i][0], path[i + 1][0], u - i), lerp(path[i][1], path[i + 1][1], u - i)]; };
-    kaFoes(g, [[48, 28, 0.55], [84, 60, 1.15], [58, 90, 1.75]], t, time);
-    kaHero(g, char, time, 40, 74);
-    for (const off of [0, 1.2]) for (let i = 2; i >= 0; i--) { const [x, y] = at(t + off - i * 0.035); asFade(g, i ? 0.32 - i * 0.08 : 1, () => arPut(g, 'top', x, y, 13.5, (time - i * 0.035) * 19 + off)); }
   },
   boomerang(g, time, char) {
     const t = eaLoop(time, 1.6);
@@ -336,17 +325,6 @@ export const AS_BASE = Object.freeze({
     if (t > boom) asAt(g, 54, 64, 0.5, () => hvShards(g, 0, 0, 76, asIn(t, boom, boom + 0.6), 17, arGlow()));
     kaHero(g, 'dodam', time, 13, 97);
   },
-  anvil(g, time) {
-    const t = eaLoop(time, 1.55);
-    kaBack(g);
-    const boom = 0.7;
-    const k = asIn(t, 0.18, boom);
-    asFade(g, t < boom ? 0.6 * k : 0, () => { g.fillStyle = '#06080e'; g.beginPath(); g.ellipse(63, 72, 25 * k, 15 * k, 0, 0, TAU); g.fill(); });
-    kaFoes(g, asToss([[50, 66], [76, 64], [64, 82]], t, boom, 12), t, time);
-    kaHero(g, 'dodam', time, 17, 92);
-    asRoar(g, 63, 70, 34, t - boom);
-    if (k > 0 && t < boom + 0.5) hvFalling(g, 'boulder', 63, 80, 21, t < boom ? 100 * (1 - k * k) : 0, t < boom ? (1 - k) * 1.3 : 0, t < boom ? 0 : t - boom, arGlow(), 0, 1 - asIn(t, boom + 0.3, boom + 0.5));
-  },
   cart(g, time) {
     const t = eaLoop(time, 1.55);
     kaBack(g);
@@ -376,7 +354,6 @@ const asTrack = s => { // 철길의 s만큼 간 자리
 };
 
 export const AS_EVO = Object.freeze({
-  // ───────── 함께 쓰는 무기 ─────────
   swatter(g, time, char, el) { // 일섬
     const t = eaLoop(time, 1.6);
     const c = taColor(el);
@@ -431,7 +408,7 @@ export const AS_EVO = Object.freeze({
     }), t, time, el);
     kaHero(g, char, time, 14, 95);
     const c = taColor(el);
-    asAt(g, x, y + 4, 0.46, () => avCyclone(g, 0, 0, 58, 168, time, c, 1, (q, px, py, a, size) => arPut(q, 'top', px, py, 17 * size, time * 14 + a, c)));
+    asAt(g, x, y + 4, 0.46, () => avCyclone(g, 0, 0, 58, 168, time, c, 1, (q, px, py, a, size) => arPut(q, 'millsail', px, py, 17 * size, time * 14 + a, c)));
   },
   boomerang(g, time, char, el) { // 월광
     const t = eaLoop(time, 1.8);

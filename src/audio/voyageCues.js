@@ -7,6 +7,7 @@
 const VA_SAME = ['beamCatch', 'voyDry', 'voyLatch', 'voyKnock', 'voyCling', 'voySharkAim', 'voyFlinch', 'voySharkDash', 'voySharkBite', 'voyPuff', 'voyBurst', 'voyZap', 'voySpit', 'voyInk', 'voySwallow',
   'voyFreed', 'voyRise', 'voyChomp', 'voyPop', 'voySchool', 'voySiege', 'voyLure', 'turtleGrow', 'voyPart', 'voyLeg', 'voyFront', 'voyFork', 'voyTurn', 'voyWhirl', 'voyCrumble', 'voySurge', 'voyDive', 'voyFire',
   'voyCannon', 'voyShellHit', 'voyRocket', 'voyRocketHit', 'voyThorn', 'voyFlame', 'voyDrum', 'voyBombs', 'voyBombHit',
+  'voyWaveWarn', 'voyWaveGo', 'voyPodAim', 'voyPodGo', 'voyUnmask',
   'voyGripAim', 'voyWrapAim', 'voyLungeAim', 'voyLunge', 'voyBossBite', 'voyBossPart', 'voyBossCut', 'voyBossDown'];
 export const VOYAGE_CUES = Object.freeze(Object.fromEntries(VA_SAME.map(name => [name, name])));
 
@@ -116,6 +117,8 @@ export function voyageSounds(kit) {
       const pan = sidePan(detail, listenerX) * 0.6;
       if (kind === 'crab') { stone(0, 0.09, 0.05, pan, 1); stone(0.11, 0.11, 0.12, pan, 1); return; }
       if (kind === 'eel') { stone(0, 0.09, 0.2, pan, 1); clack(0.01, 0.06, 1.5, pan, 1); return; }
+      if (kind === 'marlin') { stone(0, 0.11, 0.3, pan, 1); clack(0, 0.07, 1.25, pan, 1); return; }
+      if (kind === 'lurker') { stone(0, 0.1, 0.22, pan, 1); clack(0.01, 0.06, 1.1, pan, 1); return; }
       stone(0, kind === 'angler' ? 0.22 : 0.19, 0.62, pan, 2);
       thump(104, 40, 0.24, 0.32, 0, 2);
       if (kind === 'angler') clack(0.01, 0.12, 0.6, pan, 2);
@@ -303,6 +306,45 @@ export function voyageSounds(kit) {
     voyBombHit: (detail, listenerX) => {
       if (!canPlay('voyBombHit', 80)) return;
       blast(0, 0.45, sidePan(detail, listenerX) * 0.8, 2);
+    },
+    // ── 단계마다 하나씩(voyageNight.js) ──
+    voyWaveWarn: detail => { // 큰 파도가 온다: 먼바다가 낮게 울고 물이 빠진다
+      if (!canPlay('voyWaveWarn', 2500)) return;
+      const dur = Math.max(0.8, Math.min(2.4, Number(detail?.dur) || 1.7));
+      hiss({ dur, vol: 0.13, type: 'bandpass', freq: 190, to: 720, q: 0.8, attack: dur * 0.9, pri: 3 });
+      growl(0, 62, 118, dur, 0.06, 700, 0, 3);
+      boatHorn(0.06, { dur: 0.9, vol: 0.05, pan: 0, echo: true, pri: 3 });
+    },
+    voyWaveGo: () => { // 물벽이 내려온다: 콰아아. 다 지나갈 때까지 낮게 깔린다
+      if (!canPlay('voyWaveGo', 2500)) return;
+      hiss({ dur: 2.6, vol: 0.2, type: 'lowpass', freq: 2600, to: 420, q: 0.5, attack: 0.28, wobble: { rate: 3.1, depth: 260 }, pri: 3 });
+      hiss({ dur: 1.5, vol: 0.09, type: 'bandpass', freq: 3400, to: 1300, q: 0.6, attack: 0.2, delay: 0.08, pri: 2 });
+      growl(0, 120, 52, 1.9, 0.11, 1500, 0, 3);
+    },
+    voyPodAim: (detail, listenerX) => { // 청새치 떼의 붉은 길: 물을 가르는 지느러미가 가까워진다
+      if (!canPlay('voyPodAim', 260)) return;
+      const pan = sidePan(detail, listenerX);
+      const dur = Math.max(0.5, Math.min(1.5, Number(detail?.dur) || 1.1));
+      hiss({ dur, vol: 0.09, type: 'bandpass', freq: 900, to: 3200, q: 1.5, attack: dur * 0.85, trem: { rate: 19, depth: 0.55 }, pan, pri: 2 });
+      [0, 0.16, 0.32].forEach((d, i) => tone({ freq: noteHz(-5 + i * 3), type: 'triangle', dur: 0.14, vol: 0.05, attack: 0.002, delay: d, pan, pri: 2 }));
+    },
+    voyPodGo: (detail, listenerX) => { // 줄지어 튀어나온다
+      if (!canPlay('voyPodGo', 240)) return;
+      const pan = sidePan(detail, listenerX);
+      hiss({ dur: 0.9, vol: 0.14, type: 'bandpass', freq: 2600, to: 700, q: 0.7, attack: 0.02, pan, panTo: -pan, pri: 2 });
+      [0, 0.13, 0.26, 0.39].forEach(d => { slosh(d, 0.24, 0.07, pan * (1 - d * 2), 1); });
+    },
+    voyUnmask: (detail, listenerX) => { // 사람인 척하던 것이 드러난다. 불빛에 들켰으면 기가 꺾인 소리, 덥석 물 때는 이를 부딪는 소리
+      if (!canPlay('voyUnmask', 160)) return;
+      const pan = sidePan(detail, listenerX);
+      if (detail?.lit) {
+        tone({ freq: 760, to: 210, type: 'triangle', dur: 0.3, vol: 0.09, attack: 0.002, vib: { rate: 24, depth: 30 }, pan, pri: 2 });
+        hiss({ dur: 0.24, vol: 0.05, type: 'highpass', freq: 4200, to: 2400, attack: 0.004, trem: { rate: 40, depth: 0.6 }, pan, pri: 1 });
+        return;
+      }
+      tone({ freq: 150, to: 420, type: 'sawtooth', dur: 0.34, vol: 0.07, attack: 0.03, filter: { freq: 700, to: 2200 }, pan, pri: 3 });
+      slosh(0, 0.4, 0.13, pan, 2);
+      clack(0.5, 0.15, 0.85, pan, 3);
     },
     // ── 길 ──
     voyLeg: detail => {

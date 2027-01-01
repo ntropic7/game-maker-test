@@ -4,9 +4,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { startNight, stepNight, drainEvents, chooseCard, claimChest, rerollCards, hudSnapshot, runSummary, forceGoldWindow, STEP } from '../../src/core/sim.js';
-import { KIT_ELEMENTS, KIT_ELEMENT_MAX, KIT_ELEMENT_SLOTS, KIT_GEAR_SLOTS, KIT_LEGENDS, KIT_SALE, KIT_SHARED, KIT_VILLAGE_SLOTS, KIT_WEAPONS, KIT_WEAPON_MAX, KIT_WEAPON_SLOTS, draftWeaponCount, kitOpenIds, ownedElements } from '../../src/core/kit.js';
-import { kitAura, kitCard, kitChest, kitLevelOf, kitLevelUp, kitWindow } from '../../src/core/kitDraft.js';
-import { gearCount, villageCount, ITEM_BY_ID } from '../../src/core/items.js';
+import { KIT_ELEMENTS, KIT_ELEMENT_MAX, KIT_ELEMENT_SLOTS, KIT_GEAR_SLOTS, KIT_LEGENDS, KIT_SALE, KIT_SLOT_FROM, KIT_VILLAGE_SLOTS, KIT_WEAPONS, KIT_WEAPON_MAX, KIT_WEAPON_SLOTS, draftWeaponCount, kitOpenIds, kitSlots, ownedElements } from '../../src/core/kit.js';
+import { kitAura, kitCard, kitChest, kitLevelOf, kitLevelUp, kitMaxOf, kitWindow } from '../../src/core/kitDraft.js';
+import { gearCount, isVillageItem, villageCount, ITEMS, ITEM_BY_ID } from '../../src/core/items.js';
 import { uiKitCharWeapons, uiKitItemInfo } from '../../src/ui/kitBag.js';
 import { dropChest } from '../../src/core/loot.js';
 import { spawnElite } from '../../src/core/enemies.js';
@@ -17,7 +17,9 @@ import { quietNight, placePlayer } from './helpers12.js';
 const EXP = { pio: null, daol: 'weaver', dodam: 'builder' };
 const CHARS = Object.keys(EXP);
 const OPEN = { x: 700, y: 1250 };
-const KD_GROUP = card => (card.cat === 'weapon' ? 'weapon' : card.cat === 'element' ? 'element' : card.cat === 'gear' || card.cat === 'lighthouse' || card.cat === 'caravan' ? 'side' : card.cat);
+// 카드의 종류: 무기 · 속성 · 장비 · 마을 · 보급
+const KD_GROUP = card => (card.cat === 'lighthouse' || card.cat === 'caravan' ? 'village' : card.cat);
+const oneEach = (offer, where) => assert.equal(new Set(offer.map(KD_GROUP)).size, offer.length, `${where}: 세 장의 종류가 모두 다르다 (${offer.map(card => `${KD_GROUP(card)}:${card.id}`)})`);
 
 // 진행자를 멈춘 밤. start: 첫 무기 창을 열지 않는다
 function quiet(char = 'pio', { start = false, ...options } = {}) {
@@ -45,12 +47,13 @@ function untilWindow(state, seconds = 4) {
   return state.cards.offer;
 }
 
-test('목록: 무기 28(함께 쓰는 것 13 + 캐릭터마다 5) · 속성 6', () => {
-  assert.equal(KIT_WEAPONS.length, 28);
-  for (const char of CHARS) assert.equal(KIT_WEAPONS.filter(def => def.chars && def.chars.includes(char)).length, 5, `${char}만 쓰는 무기(오너 테스트 #10)`);
+test('목록: 무기 37(모두 한 캐릭터의 것이다: 피오 12 · 다올 13 · 도담 12) · 속성 6', () => {
+  assert.equal(KIT_WEAPONS.length, 37);
+  for (const def of KIT_WEAPONS) assert.ok(def.chars && def.chars.length === 1, `${def.id}: 일반 무기는 없다(오너 테스트 #15)`);
+  assert.deepEqual(CHARS.map(char => KIT_WEAPONS.filter(def => def.chars.includes(char)).length), [12, 13, 12]);
+  assert.deepEqual(CHARS.map(char => KIT_WEAPONS.filter(def => def.signature === char).map(def => def.id)), [['split'], ['silk', 'blaze'], ['turret']], '기본 무기');
   assert.deepEqual(KIT_ELEMENTS.map(el => el.id), ['thunder', 'flame', 'frost', 'venom', 'gust', 'blast']);
-  assert.equal(KIT_SHARED.length, 13);
-  assert.equal(new Set(KIT_WEAPONS.map(item => item.name)).size, 28, '이름이 겹치지 않는다');
+  assert.equal(new Set(KIT_WEAPONS.map(item => item.name)).size, 37, '이름이 겹치지 않는다');
   for (const def of KIT_WEAPONS) {
     assert.equal(def.max, KIT_WEAPON_MAX, def.id);
     for (const stat of def.stats) assert.ok(stat.values.length >= KIT_WEAPON_MAX, `${def.id} ${stat.label}`);
@@ -67,25 +70,22 @@ test('v0.36 무기는 엽전으로 산다: 값이 붙은 무기만 잠겨 있고
   assert.deepEqual(prices, [...prices].sort((a, b) => a - b), '싼 것부터');
   assert.ok(prices[0] <= 300 && prices.at(-1) >= 2000, '첫 무기는 몇 판이면 사고, 마지막 무기는 비싸다');
   for (const char of CHARS) {
-    const mine = KIT_WEAPONS.filter(def => !def.signature && (!def.chars || def.chars.includes(char)));
-    assert.ok(mine.filter(def => !def.price).length >= 6, `${char}: 처음부터 쓰는 무기 여섯 이상`);
-    assert.ok(mine.some(def => def.chars && !def.price), `${char}: 전용 무기도 하나는 처음부터`);
+    const mine = KIT_WEAPONS.filter(def => !def.signature && def.chars.includes(char));
+    assert.ok(mine.filter(def => !def.price).length >= 5, `${char}: 처음부터 쓰는 무기 다섯 이상(기본 무기 말고)`);
+    assert.ok(mine.filter(def => def.price).length >= 3, `${char}: 살 무기 셋 이상`);
   }
 });
 
-test('첫 창: 그 캐릭터만 쓰는 무기 하나 + 함께 쓰는 무기 둘. 지난 판 첫 창에 나온 것은 뒤로 밀려 판마다 다르게 시작한다', () => {
+test('첫 창: 새 무기 하나 · 속성 하나 · 장비 하나. 지난 판 첫 창에 나온 것은 뒤로 밀려 판마다 다르게 시작한다(오너 테스트 #15 "카드세개에 어떤 종류던 한종류씩")', () => {
   for (const char of CHARS) {
     const state = quiet(char, { start: true });
     const offer = untilWindow(state);
     assert.equal(state.cards.offerKit, 'start', char);
-    assert.equal(offer.length, 3);
-    assert.ok(offer.every(card => card.cat === 'weapon' && card.isNew), char);
-    const own = offer.filter(card => !KIT_SHARED.includes(card.id));
-    assert.equal(own.length, 1, `${char}: 전용 무기 한 장`);
-    assert.ok(KIT_WEAPONS.find(item => item.id === own[0].id).chars.includes(char), `${char}: ${own[0].id}`);
-    assert.deepEqual(offer.map(card => Boolean(card.own)), offer.map(card => card === own[0]), '카드에 "전용 무기"라고 적을 표시');
-    chooseCard(state, offer[0].id);
-    assert.equal(state.cards.owned[offer[0].id], 1);
+    assert.deepEqual(offer.map(KD_GROUP).sort(), ['element', 'gear', 'weapon'], char);
+    const weapon = offer.find(card => card.cat === 'weapon');
+    assert.ok(weapon.isNew && KIT_WEAPONS.find(item => item.id === weapon.id).chars.includes(char), `${char}: ${weapon.id}`);
+    chooseCard(state, weapon.id);
+    assert.equal(state.cards.owned[weapon.id], 1);
     assert.deepEqual(state.draft.startOffer, offer.map(card => card.id));
     const next = quiet(char, { start: true, draft: { open: null, avoid: state.draft.startOffer } });
     assert.ok(untilWindow(next).every(card => !state.draft.startOffer.includes(card.id)), '지난 판 셋은 안 나온다');
@@ -100,32 +100,61 @@ test('열린 무기만 나온다(draft.open) · 다른 캐릭터의 무기는 �
       for (const card of kitWindow(state)) {
         if (card.cat !== 'weapon') continue;
         const def = KIT_WEAPONS.find(item => item.id === card.id);
-        assert.ok(def.signature === char || (open.includes(card.id) && (!def.chars || def.chars.includes(char))), `${char}: ${card.id}`);
+        assert.ok(def.signature === char || (open.includes(card.id) && def.chars.includes(char)), `${char}: ${card.id}`);
       }
     }
   }
 });
 
-test('레벨업 창: 처음 세 창은 새 무기 한 장, 속성이 없으면 셋째 창부터 속성 한 장, 장비 · 마을은 두 장까지', () => {
+test('레벨업 창: 세 장은 늘 서로 다른 종류다. 무기가 꼭 한 장, 속성이 덜 찼으면 꼭 한 장이다', () => {
   for (let seed = 1; seed <= 30; seed++) {
     const state = quiet(CHARS[seed % 3], { seed });
-    for (let n = 1; n <= 8; n++) {
+    for (let n = 1; n <= 24; n++) {
       const offer = kitWindow(state);
-      assert.equal(offer.length, 3);
-      assert.equal(new Set(offer.map(card => card.id)).size, 3, '같은 카드가 겹치지 않는다');
-      if (n <= 3) assert.ok(offer.some(card => card.cat === 'weapon' && card.isNew), `씨앗 ${seed} ${n}번째 창: 새 무기`);
-      if (n >= 3 && !ownedElements(state).length) assert.ok(offer.some(card => card.cat === 'element'), `씨앗 ${seed} ${n}번째 창: 속성`);
-      assert.ok(offer.filter(card => KD_GROUP(card) === 'side').length <= 2, `씨앗 ${seed} ${n}번째 창: 장비 · 마을 두 장까지`);
-      kitLevelUp(state, offer[seed % 3].id);
+      const where = `씨앗 ${seed} ${n}번째 창`;
+      assert.equal(offer.length, 3, where);
+      oneEach(offer, where);
+      assert.equal(offer.filter(card => card.cat === 'weapon').length, 1, `${where}: 무기 한 장`);
+      if (n <= 6) assert.equal(offer.filter(card => card.cat === 'element').length, 1, `${where}: 속성 한 장`);
+      kitLevelUp(state, offer[(seed + n) % 3].id);
     }
   }
 });
 
-test('고를 것이 바닥나지 않는다: 80번을 골라도 세 장 모두 오르는 카드이고, 한 번 쓰는 카드는 모자랄 때만 나온다(오너 테스트 #8 "즉시템만 나온다")', () => {
+test('무기 칸은 둘에서 시작해 보스를 쓰러뜨릴 때마다 하나씩 열린다: 첫 보스 전에 다 모을 수 없다(오너 테스트 #15 "거의 첫보스전에 다모아서")', () => {
+  for (const char of CHARS) {
+    const state = quiet(char, { seed: 3 });
+    for (const act of [1, 2, 3, 4]) {
+      state.act = act;
+      const room = Math.min(KIT_WEAPON_SLOTS, KIT_SLOT_FROM + act - 1);
+      assert.equal(kitSlots(state), room, `${act}막`);
+      assert.equal(hudSnapshot(state).items.slots.open, room, '가방이 읽는 열린 칸');
+      for (let n = 0; n < 60; n++) for (const card of kitWindow(state)) if (card.cat === 'weapon' && card.isNew) kitLevelUp(state, card.id);
+      assert.equal(draftWeaponCount(state, char), room, `${char} ${act}막: 새 무기 ${room}개까지`);
+    }
+  }
+});
+
+test('새 무기는 기다려야 한다: 칸이 비어 있어도 무기 카드의 셋에 하나쯤만 새 무기다', () => {
+  let fresh = 0;
+  let all = 0;
+  for (let seed = 1; seed <= 200; seed++) {
+    const state = quiet(CHARS[seed % 3], { seed });
+    state.cards.owned[KIT_WEAPONS.find(def => def.chars.includes(CHARS[seed % 3]) && !def.signature).id] = 2;
+    state.draft.windows = 6;
+    const card = kitWindow(state).find(item => item.cat === 'weapon');
+    all++;
+    if (card.isNew) fresh++;
+  }
+  assert.ok(fresh / all > 0.22 && fresh / all < 0.5, `새 무기 몫 ${(fresh / all).toFixed(2)}`);
+});
+
+test('고를 것이 바닥나지 않는다: 한 판에 여는 창보다 많은 45번을 골라도 세 장 모두 오르는 카드이고, 한 번 쓰는 카드는 모자랄 때만 나온다(오너 테스트 #8 "즉시템만 나온다")', () => {
   for (const char of CHARS) {
     for (let seed = 1; seed <= 4; seed++) {
       const state = quiet(char, { seed });
-      for (let n = 1; n <= 80; n++) {
+      for (let n = 1; n <= 45; n++) {
+        state.act = n < 14 ? 1 : n < 28 ? 2 : 3;
         const offer = kitWindow(state);
         assert.equal(offer.length, 3, `${char} ${seed} ${n}번째`);
         assert.ok(offer.every(card => card.cat !== 'instant'), `${char} ${seed} ${n}번째: ${offer.map(card => card.id)}`);
@@ -140,7 +169,11 @@ test('고를 것이 바닥나지 않는다: 80번을 골라도 세 장 모두 �
         }
       }
       assert.ok(draftWeaponCount(state, char) <= KIT_WEAPON_SLOTS && ownedElements(state).length <= KIT_ELEMENT_SLOTS, `${char}: 무기 네 칸 · 속성 두 칸`);
-      assert.ok(gearCount(state) <= KIT_GEAR_SLOTS && villageCount(state) <= KIT_VILLAGE_SLOTS, `${char}: 장비 세 칸 · 마을 세 칸`);
+      // 칸을 넘겨 들어온 것은 앞의 것을 모두 키운 뒤에만
+      for (const [count, slots, test] of [[gearCount(state), KIT_GEAR_SLOTS, item => item.cat === 'gear'], [villageCount(state), KIT_VILLAGE_SLOTS, isVillageItem]]) {
+        const rising = ITEMS.filter(item => test(item) && kitLevelOf(state, item.id) > 0 && kitLevelOf(state, item.id) < kitMaxOf(state, item.id));
+        assert.ok(count <= slots || rising.length <= 1, `${char}: 칸 ${slots} · 가진 것 ${count} · 덜 키운 것 ${rising.length}`);
+      }
     }
   }
 });
@@ -169,23 +202,23 @@ test('다시 뽑기: 방금 본 셋은 다시 나오지 않는다', () => {
 
 test('황금 카드: 두 단계씩 오르고, 밀려 있던 레벨업 창 하나를 대신한다', () => {
   const state = quiet();
-  state.cards.owned.swatter = 1;
-  state.cards.owned.split = 5; // 처음부터 가진 탄환은 다 키운 것으로 둔다: 가진 무기 칸에 파리채만 남는다
+  state.cards.owned.snipe = 1;
+  state.cards.owned.split = 5; // 처음부터 가진 탄환은 다 키운 것으로 둔다: 가진 무기 칸에 저격만 남는다
   state.cards.pendingLevels = 2;
   forceGoldWindow(state);
   const offer = untilWindow(state);
   assert.equal(state.cards.offerGold, true);
-  const card = offer.find(item => item.kind === 'card' && item.id === 'swatter');
+  const card = offer.find(item => item.kind === 'card' && item.id === 'snipe');
   assert.ok(card, offer.map(item => item.id).join(','));
   assert.deepEqual([card.was, card.level], [1, 3]);
-  chooseCard(state, 'swatter');
-  assert.equal(state.cards.owned.swatter, 3);
+  chooseCard(state, 'snipe');
+  assert.equal(state.cards.owned.snipe, 3);
   assert.equal(state.cards.pendingLevels, 1, '레벨업 창 둘 가운데 하나를 쓴다');
 });
 
 test('상자: 보통 상자는 창 없이 바로 하나 오른다(chestGain), 황금 상자는 창에서 셋을 준다', () => {
   const state = quiet();
-  state.cards.owned.swatter = 2;
+  state.cards.owned.snipe = 2;
   dropChest(state, state.player.x, state.player.y, false);
   const events = step(state, 0.6);
   const gain = events.find(e => e.type === 'chestGain');
@@ -221,7 +254,7 @@ test('대장은 속성 하나를 품고 나오고, 쓰러뜨리면 그 속성이
 
 test('상자 보상: 속성이 다 찼으면 가진 것의 다음 단계를 주고, 없는 것을 새로 주지 않는다', () => {
   const state = quiet();
-  Object.assign(state.cards.owned, { swatter: 2, flame: 3, frost: 1 });
+  Object.assign(state.cards.owned, { snipe: 2, flame: 3, frost: 1 });
   for (let i = 0; i < 20; i++) {
     const [reward] = kitChest(state, false, 'flame');
     assert.ok((state.cards.owned[reward.id] || 0) > 0, `${reward.id}`);
@@ -231,17 +264,17 @@ test('상자 보상: 속성이 다 찼으면 가진 것의 다음 단계를 주�
 
 test('HUD · 요약: 가방(kit) · 진화 짝 · 첫 창에 나온 무기 · 진화 목록', () => {
   const state = quiet();
-  Object.assign(state.cards.owned, { swatter: 5, flame: 3, gong: 2 });
+  Object.assign(state.cards.owned, { snipe: 5, flame: 3, grenade: 2 });
   const { items } = hudSnapshot(state);
   assert.equal(items.kit, true);
-  assert.deepEqual(items.weapons.map(item => item.id).sort(), ['gong', 'split', 'swatter'].sort());
+  assert.deepEqual(items.weapons.map(item => item.id).sort(), ['grenade', 'snipe', 'split'].sort());
   assert.equal(items.weapons[0].signature, true, '기본 무기가 맨 앞');
-  assert.deepEqual(items.fuse, [{ weapon: 'swatter', el: 'flame' }]);
+  assert.deepEqual(items.fuse, [{ weapon: 'snipe', el: 'flame' }]);
   assert.deepEqual([items.slots.weapon, items.slots.element, items.slots.used], [4, 2, 2]);
-  state.draft.startOffer = ['swatter', 'gong', 'coil'];
+  state.draft.startOffer = ['snipe', 'grenade', 'gatling'];
   const summary = runSummary(state);
-  assert.deepEqual([summary.items.swatter, summary.items.flame], [5, 3]);
-  assert.deepEqual([summary.fusions, summary.startOffer], [[], ['swatter', 'gong', 'coil']]);
+  assert.deepEqual([summary.items.snipe, summary.items.flame], [5, 3]);
+  assert.deepEqual([summary.fusions, summary.startOffer], [[], ['snipe', 'grenade', 'gatling']]);
 });
 
 test('draft가 없는 판은 예전 규칙 그대로(가방 · 창 · 요약에 새 칸이 없다)', () => {

@@ -65,7 +65,25 @@ def hero(who):
     if who == 'pio': paint('star', props.star(), 14.5); paint('stare', props.star(True), 14.5)
     if who == 'daol': paint('halo', props.halo(), 13.2, .3)
     for name, make_it, scale in (('lens', props.lens, 21), ('cog', props.cog, 18), ('sand', props.hourglass, 24), ('magnet', props.magnet, 23)): paint(name, make_it(), scale)  # 장비(v0.31): 몸에 달린 자리는 pin의 뒤쪽 일곱 수
-    return {'play': pack(who, 'play', play, 84), 'big': pack(who, 'big', big, 86)}
+    return {'play': pack(who, 'play', play, 84), 'big': pack(who, 'big', big, 86), 'act': acting(who, mod, make, looks)}
+ACT, FARSHADE = 2.8, .84  # 몸짓 장의 점 수, 먼 팔의 어둡기
+ARMLOOK = {'pio': '', 'daol': 'V', 'dodam': 'AV'}  # 소매가 바뀌는 옷
+def acting(who, mod, make, looks):  # 팔을 뗀 몸과 따로 도는 팔(acts.py). 자리표 = 가까운 어깨 x, y, 가슴 기울기, 머리 · 장비(play와 같은 차례), 먼 어깨 x, y, 등에 멘 자리 x, y
+    import acts
+    dolls = {q: make(q) for q in ('', *looks)}; body = {q: d.A.plain(keep=PLAINLESS) for q, d in dolls.items()}; A = body['']; book = Book(ACT); u = lambda x, y: ((x - A.foot) / A.px, (y - A.ground) / A.px)
+    shot = lambda A, o, P: (lambda q: (tone(q[0], *LIT), q[1]))(A.frame(o, bighead(P), BOX, ACT, INK_PLAY, 2))
+    def pin(n, M):
+        at = lambda b, x, y: [round(float(q), 2) for q in u(*(M[b] @ np.array([x, y, 1]))[:2])]; turn_ = lambda b: round(float(-np.arctan2(M[b][0, 1], M[b][0, 0])), 3); W = A.worn
+        book.pin[n] = [*at('chest', *acts.NEAR[who]), turn_('chest'), *at(A.top[0], *A.top[1:]), *at(W['lens'][0], *W['lens'][1:]), turn_('head'), *at(W['magnet'][0], *W['magnet'][1:]), *at(W['sand'][0], *W['sand'][1:]), *at('chest', *acts.FAR[who]), *at('chest', *acts.BACK[who])]
+    o = acts.ORDER[who].split(); shut = ['headS' if x == 'head' else x for x in o]
+    for n, order, P in [(f'r{i}', o, mod.run(A, i / 12)) for i in range(12)] + [(f'l{i}', o, acts.lean(who, A, l)) for i, l in enumerate(acts.LEANS)] + [('x0', shut, acts.ouch(who, A))]:
+        f, M = shot(A, order, P); book.put(n, f, *BOX[:2]); pin(n, M)
+        for q in looks: o2 = list(order); (o2.insert(o2.index('front' if who == 'pio' else 'neck'), 'rib') if q == 'G' else None); book.over(f'{n}+{q}', shot(body[q], o2, P)[0], f, *BOX[:2])
+    for q in ('', *ARMLOOK[who]):
+        R, pose, at = acts.arms(who, dolls[q], q, A.px); box = (-12, -12, 22, 26); order = R.order; R = R.plain(keep=())
+        for i, b in enumerate(acts.BENDS):
+            f = tone(R.frame(order, pose(b), box, ACT, .5, 2)[0], *LIT); far = f.copy(); far[..., :3] *= FARSHADE; tag = f'+{q}' if q else ''; book.put(f'n{i}{tag}', f, *box[:2]); book.put(f'f{i}{tag}', far, *box[:2]); book.pin[f'n{i}'] = list(at(b))
+    return pack(who, 'act', book, 84)
 def write(new):
     old = open(MAP).read() if os.path.exists(MAP) else ''; out = json.loads(old[old.index('HERO_SHEETS = ') + 14:].rstrip().rstrip(';')) if old else {}; out.update(new); js = ',\n'.join(f'  "{w}":' + json.dumps(out[w], separators=(',', ':')) for w in ORDER if w in out)
     open(MAP, 'w').write('// 자동 생성: art/figures/bake.py. 손으로 고치지 않는다.\n// f = 그림 안의 자리 [x, y, 폭, 키, 놓을 x, 놓을 y](놓을 자리는 발밑이 원점인 그림 단위), k = 점 하나가 차지하는 그림 단위, odd = 배율이 다른 장,\n// pin = 세 사람은 물건을 쥔 자리 [x, y, 기울기, 머리 x, 머리 y, 돋보기 x, y, 기울기, 자석 x, y, 모래시계 x, y], 주민은 등불 불꽃 [x, y]\nexport const HERO_SHEETS = {\n' + js + '\n};\n')

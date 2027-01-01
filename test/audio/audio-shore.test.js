@@ -165,6 +165,9 @@ const V038_SEA = [
   { type: 'cineSnap', kind: 'kingCrab', i: 0 }, { type: 'cineSnap', kind: 'kingCrab', i: 1 }, { type: 'cineRise', kind: 'imugi' }, ...[0, 1, 2].map(i => ({ type: 'cineLamp', kind: 'kingOcto', i })),
   // 하늘과 바람(뭍의 밤과 같은 사건)
   { type: 'windWarn', dx: 1, dy: 0, dur: 1.5 }, { type: 'windStart', dx: 1, dy: 0, dur: 5.5 }, { type: 'starFall', r: 56, dur: 1.4 }, { type: 'starHit', r: 56, kills: 2 },
+  // v0.39 바다의 밤: 큰 파도 · 청새치 · 별 조각과 별복어 · 꼬마아귀
+  { type: 'voyWaveWarn', y: 300, dur: 1.7 }, { type: 'voyWaveGo', y: 300 }, { type: 'voyPodAim', angle: 0.4, len: 900, dur: 1.25 }, { type: 'voyPodGo' }, { type: 'voyUnmask', id: 9, lit: true }, { type: 'voyUnmask', id: 9, lit: false },
+  { type: 'voyKnock', id: 9, kind: 'marlin' }, { type: 'voyKnock', id: 9, kind: 'lurker' }, { type: 'starPick', r: 140, kills: 4 }, { type: 'starEat', id: 9 },
 ].map(event => ({ x: 700, y: 900, ...event }));
 const AT_SEA = { ...SHORE, night: { id: 'shore', boss: 'imugi' }, voyage: {} };
 

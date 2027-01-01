@@ -206,7 +206,6 @@ export function createToolFx({ ctx, camera, particles, strikes }) {
       if (fusedEl(state, id)) return;
       for (let i = 0; i < list.length && i < 5; i++) if (near(list[i].x, list[i].y, 70)) lighting.add(list[i].x, list[i].y, r, 0.6);
     };
-    lit('top', tools.top.list, 46);
     lit('boomerang', tools.boomerang.list, 46);
     lit('hoop', tools.hoop.list, 58);
     lit('flail', tools.flail.balls, 50);
@@ -221,7 +220,6 @@ export function createToolFx({ ctx, camera, particles, strikes }) {
     const { tools } = state;
     if (!state.draft || !tools || state.phase === 'fallen') return;
     if (!fusedEl(state, 'hoop')) for (const hoop of tools.hoop.list) if (near(hoop.x, hoop.y)) push(hoop.y, hoop, 0);
-    if (!fusedEl(state, 'top')) for (const top of tools.top.list) if (near(top.x, top.y)) push(top.y, top, 1);
     if (!fusedEl(state, 'boomerang')) for (const b of tools.boomerang.list) if (near(b.x, b.y)) push(b.y + 6, b, 2);
   }
   // 우리 무기가 주인공 몸에 겹치면 옅게(갓 던진 것 · 돌아온 것이 주인공 자리에 쌓인다)
@@ -249,16 +247,10 @@ export function createToolFx({ ctx, camera, particles, strikes }) {
       return;
     }
     ctx.globalAlpha = offHero(state.player, ref.x, ref.y, 8, 26);
-    if (item.a === 1) {
-      const look = lookOf(state, 'top');
-      smear('top', ref.x, ref.y, ref.r * 1.24, clock * 19 + ref.id, ref.vx, ref.vy, look, 2, ref.r * 0.55);
-      arPut(ctx, 'top', ref.x, ref.y, ref.r * 1.24, clock * 19 + ref.id, VX_FORGED[look], look);
-    } else {
-      const look = lookOf(state, 'boomerang');
-      const spin = clock * 17 * (ref.side || 1) + ref.id;
-      arPut(ctx, 'boomerang', ref.x, ref.y, ref.r * 1.3, spin - 0.55 * (ref.side || 1), VX_FORGED[look], look, 1.04, 1.04);
-      arPut(ctx, 'boomerang', ref.x, ref.y, ref.r * 1.3, spin, VX_FORGED[look], look);
-    }
+    const look = lookOf(state, 'boomerang');
+    const spin = clock * 17 * (ref.side || 1) + ref.id;
+    arPut(ctx, 'boomerang', ref.x, ref.y, ref.r * 1.3, spin - 0.55 * (ref.side || 1), VX_FORGED[look], look, 1.04, 1.04);
+    arPut(ctx, 'boomerang', ref.x, ref.y, ref.r * 1.3, spin, VX_FORGED[look], look);
     ctx.globalAlpha = 1;
   }
 

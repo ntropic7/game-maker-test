@@ -1,12 +1,14 @@
 // v0.38 바닷길: 바다(leg) → 갈림길(fork) → 바다 → 보스를 막 셋만큼 잇는다. 과수원의 막 · 떼 · 사건표(director.js) 자리를 이 파일이 맡는다.
 //   떼는 한쪽에서 몰려오고(front) 그쪽이 자꾸 바뀐다: 물결이 먼저 일고 1.6초 뒤에 온다. 그래서 등대 불빛을 그리로 돌려 두어야 한다.
 //   가끔 사방에서 한꺼번에 떠오른다(siege): 불빛 하나로는 모자라니 사람을 올려 터뜨릴 때다.
-//   갈림길에서는 거북이 내 배가 있는 쪽으로 따라온다.
+//   거북은 언제나 내 배가 있는 쪽으로 비스듬히 따라온다(v0.39 vrSteer): 옆으로 나가면 그쪽 바다가 흘러온다. 갈림길에서도 내 배가 있는 쪽으로 비켜 간다.
+//   거북이 가는 길에서 멀리 떨어진 먼바다에는 사람이 많이 모여 있다(vrFar): 등대를 비우고 다녀올 값이 있다.
 // state.voyage.route = { phase: 'leg'|'fork'|'boss'|'calm'|'end', act, step(막 안의 몇째 칸), leg, t, beat, groupAt, fryAt, fronts[], frontAt, next, cells, taken, fork }
 // 사건: voyLeg { id, name, act } · voyFront { a, x, y, dur } · voyFork { x, y, of } · voyTurn { side, id }
-import { SEA_HOME, VOYAGE, VOYAGE_FOES, VOYAGE_FRY, VOYAGE_LEGS, VOYAGE_PRESS, VOYAGE_ROUTE } from './voyageTable.js';
+import { SEA_HOME, VOYAGE, VOYAGE_FAR, VOYAGE_FOES, VOYAGE_FRY, VOYAGE_LEGS, VOYAGE_NIGHT, VOYAGE_PRESS, VOYAGE_ROUTE } from './voyageTable.js';
 import { voyNote, voyPeople, voySpawn } from './voyage.js';
-import { voyEdge, voyEnter, voyLure, voyRing, voySchool } from './voyageFoes.js';
+import { seaFar, voyEdge, voyEnter, voyLure, voyRing, voySchool } from './voyageFoes.js';
+import { callLurkers, callMarlins, seaRule } from './voyageNight.js';
 import { voyBossSpawn } from './voyageBoss.js';
 import { SWARM, swarmAt } from './swarmRule.js';
 import { mothRate } from './director.js';
@@ -15,18 +17,21 @@ import { midbossName } from './midboss.js';
 import { infusionHud } from './infusion.js';
 import { kitAura } from './kitDraft.js';
 import { emit, newId } from './run.js';
+import { stepInfo } from './difficulty.js';
 import { queueEmber } from './embers.js';
 import { clamp, damp, wrapAngle } from './math.js';
 
 const VR_CELLS = VOYAGE_ROUTE.reduce((sum, act) => sum + act.legs.length + 1, 0);
 // 주인공마다 떼의 수와 센 적의 세기에 곱하는 몫. 다올은 거북 둘레를 돌아 실로 등대를 감싸고, 도담의 포탑은 혼자서도 등대를 지킨다
-const VR_WHO = Object.freeze({ weaver: Object.freeze([1, 1.1]), builder: Object.freeze([1.2, 1.9]) });
-const vrWho = (state, i = 0) => (VR_WHO[state.experiment] ? VR_WHO[state.experiment][i] : 1);
+// fry = 떼의 수 · hold = 한꺼번에 떠 있는 센 적 · pace = 센 적이 오는 빠르기(단계마다)
+const vrHero = (fry, hold, pace) => Object.freeze({ fry, hold, pace: Object.freeze(pace) });
+const VR_WHO = Object.freeze({ pio: vrHero(1, 0.95, [1, 0.85, 0.8, 0.8, 0.78]), weaver: vrHero(1, 1, [1.1, 0.8, 0.8, 0.8, 0.8]), builder: vrHero(1.2, 1.9, [1.4, 1.15, 1.15, 1.15, 1.15]) });
+const vrWho = state => VR_WHO[state.experiment] || VR_WHO.pio;
 const VR_PASS = 104; // 갈림길에서 바다가 옆으로 흐르는 빠르기
 
 export function setupRoute(state) {
   const { director, stats } = state;
-  state.voyage.route = { phase: 'calm', act: 1, step: 0, leg: null, t: 0, beat: 0, groupAt: 0, fryAt: 0, fronts: [], frontAt: 0, next: null, cells: 0, until: 0.6, then: null, fork: null, taken: [], rock: 0 };
+  state.voyage.route = { phase: 'calm', act: 1, step: 0, leg: null, t: 0, beat: 0, groupAt: 0, fryAt: 0, fronts: [], frontAt: 0, next: null, cells: 0, until: 0.6, then: null, fork: null, taken: [], rock: 0, farAt: VOYAGE_FAR.first, farN: 0 };
   Object.assign(director, { waves: [], actStarts: [null, 0, null, null], bossKilledAt: [null, null, null, null], actBossRef: null, shellOwners: [], beat: null, midboss: null, marks: [], quiet: true });
   Object.assign(state, { actBoss: null, infusion: null, act: 1, actAt: 0, actBreak: null, webs: [] });
   Object.assign(state.wave, { kind: null, mult: 1, current: 0 });
@@ -77,20 +82,22 @@ function vrFry(state, want) {
   const { rng } = state;
   if (route.t < route.fryAt) return;
   route.fryAt = route.t + rng.range(...VOYAGE_FRY.every);
-  const room = want - vrFryNear(state);
+  const { view } = state.voyage;
+  const wide = (view.w * view.h) / (VOYAGE.view.w * VOYAGE.view.h);
+  const room = want * clamp(1 + (wide - 1) * VOYAGE_FRY.wide, 1, 1.5) - vrFryNear(state);
   if (room < 3) return;
   const pack = swarmAt(VOYAGE_FRY.pack, state.t);
   const n = Math.max(4, Math.round(Math.min(pack * rng.range(0.8, 1.2), room + pack * 0.35)));
   const rush = route.rush > 0;
   if (rush) route.rush -= 1;
   const a = rush || route.phase === 'boss' || rng.chance(VOYAGE_FRY.gather) ? vrFrontAngle(state) : rng.range(0, Math.PI * 2);
-  voySchool(state, { n, a, shape: VR_SHAPES[rng.int(0, VR_SHAPES.length - 1)], aim: !rush && rng.chance(VOYAGE_FRY.mine) ? 'me' : 'home' });
+  voySchool(state, { n, a, shape: VR_SHAPES[rng.int(0, VR_SHAPES.length - 1)], aim: !rush && rng.chance(VOYAGE_FRY.mine + (VOYAGE_FRY.mineFar - VOYAGE_FRY.mine) * seaFar(state)) ? 'me' : 'home' });
 }
 // 화면 안의 물고기를 센다. 아직 화면 밖에서 오는 것은 조금만 친다: 화면이 비지 않아야 한다
 function vrFryNear(state) {
-  const { cam } = state.voyage;
+  const { cam, view } = state.voyage;
   let n = 0;
-  for (const foe of state.enemies) if (!foe.dead && foe.voy === 'fry') n += Math.abs(foe.x - cam.x) < VOYAGE.view.w + 10 && Math.abs(foe.y - cam.y) < VOYAGE.view.h ? 1 : VOYAGE_FRY.far;
+  for (const foe of state.enemies) if (!foe.dead && foe.voy === 'fry') n += Math.abs(foe.x - cam.x) < view.w + 10 && Math.abs(foe.y - cam.y) < view.h ? 1 : VOYAGE_FRY.far;
   return n;
 }
 
@@ -107,7 +114,7 @@ function vrHome(state) {
   if (d < lure.near[0] || d > lure.near[1] || (player.vx * dx + player.vy * dy) / d < VOYAGE.boat.speed * lure.toward) return;
   route.lureAt = t + lure.every;
   const grow = lure.grow[0] + (lure.grow[1] - lure.grow[0]) * Math.min(1, t / 440);
-  voyLure(state, Math.round(Math.min(lure.max, (lure.base + lure.per * n) * grow) * vrWho(state)), Math.atan2(-dy, -dx));
+  voyLure(state, Math.round(Math.min(lure.max, (lure.base + lure.per * n) * grow) * vrWho(state).fry), Math.atan2(-dy, -dx));
 }
 
 // ── 센 적을 부르는 법 ── cost만큼 자리가 비면 저절로 부른다
@@ -128,7 +135,7 @@ const VR_CALLS = {
   sharks: state => { const a = state.rng.range(0, Math.PI * 2); for (const s of [0, 1]) voyEnter(state, 'shark', a + s * Math.PI, { side: s ? 1 : -1, at: state.t + s * 0.6 }); },
   octos: state => { const a = state.rng.range(0, Math.PI * 2); for (const s of [0, 1]) voyEnter(state, 'octo', a + s * 2.4, { rise: { r: 262, t: 1.1 }, side: s ? 1 : -1 }); },
   eels: (state, n = 3) => { const a = vrFrontAngle(state, 0.3); for (let i = 0; i < n; i++) voyEnter(state, 'eel', a, { shift: (i - (n - 1) / 2) * 58, out: 80 + i * 26 }); },
-  puffers: (state, n = 3) => { for (let i = 0; i < n; i++) voySpawn(state, 'puffer', SEA_HOME.x + state.rng.sign() * state.rng.range(20, 235), SEA_HOME.y - VOYAGE.ahead + 30 - i * 44); },
+  puffers: (state, n = 3) => { for (let i = 0; i < n; i++) { const at = vrSpot(state, 20, 300); voySpawn(state, 'puffer', at.x, at.y - i * 30); } },
   hermit: state => voyEnter(state, 'hermit', vrFrontAngle(state, 0.5)),
 };
 
@@ -142,36 +149,111 @@ function vrElite(state, kind, extra = {}) {
 }
 
 const vrSide = (state, near, far) => SEA_HOME.x + state.rng.sign() * state.rng.range(near, far);
+// 떠내려올 것이 놓이는 자리: 거북이 가는 쪽의 창 밖. near · far = 거북이 갈 길에서 옆으로 벗어난 만큼
+function vrSpot(state, near, far) {
+  const { cam, view, flowX, flowY } = state.voyage;
+  const go = Math.hypot(flowX, flowY) || 1;
+  const tx = -flowX / go;
+  const ty = -flowY / go;
+  const side = state.rng.sign() * state.rng.range(near, far);
+  for (let d = VOYAGE.ahead - 20; ; d += 40) {
+    const x = SEA_HOME.x + tx * d - ty * side;
+    const y = SEA_HOME.y + ty * d + tx * side;
+    if (d > 1650 || Math.abs(x - cam.x) > view.w + 60 || Math.abs(y - cam.y) > view.h + 60) return { x, y };
+  }
+}
+const vrTop = ({ voyage: { cam, view } }) => Math.min(SEA_HOME.y - VOYAGE.ahead, cam.y - view.h - 60); // 위쪽 창 밖
+function vrWreck(state, x, y, n) {
+  state.voyage.rocks.push({ id: newId(state), kind: 'wreck', soft: true, x, y, r: 44, seed: state.rng.int(0, 99), turn: state.rng.range(-0.7, 0.7) });
+  voyPeople(state, x, y - 4, n, 44);
+}
 const VR_BEATS = {
   ...Object.fromEntries(Object.entries(VR_CALLS).map(([id, call]) => [id, (state, arg) => call(state, arg)])),
   elite: (state, kind) => vrElite(state, kind, { tough: 5 }),
   angler: state => vrElite(state, 'angler', { rise: { r: 252, t: 1.4 } }),
-  ring: (state, n) => voyRing(state, Math.round(n * VOYAGE_FRY.step[state.step - 1] * vrWho(state))),
+  ring: (state, n) => voyRing(state, Math.round(n * VOYAGE_FRY.step[state.step - 1] * vrWho(state).fry)),
   // 떠내려온 사람. near = 판을 열 때 내 배 바로 옆
   swim: (state, n, near) => {
     if (near) { voyPeople(state, SEA_HOME.x + 172, SEA_HOME.y + 62, n, 30); return; }
-    voyPeople(state, vrSide(state, 138, 240), SEA_HOME.y - VOYAGE.ahead + 20, n, 20 + n * 5);
+    const at = vrSpot(state, 138, 330);
+    voyPeople(state, at.x, at.y, n, 20 + n * 5);
+    if (seaRule(state, 'dark') && state.rng.chance(0.6)) callLurkers(state, at.x + state.rng.sign() * (34 + n * 5), at.y + state.rng.range(-24, 24), 1); // 사람들 사이에 사람이 아닌 것이 섞여 있다
   },
-  cargo: (state, item) => { const box = addPickup(state, item, vrSide(state, 130, 235), SEA_HOME.y - VOYAGE.ahead + 20, item === 'heal' ? 1 : item === 'pouch' ? 12 : 0); box.afloat = true; if (item === 'chest') box.el = null; },
+  cargo: (state, item) => { const at = vrSpot(state, 150, 420); const box = addPickup(state, item, at.x, at.y, item === 'heal' ? 1 : item === 'pouch' ? 12 : 0); box.afloat = true; if (item === 'chest') box.el = null; },
   // 뒤집힌 배에 여럿이 매달려 온다
   wreck: (state, n) => {
-    const x = vrSide(state, 170, 232);
-    const y = SEA_HOME.y - VOYAGE.ahead - 20;
-    state.voyage.rocks.push({ id: newId(state), kind: 'wreck', soft: true, x, y, r: 44, seed: state.rng.int(0, 99), turn: state.rng.range(-0.7, 0.7) });
-    voyPeople(state, x, y - 4, n, 44);
+    const { x, y } = vrSpot(state, 180, 420);
+    vrWreck(state, x, y, n);
   },
   // 해파리 밭: 빈틈이 하나 있다. 가운데는 거북이 헤치고 간다
   jellies: (state, n) => {
-    const gap = vrSide(state, 130, 240);
-    for (let i = 0; i < n; i++) {
-      const row = Math.floor(i / 4);
-      const x = SEA_HOME.x + [-226, -132, 132, 226][i % 4] + (row % 2 ? 40 : 0) * (i % 4 < 2 ? 1 : -1);
+    const gap = vrSide(state, 130, 330);
+    const top = vrTop(state);
+    for (let i = 0; i < n * 2; i++) {
+      const row = Math.floor(i / 8);
+      const x = SEA_HOME.x + [-226, -132, 132, 226, -420, -324, 324, 420][i % 8] + (row % 2 ? 40 : 0) * (i % 4 < 2 ? 1 : -1);
       if (Math.abs(x - gap) < 50) continue;
-      voySpawn(state, 'jelly', x, SEA_HOME.y - VOYAGE.ahead - row * 128, { moored: true });
+      voySpawn(state, 'jelly', x, top - row * 128, { moored: true });
     }
   },
-  whirl: state => { const x = vrSide(state, 165, 250); state.voyage.rocks.push({ id: newId(state), kind: 'whirl', soft: true, x, y: SEA_HOME.y - VOYAGE.ahead - 60, r: 170, seed: state.rng.int(0, 99) }); },
+  whirl: state => { const { x, y } = vrSpot(state, 190, 380); state.voyage.rocks.push({ id: newId(state), kind: 'whirl', soft: true, x, y: y - 60, r: 170, seed: state.rng.int(0, 99) }); },
 };
+
+// ── 단계의 밤에만 오는 것 ── 구간의 적에 더해서 온다(voyageTable.js VOYAGE_NIGHT.calls)
+const VR_NIGHT = {
+  marlins: state => callMarlins(state),
+  lurkers: state => {
+    const at = vrSpot(state, 120, 330);
+    callLurkers(state, at.x, at.y, VOYAGE_NIGHT.lurkers[state.act - 1]);
+    voyPeople(state, at.x + state.rng.sign() * 46, at.y + 30, state.rng.int(1, 2), 18); // 곁에 진짜 사람도 떠 있다
+  },
+};
+function vrNight(state) {
+  const { route } = state.voyage;
+  if (route.phase !== 'leg' && route.phase !== 'boss') return;
+  const calls = VOYAGE_NIGHT.calls[stepInfo(state).id] || [];
+  route.nightAt ||= calls.map(([, first]) => state.t + first);
+  calls.forEach(([who, , gap], i) => {
+    if (state.t < route.nightAt[i]) return;
+    route.nightAt[i] = state.t + state.rng.range(...gap) * (route.phase === 'boss' ? VOYAGE_NIGHT.bossCalls : 1);
+    VR_NIGHT[who](state);
+  });
+}
+
+// ── 먼바다 ── 거북이 갈 길에서 멀리 떨어진 자리에 사람이 많이 모여 있다. 곁을 지키는 것도 있다
+const VR_GUARDS = Object.freeze([Object.freeze(['jelly', 'jelly', 'puffer']), Object.freeze(['jelly', 'puffer', 'jelly']), Object.freeze(['jelly', 'jelly', 'jelly'])]);
+function vrFarAway(state) {
+  const { route, rocks } = state.voyage;
+  const { rng } = state;
+  if (route.phase !== 'leg' || state.t < route.farAt) return;
+  route.farAt = state.t + rng.range(...VOYAGE_FAR.every);
+  const { x, y } = vrSpot(state, ...VOYAGE_FAR.side);
+  if (rocks.some(rock => Math.hypot(rock.x - x, rock.y - y) < rock.r + 150)) return; // 다른 것과 겹친다
+  let roll = rng.next() * VOYAGE_FAR.kinds.reduce((sum, item) => sum + item[1], 0);
+  const kind = route.farN ? (VOYAGE_FAR.kinds.find(item => (roll -= item[1]) < 0) || VOYAGE_FAR.kinds[0])[0] : 'isle'; // 첫 먼바다는 섬: 피어오르는 연기를 보고 가 볼 마음이 든다
+  route.farN += 1;
+  const n = Math.round(swarmAt(VOYAGE_FAR.n, state.t));
+  if (kind === 'isle') {
+    rocks.push({ id: newId(state), kind: 'rock', isle: true, x, y, r: rng.range(62, 76), seed: 2 });
+    for (const s of [-1, 1]) if (rng.chance(0.7)) rocks.push({ id: newId(state), kind: 'rock', x: x + s * rng.range(84, 104), y: y + rng.range(-46, 18), r: rng.range(24, 36), seed: rng.int(0, 99) });
+    voyPeople(state, x, y + 104, n, 46);
+  } else if (kind === 'wreck') vrWreck(state, x, y, n);
+  else if (kind === 'raft') voyPeople(state, x, y, n + 1, 62);
+  else {
+    const gift = rng.chance(0.5) ? 'chest' : rng.chance(0.5) ? 'pouch' : 'bomb';
+    const box = addPickup(state, gift, x, y, gift === 'pouch' ? 18 : 0);
+    box.afloat = true;
+    if (gift === 'chest') box.el = null;
+    voyPeople(state, x + 54, y + 20, 2, 20);
+  }
+  const guards = Math.min(3, Math.round(swarmAt(VOYAGE_FAR.guard, state.t)));
+  const set = VR_GUARDS[rng.int(0, VR_GUARDS.length - 1)];
+  const turn = rng.range(0, Math.PI * 2);
+  for (let i = 0; i < guards; i++) {
+    const a = turn + (i / guards) * Math.PI * 2;
+    voySpawn(state, set[i], x + Math.cos(a) * 128, y + 40 + Math.sin(a) * 112, set[i] === 'jelly' ? { moored: true } : { moored: true, guard: true });
+  }
+}
 
 // 암초: 양옆에 늘어선다. 가운데 물길은 언제나 넓다
 function vrRocks(state, dt) {
@@ -180,10 +262,11 @@ function vrRocks(state, dt) {
   route.rock -= state.voyage.flowY * dt;
   if (route.rock > 0) return;
   route.rock += 96;
-  const y = SEA_HOME.y - VOYAGE.ahead - 70;
+  const y = vrTop(state) - 70;
   for (const s of [-1, 1]) {
-    if (rng.chance(0.72)) rocks.push({ id: newId(state), kind: 'rock', x: SEA_HOME.x + s * rng.range(246, 330), y: y + rng.range(-30, 30), r: rng.range(30, 48), seed: rng.int(0, 99) });
-    if (rng.chance(0.4)) rocks.push({ id: newId(state), kind: 'rock', x: SEA_HOME.x + s * rng.range(400, 470), y: y + rng.range(-30, 30), r: rng.range(40, 66), seed: rng.int(0, 99) });
+    for (const [near, far, r0, r1, share] of [[246, 330, 30, 48, 0.66], [410, 500, 40, 66, 0.36], [590, 700, 36, 60, 0.32], [790, 920, 40, 66, 0.3]]) {
+      if (rng.chance(share)) rocks.push({ id: newId(state), kind: 'rock', x: SEA_HOME.x + s * rng.range(near, far), y: y + rng.range(-30, 30), r: rng.range(r0, r1), seed: rng.int(0, 99) });
+    }
   }
   if (rng.chance(0.24)) rocks.push({ id: newId(state), kind: 'rock', small: true, soft: true, breakable: true, light: 4, x: vrSide(state, 130, 215), y: y + 40, r: rng.range(16, 21), seed: rng.int(0, 99) });
 }
@@ -202,9 +285,11 @@ function vrStartLeg(state, id) {
 function vrCallGroup(state, spec, room) {
   const { route } = state.voyage;
   const fits = spec.groups.filter(([, , cost, from]) => route.t >= from && cost <= room + 0.5);
-  if (!fits.length) return;
+  if (!fits.length) return 0;
   let roll = state.rng.next() * fits.reduce((sum, item) => sum + item[1], 0);
-  VR_CALLS[(fits.find(item => (roll -= item[1]) < 0) || fits[0])[0]](state);
+  const pick = fits.find(item => (roll -= item[1]) < 0) || fits[0];
+  VR_CALLS[pick[0]](state);
+  return pick[2];
 }
 
 function vrStepLeg(state, dt) {
@@ -220,12 +305,12 @@ function vrStepLeg(state, dt) {
   }
   if (!ending) {
     vrFronts(state, spec, dt);
-    vrFry(state, swarmAt(spec.fry, route.t) * VOYAGE_FRY.step[state.step - 1] * vrWho(state));
+    vrFry(state, swarmAt(spec.fry, route.t) * VOYAGE_FRY.step[state.step - 1] * vrWho(state).fry);
     if (route.t < route.groupAt) return;
-    const room = swarmAt(spec.threat, route.t) * VOYAGE_PRESS.acts[route.act - 1] * VOYAGE_PRESS.threat[state.step - 1] * vrWho(state, 1) - voyThreat(state);
+    const room = swarmAt(spec.threat, route.t) * VOYAGE_PRESS.acts[route.act - 1] * VOYAGE_PRESS.threat[state.step - 1] * vrWho(state).hold - voyThreat(state);
     if (room > 0.45) {
-      vrCallGroup(state, spec, room);
-      route.groupAt = route.t + rng.range(0.6, 1.3);
+      const cost = vrCallGroup(state, spec, room);
+      route.groupAt = route.t + (cost ? (cost * VOYAGE_PRESS.rest[route.act - 1] * rng.range(0.8, 1.2)) / vrWho(state).pace[state.step - 1] : 0.4);
     } else route.groupAt = route.t + 0.4;
     return;
   }
@@ -251,9 +336,10 @@ function vrOpen(state) {
   const of = cell.map(id => (route.taken.includes(id) ? (id === 'reef' ? 'graves' : 'glow') : id));
   if (state.rng.chance(0.5)) of.reverse();
   const { x } = SEA_HOME;
-  const y = SEA_HOME.y - VOYAGE.ahead - 230;
+  const y = vrTop(state) - 230;
   Object.assign(route, { phase: 'fork', t: 0, fork: { x, y, of, side: -1, turned: 0 } });
-  voyPeople(state, vrSide(state, 140, 230), SEA_HOME.y - VOYAGE.ahead + 60, 4, 34);
+  const aside = vrSpot(state, 140, 300);
+  voyPeople(state, aside.x, aside.y, 4, 34);
   // seed % 5 = 봉우리의 짜임(render/voyageSea.js seaPeaks): 낮은 바위에서 시작해 솔이 선 섬, 두 뿔, 바위산으로 이어진다
   for (const [dx, dy, r, seed] of [[4, 104, 32, 1], [-14, 52, 47, 4], [10, -22, 66, 2], [-12, -104, 62, 3], [12, -184, 72, 0]]) rocks.push({ id: newId(state), kind: 'rock', fork: true, x: x + dx, y: y + dy, r, seed });
   emit(state, 'voyFork', { x, y, of: [...of] });
@@ -281,7 +367,7 @@ function vrBossFry(state) {
     route.fronts = [state.rng.range(-0.1, 0.45) * Math.PI, state.rng.range(0.55, 1.1) * Math.PI];
     route.frontAt = state.t + 9;
   }
-  vrFry(state, VOYAGE_FRY.boss[route.act - 1] * VOYAGE_FRY.step[state.step - 1] * vrWho(state));
+  vrFry(state, VOYAGE_FRY.boss[route.act - 1] * VOYAGE_FRY.step[state.step - 1] * vrWho(state).fry);
 }
 function vrStartBoss(state) {
   const { route } = state.voyage;
@@ -330,17 +416,36 @@ function vrStepBoss(state) {
   route.then = 'cell';
 }
 
+// 거북은 내 배를 따라 헤엄친다: 옆으로 나가면 그쪽으로 비스듬히, 앞서 가면 빨리, 뒤에 처지면 천천히. 배는 화면의 그 자리에 있고 바다가 흘러온다.
+// 보스와 싸우는 동안에는 제 길로만 간다
+const vrStill = Object.freeze({ x: 0, y: 1 });
+const vrWay = { x: 0, y: 1 };
+function vrSteer(state) {
+  const { phase } = state.voyage.route;
+  if (phase === 'boss' || phase === 'end' || phase === 'fork') return vrStill;
+  const { steer } = VOYAGE;
+  const dx = state.player.x - SEA_HOME.x;
+  const dy = state.player.y - SEA_HOME.y;
+  vrWay.x = -Math.sign(dx) * steer.side * clamp((Math.abs(dx) - steer.from) / (steer.full - steer.from), 0, 1);
+  vrWay.y = 1 + steer.up * clamp((-dy - steer.upFrom) / (steer.upFull - steer.upFrom), 0, 1) - steer.down * clamp((dy - steer.downFrom) / (steer.downFull - steer.downFrom), 0, 1);
+  return vrWay;
+}
+
 export function updateRoute(state, dt) {
   const { voyage } = state;
   const { route } = voyage;
   // 바다가 흘러오는 빠르기. 싸움이 없는 물길은 바람을 타고 빨리 지난다. 갈림길에서는 옆으로도 흐른다(왼쪽으로 가면 바다가 오른쪽으로)
   const swift = route.phase === 'fork' || (route.phase === 'calm' && route.cells > 0 && route.then !== 'boss');
   const bend = route.phase === 'fork' && route.fork.side >= 0 && Math.abs(route.fork.x - SEA_HOME.x) < 236 ? (route.fork.side ? -1 : 1) : 0;
-  voyage.flowY = damp(voyage.flowY, VOYAGE.scroll * (swift ? 1.75 : 1), 1.6, dt);
-  voyage.flowX = damp(voyage.flowX, bend * VR_PASS, 2.6, dt);
+  const follow = vrSteer(state);
+  const late = route.phase === 'fork' ? Math.max(0, SEA_HOME.y - route.fork.y - 800) / 500 : 0; // 멀리 나가 있을 때 솟은 섬은 더 빨리 다가온다
+  voyage.flowY = damp(voyage.flowY, VOYAGE.scroll * (swift ? 1.75 : 1) * follow.y * (1 + late), 1.6, dt);
+  voyage.flowX = damp(voyage.flowX, route.phase === 'fork' ? bend * VR_PASS : follow.x, 2.6, dt);
   if (state.phase !== 'playing') return;
   if (state.swarm) state.swarm.light = Math.min(SWARM.lightBank, state.swarm.light + mothRate(state) * SWARM.light * dt); // 물고기가 주는 빛은 과수원의 떼와 같은 셈이다
   vrHome(state);
+  vrFarAway(state);
+  vrNight(state);
   if (route.phase === 'leg') vrStepLeg(state, dt);
   else if (route.phase === 'fork') { route.t += dt; vrStepFork(state); }
   else if (route.phase === 'boss') { route.t += dt; vrStepBoss(state); }

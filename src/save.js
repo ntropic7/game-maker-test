@@ -27,7 +27,7 @@ const nightBlank = () => ({ runs: 0, clears: 0, goldBest: 0, maxK: 0, lastEvent:
 // v0.21: 2·3막 새 적(밤거미·새끼 거미·도깨비불·멧돼지·왕거미, 이름은 GROWTH_COPY.enemies)을 끝에 더한다(옛 칸 순서는 그대로).
 export const FOUND_MONSTERS = Object.freeze(['moth', 'biter', 'lump', 'gnawer', 'burr', 'apple', 'worm', 'owl', 'elite', 'kingBurr', 'beetle', 'spider', 'spiderling', 'wisp', 'boar', 'queenSpider', 'hopper', 'starbug', 'bat', // v0.32 단계마다 나오는 몹(거미 알은 왕거미의 것이라 칸이 없다)
   // v0.38 갯마을의 바다: 해적의 배들(v0.35)은 없어지고 등대로 몰려드는 바다의 것들이 산다
-  'fish', 'crab', 'star', 'shark', 'puffer', 'jelly', 'octo', 'eel', 'hermit', 'angler', 'kingCrab', 'kingOcto', 'imugi']);
+  'fish', 'crab', 'star', 'shark', 'puffer', 'jelly', 'octo', 'eel', 'hermit', 'angler', 'marlin', 'nova', 'lurker', 'kingCrab', 'kingOcto', 'imugi']);
 // 도감 몬스터 칸의 묶음: 마을마다 하나, 끝에 어느 마을에나 나오는 것(대장 · 단계 몹). 길(ROAD)에 없는 마을은 보이지도 세지도 않는다
 const MONSTERS_ANY = ['elite', 'hopper', 'starbug', 'bat'];
 const MONSTERS_SHORE = FOUND_MONSTERS.slice(FOUND_MONSTERS.indexOf('fish'));
@@ -145,7 +145,7 @@ function saveMetaNormalize(raw, profile) {
 }
 
 // v0.36 대장간에서 산 무기(arms). 옛 저장에는 이 칸이 없다: 그때 쓰던 무기(깬 단계 · 무기 상자 · 캐릭터 무기)는 모두 산 것으로 잇는다. 뺏지 않는다
-const SAVE_OLD_STEP = Object.freeze({ hoop: 1, flail: 1, bubble: 2, meteor: 3 }); // v0.35까지 이 단계를 깨면 열리던 무기. 나머지는 처음부터 나왔다
+const SAVE_OLD_STEP = Object.freeze({ hoop: 1, flail: 1, bubble: 2, meteor: 3, ringshot: 99, flamer: 99, lamp: 99 }); // v0.35까지 이 단계를 깨면 열리던 무기. 나머지는 처음부터 나왔다(99 = v0.39에 새로 생긴 무기)
 function saveArms(m, profile, pool) {
   if (m && Array.isArray(m.arms)) return KIT_SALE.filter(id => m.arms.includes(id));
   if (!(Number(profile?.runs) > 0)) return [];
@@ -466,6 +466,7 @@ const DEFEAT_HINT = {
   charge: '장수풍뎅이는 석등에 부딪히면 기절합니다.',
   leap: '보스가 뛰어오르면 멈추지 말고 달리세요.',
   skyStar: '별똥별은 빨간 원 안에 떨어집니다.', // v0.27 3단계 별똥별 밤
+  twister: '회오리바람은 붉은 길을 따라 지나갑니다. 길 밖으로 나가세요.', // v0.39 2단계 폭풍우 치는 밤
   lighthouse: '등대벌레가 등대를 갉아먹었습니다. 보이면 먼저 잡으세요.',
   // v0.26 나방 떼(오너 테스트 #6에서 쓰러진 까닭): 등대 불길(flare.js)로 이어 준다
   moth: '나방이 많으면 등대로 끌고 가서 한 번에 잡으세요.',

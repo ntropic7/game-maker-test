@@ -25,12 +25,12 @@ export const GROWTH_COPY = gcFreeze({
   // 훈련: line = 한 단계 효과(숫자), desc = 숫자만으로 모자랄 때만
   train: {
     heart: { name: '체력', line: '최대 하트 +1', desc: '' },
-    power: { name: '공격력', line: '무기 공격력 +8%', desc: '' },
+    power: { name: '공격력', line: '무기 공격력 +13%', desc: '' },
     swift: { name: '이동 속도', line: '이동 속도 +4%', desc: '' },
-    haste: { name: '쿨타임', line: '무기 쿨타임 −4%', desc: '' },
+    haste: { name: '쿨타임', line: '무기 쿨타임 −5%', desc: '' },
     reach: { name: '획득 범위', line: '구슬 획득 범위 +20%', desc: '' },
     study: { name: '경험치', line: '경험치 +8%', desc: '' },
-    beacon: { name: '등대 체력', line: '등대 체력 +5', desc: '' },
+    beacon: { name: '등대 체력', line: '등대 체력 +12', desc: '' },
     reroll: { name: '다시 뽑기', line: '카드 다시 뽑기 +1회', desc: '' },
     revive: { name: '부활', line: '한 판에 1번 하트 2개로 부활', desc: '' },
     // 캐릭터 전용: 그 캐릭터의 기본 무기만 세진다. 단계마다 다르면 levels[i] = (i+1)단계
@@ -89,9 +89,10 @@ export const GROWTH_COPY = gcFreeze({
     looks: { 3: '은빛', 5: '흑금' },
     drop: { gong: '호랑이', silk: '실타래', blaze: '연꽃', snipe: '저격총', scatter: '총알' }, // 필살기로 떨어지는 것의 이름이 무기 이름과 다른 것
     more: {
-      swatter: '한 번 더 벱니다', coil: '진이 두 번씩 울립니다', spray: '파동 +1번', top: '톱날 +1개', boomerang: '수리검 +1개', hoop: '칼바퀴 +1개', flail: '철퇴 +1개', gong: '포효 +1번', bubble: '중력구 +1개', landmine: '지뢰를 둘씩 놓습니다',
+      swatter: '한 번 더 벱니다', coil: '진이 두 번씩 울립니다', spray: '파동 +1번', top: '풍차 +1대', boomerang: '수리검 +1개', hoop: '칼바퀴 +1개', flail: '철퇴 +1개', gong: '포효 +1번', bubble: '중력구 +1개', landmine: '지뢰를 둘씩 놓습니다',
       firefly: '추적탄 +2발', orbit: '위성 +1개', meteor: '운석 +1개', split: '탄환 +1발', silk: '공격력 +{n}%', blaze: '장판 +1개', turret: '포탑 +1개', scatter: '총알 +3발', snipe: '저격 +1발', pong: '연쇄탄 +1발', twin: '분신 +1명',
-      needle: '은침 +1개', lasso: '올가미 +1개', kite: '송골매 +1마리', totem: '토템 +1개', scarecrow: '철갑병 +1개', anvil: '바위 +1개', cart: '충차 +1대',
+      needle: '은침 +1개', lasso: '올가미 +1개', kite: '송골매 +1마리', totem: '토템 +1개', scarecrow: '철갑병 +1개', anvil: '투석기 +1대', cart: '충차 +1대',
+      gatling: '총알 +5발', ringshot: '고리 +1겹', grenade: '유탄 +1발', scissors: '한 번 더 자릅니다', ballista: '쇠뇌 +1대', pylon: '벼락탑 +1개', spikes: '목책 +1줄', flamer: '화염통 +1대', lamp: '탐조등 +1대',
       milkyway: '공격력 +{n}%', moonHalo: '공격력 +{n}%', fireTower: '공격력 +{n}%',
     },
     moreEvolved: '진화하면 연달아 한 번 더',
@@ -161,6 +162,7 @@ export const GROWTH_COPY = gcFreeze({
     spider: '거미', spiderling: '새끼 거미', wisp: '도깨비불', boar: '멧돼지', queenSpider: '왕거미', hopper: '메뚜기', starbug: '별벌레', bat: '박쥐', spiderEgg: '거미 알',
     // 갯마을의 바다(v0.38)
     crab: '돌게', star: '불가사리', shark: '상어', puffer: '복어', jelly: '해파리', octo: '주꾸미', eel: '바다뱀', hermit: '소라게', angler: '초롱아귀', fish: '날치',
+    marlin: '청새치', nova: '별복어', lurker: '꼬마아귀', // v0.39 단계마다 하나씩(voyageNight.js)
     kingCrab: '무쇠집게', kingOcto: '대왕문어', imugi: '이무기',
   },
   eliteNames: { boar: '대장 멧돼지' },

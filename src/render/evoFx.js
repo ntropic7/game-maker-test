@@ -1,5 +1,5 @@
 // 진화하는 순간의 연출(v0.30)을 판 안에 그린다. 그림 조각 armoryIcon.js.
-// 함께 쓰는 무기 열셋의 진화(일섬 · 용 · 화산 …)는 castFx.js, 캐릭터마다 따로 나오는 무기(도담 설치물까지)와 그 진화는 charFx.js가 그린다. 여기서 불러 렌더러에는 한 덩어리로 보인다.
+// 일섬 · 용 · 화산 …은 castFx.js, 사람과 기계가 나오는 무기와 그 진화는 charFx.js, v0.39에 새로 생긴 무기는 newArmsFx.js가 그린다. 여기서 불러 렌더러에는 한 덩어리로 보인다.
 // 바탕 무기는 toolFx · rosterFx · arsenalFx · threadFx가 그리고, 진화한 무기는 여기서만 그린다(그쪽은 fusedEl이면 건너뛴다).
 // 도는 빛 · 포탄 · 솟는 기둥처럼 state.formFx에 있는 것은 formFx.js가 같은 조각으로 그린다.
 // 인터페이스(renderer.js): reset · handle(event, state) → 이 모듈만 쓰는 사건이면 true · update(dt, state) · drawUnder · collect(push, state) · drawItem(item, state)
@@ -9,6 +9,7 @@ import { FUSE_SPEC, KIT_AWAKE, fusedName, isAwake } from '../core/kit.js';
 import { addTrauma, addFlash } from './camera.js';
 import { createCastFx } from './castFx.js';
 import { createCharFx } from './charFx.js';
+import { createNewArmsFx } from './newArmsFx.js';
 import { eaGlow } from './emberArt.js';
 import { kiCanvas, kiForm } from './kitIcon.js';
 import { liRgba } from './lightArt.js';
@@ -19,8 +20,9 @@ import { avNova } from './armoryVfx.js';
 import { AI_EVO } from './armoryIcon.js';
 import { evWhite } from './evoArt.js';
 
-const EF_CAST = 10; // collect의 a: 10부터는 castFx, 20부터는 charFx의 것
+const EF_CAST = 10; // collect의 a: 10부터는 castFx, 20부터는 charFx, 40부터는 newArmsFx의 것
 const EF_CHAR = 20;
+const EF_NEW = 40;
 // 진화하는 순간(초): 속성이 날아들고 → 하얀 그림자가 번갈아 바뀌고 → 새 모습이 튀어나온다 → 멎은 시간이 풀리며 물결이 화면을 쓴다
 const EF_JOIN = 0.36;
 const EF_SHOW = 0.84;
@@ -33,6 +35,7 @@ const EF_SHAPES = Object.freeze({ thunder: 'spark', flame: 'dot', frost: 'spark'
 export function createEvoFx({ ctx, camera, particles, strikes }) {
   const casts = createCastFx({ ctx, camera, particles, strikes });
   const chars = createCharFx({ ctx, camera, particles, strikes });
+  const fresh = createNewArmsFx({ ctx, camera, particles, strikes });
   let clock = 0;
   let wipes = []; // 진화한 순간 화면을 쓸어 가는 물결 { t, dur, x, y, r, el }
   let crowns = []; // 각성한 무기가 크게 때린 자리의 금빛 고리 { t, x, y, r }
@@ -44,6 +47,7 @@ export function createEvoFx({ ctx, camera, particles, strikes }) {
     fusing = null;
     casts.reset();
     chars.reset();
+    fresh.reset();
   }
   // 각성한 무기의 한 방: 속성의 그림은 그대로 두고 금빛 고리와 불티를 얹는다. 작은 것(깃털 · 화살)은 불티 몇 개만
   function gild({ x, y, r, kind }) {
@@ -54,7 +58,7 @@ export function createEvoFx({ ctx, camera, particles, strikes }) {
   }
   function handle(event, state) {
     if (event.type === 'castHit' && event.weapon && isAwake(state, event.weapon)) gild(event);
-    if (chars.handle(event, state) || casts.handle(event, state)) return true;
+    if (fresh.handle(event, state) || chars.handle(event, state) || casts.handle(event, state)) return true;
     switch (event.type) {
       case 'fused':
         fusing = { weapon: event.weapon, el: event.el, t: 0, popped: false, stop: EF_STOP, awake: false };
@@ -93,10 +97,12 @@ export function createEvoFx({ ctx, camera, particles, strikes }) {
     }
     casts.update(dt, state);
     chars.update(dt, state);
+    fresh.update(dt, state);
   }
 
   function drawUnder(state) {
     chars.drawUnder(state);
+    fresh.drawUnder(state);
     casts.drawUnder(state);
   }
 
@@ -104,6 +110,7 @@ export function createEvoFx({ ctx, camera, particles, strikes }) {
     if (!state.draft || !state.tools) return;
     casts.addLights(lighting, state);
     chars.addLights(lighting, state);
+    fresh.addLights(lighting, state);
     for (const it of wipes) {
       const k = 1 - it.t / it.dur;
       lighting.add(it.x, it.y, it.r * 1.4, k, taColor(it.el), 0.22 * k);
@@ -115,9 +122,11 @@ export function createEvoFx({ ctx, camera, particles, strikes }) {
     if (!state.draft || state.phase === 'fallen') return;
     casts.collect((y, ref, a) => add(y, ref, EF_CAST + a), state);
     chars.collect((y, ref, a) => add(y, ref, EF_CHAR + a), state);
+    fresh.collect((y, ref, a) => add(y, ref, EF_NEW + a), state);
   }
   function drawItem(item, state) {
-    if (item.a >= EF_CHAR) chars.drawItem({ ref: item.ref, a: item.a - EF_CHAR }, state);
+    if (item.a >= EF_NEW) fresh.drawItem({ ref: item.ref, a: item.a - EF_NEW }, state);
+    else if (item.a >= EF_CHAR) chars.drawItem({ ref: item.ref, a: item.a - EF_CHAR }, state);
     else casts.drawItem({ ref: item.ref, a: item.a - EF_CAST }, state);
   }
 
@@ -126,6 +135,7 @@ export function createEvoFx({ ctx, camera, particles, strikes }) {
     if (!state.draft || state.phase === 'fallen') return;
     chars.drawWorld(state);
     casts.drawWorld(state);
+    fresh.drawWorld(state);
   }
 
   // ── 폭발 층 ──
@@ -133,6 +143,7 @@ export function createEvoFx({ ctx, camera, particles, strikes }) {
     if (!state.draft) return;
     casts.drawFx(state);
     chars.drawFx(state);
+    fresh.drawFx(state);
     for (const it of crowns) {
       const k = it.t / EF_CROWN_FOR;
       vxBand(ctx, it.x, it.y, it.r * (0.72 + 0.5 * (1 - (1 - k) ** 2.2)), 9 * (1 - k * 0.7), EF_GOLD, (1 - k) * 0.9);

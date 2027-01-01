@@ -1,7 +1,7 @@
-// v0.28 함께 쓰는 무기의 움직임(목록 · 수치 · 글은 kit.js, 그림은 render/toolFx.js · armoryArt.js). 설계 docs/design/afterlight-v036-arsenal.md
-// 대검 · 수호진 · 파동 · 톱날 · 수리검 · 칼바퀴 · 철퇴 · 포효 · 중력구 · 지뢰. (추적탄 · 위성 · 운석은 옛 weapons.js가 그대로 맡는다)
+// v0.28 무기의 움직임(목록 · 수치 · 글은 kit.js, 그림은 render/toolFx.js · armoryArt.js). 설계 docs/design/afterlight-v036-arsenal.md · v039-own-ways.md
+// 여기: 대검 · 수호진 · 파동 · 수리검 · 칼바퀴 · 철퇴 · 포효 · 중력구 · 지뢰. (추적탄 · 위성 · 운석은 옛 weapons.js가 그대로 맡는다)
 // 무기마다 "어떻게 걸어야 잘 맞나"가 다르다: 지뢰는 도망칠 때, 칼바퀴는 앞으로 갈 때, 철퇴는 크게 돌 때, 수호진은 떼 속을 지날 때.
-// 진화한 무기는 여기 코드를 쓰지 않는다(evoTools.js · armory.js). 캐릭터마다 따로 나오는 무기는 charTools.js. 상태는 모두 state.tools 아래(그림은 읽기만 한다). 난수는 판의 시드 난수(state.rng)만 쓴다.
+// 진화한 무기는 여기 코드를 쓰지 않는다(evoTools.js · armory.js). 나머지는 charTools.js · newTools.js · rigTools.js. 상태는 모두 state.tools 아래(그림은 읽기만 한다). 난수는 판의 시드 난수(state.rng)만 쓴다.
 // 사건: toolSwat · toolGong · toolMine { x, y, r, hits } · toolThrow { id, x, y } · toolHit { id, x, y } · toolPop { x, y, r, hits } · toolPulse { x, y, r }
 import { KIT_WEAPONS, TOOL_SPEC, fusedEl } from './kit.js';
 import { ENEMIES } from './config.js';
@@ -10,17 +10,20 @@ import { emit } from './run.js';
 import { damageEnemy, damageBoss } from './damage.js';
 import { forgeMore, gearMult } from './items.js';
 import { castSector } from './casts.js';
-import { TL_TAU, tlAgain, tlArea, tlBallHits, tlBlast, tlBoss, tlCrowd, tlDamage, tlFront, tlFrontBoss, tlHitBoss, tlLevel, tlLift, tlLive, tlNearest, tlPace, tlPush, tlSpark, tlSparkReset, tlSweepHits } from './toolBase.js';
+import { tlArea, tlBallHits, tlBlast, tlBoss, tlCrowd, tlDamage, tlFront, tlFrontBoss, tlHitBoss, tlLevel, tlLift, tlLive, tlNearest, tlPace, tlPush, tlSpark, tlSparkReset, tlSweepHits } from './toolBase.js';
 import { ARM_RUN, ARM_STEP } from './armory.js';
 import { EVO_RUN, EVO_STEP } from './evoTools.js';
 import { CHAR_EVO, CHAR_RUN, CHAR_STEP } from './charTools.js';
+import { NEW_EVO, NEW_RUN, NEW_STEP } from './newTools.js';
+import { RIG_EVO, RIG_RUN, RIG_STEP } from './rigTools.js';
 import { FIN_STEP, updateFinish } from './finisher.js';
 
 const tlNear = [];
-const TL_FUSED = Object.freeze({ ...EVO_RUN, ...ARM_RUN, ...CHAR_EVO });
-const TL_STEP = Object.freeze({ ...EVO_STEP, ...ARM_STEP, ...CHAR_STEP, ...FIN_STEP });
+const TL_BARE = Object.freeze({ ...CHAR_RUN, ...NEW_RUN, ...RIG_RUN });
+const TL_FUSED = Object.freeze({ ...EVO_RUN, ...ARM_RUN, ...CHAR_EVO, ...NEW_EVO, ...RIG_EVO });
+const TL_STEP = Object.freeze({ ...EVO_STEP, ...ARM_STEP, ...CHAR_STEP, ...NEW_STEP, ...RIG_STEP, ...FIN_STEP });
 const TL_EVOLVED = KIT_WEAPONS.map(item => item.id).filter(id => TL_FUSED[id]);
-const TL_CHAR = Object.keys(CHAR_RUN);
+const TL_CHAR = Object.keys(TL_BARE);
 
 export function setupTools() {
   return {
@@ -30,7 +33,7 @@ export function setupTools() {
     swatter: { cd: 0.5, swings: [] }, // swings { a, flip, t0, at, x, y, r, hit }
     coil: { tick: 0.3, r: 0, pulseAt: -9, pulseK: 1, echoAt: 0 },
     spray: { cd: 0.6, list: [] }, // { id, x, y, a, at, vx, vy, half, half0, left, run, hits }
-    top: { list: [] }, // { id, x, y, vx, vy, r, bounceAt }
+    top: { cd: 0.3, list: [] }, // 풍차(rigTools.js)
     boomerang: { cd: 0.6, list: [] }, // { id, x, y, ox, oy, a, side, t, back, v, r, hits }
     hoop: { cd: 0.7, list: [], a: null }, // { id, x, y, vx, vy, r, until, hits }
     flail: { cd: 0.4, balls: [] }, // { id, x, y, vx, vy, r, speed }
@@ -49,14 +52,13 @@ export function updateTools(state, dt) {
   if (bare('swatter')) tlSwatter(state, tools.swatter, owned.swatter, dt);
   if (bare('coil')) tlCoil(state, tools.coil, owned.coil, dt);
   if (bare('spray') || tools.spray.list.length) tlSpray(state, tools, owned.spray || 1, dt);
-  if (bare('top')) tlTop(state, tools, owned.top, dt);
   if (bare('boomerang') || tools.boomerang.list.length) tlBoomerang(state, tools, owned.boomerang || 1, dt);
   if (bare('hoop') || tools.hoop.list.length) tlHoop(state, tools, owned.hoop || 1, dt);
   if (bare('flail')) tlFlail(state, tools, owned.flail, dt);
   if (bare('gong') || tools.gong.rings.length) tlGong(state, tools, owned.gong || 1, dt);
   if (bare('bubble') || tools.bubble.list.length) tlBubble(state, tools, owned.bubble || 1, dt);
   if (bare('landmine') || tools.landmine.list.length) tlLandmine(state, tools, owned.landmine || 1, dt);
-  for (const id of TL_CHAR) if (bare(id)) CHAR_RUN[id](state, tools, owned[id], dt);
+  for (const id of TL_CHAR) if (bare(id)) TL_BARE[id](state, tools, owned[id], dt);
   for (const id of TL_EVOLVED) if (owned[id] && fusedEl(state, id)) TL_FUSED[id](state, tools, owned[id], dt);
   updateFinish(state, tools); // 대장간 ★5 필살
   const { casts } = tools;
@@ -177,83 +179,6 @@ function tlSpray(state, tools, level, dt) {
     fx.list.push({ id: ++tools.seq, x: player.x, y: player.y - 12, a, at: state.t + i * spec.gap, vx: Math.cos(a) * spec.speed, vy: Math.sin(a) * spec.speed, half, half0: half, left: run, run, hits: new Set(), boss: false, damage: tlDamage(state, 'spray', tlLevel(spec.damage, level)) });
   }
   emit(state, 'toolThrow', { id: 'spray', x: Math.round(player.x), y: Math.round(player.y - 12), a: aim });
-}
-
-// ── 톱날 ── 화면 상자 안을 늘 돌아다닌다. 벽에 맞거나 seek초 동안 아무도 못 맞히면 가까운 적 쪽으로 방향을 튼다
-function tlTop(state, tools, level, dt) {
-  const spec = TOOL_SPEC.top;
-  const { player } = state;
-  const list = tools.top.list;
-  const count = tlLevel(spec.count, level) + forgeMore(state, 'top');
-  const speed = tlLevel(spec.speed, level);
-  while (list.length < count) {
-    const a = state.rng.range(0, TL_TAU);
-    list.push({ id: ++tools.seq, x: player.x, y: player.y, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, r: spec.r, bounceAt: -9, hitAt: state.t });
-    emit(state, 'toolThrow', { id: 'top', x: Math.round(player.x), y: Math.round(player.y) });
-  }
-  if (list.length > count) list.length = count;
-  const r = spec.r * tlArea(state, 'top');
-  const damage = tlDamage(state, 'top', tlLevel(spec.damage, level));
-  const again = spec.again * tlPace(state, 'top');
-  for (const top of list) {
-    top.r = r;
-    const v = Math.hypot(top.vx, top.vy) || 1;
-    top.vx *= speed / v;
-    top.vy *= speed / v;
-    top.x += top.vx * dt;
-    top.y += top.vy * dt;
-    const bx = clamp(top.x, Math.max(r, player.x - spec.halfW), Math.min(state.world.width - r, player.x + spec.halfW));
-    const by = clamp(top.y, Math.max(r, player.y - spec.halfH), Math.min(state.world.height - r, player.y + spec.halfH));
-    const wall = bx !== top.x || by !== top.y;
-    if (wall || state.t - top.hitAt > spec.seek) {
-      top.hitAt = state.t;
-      if (bx !== top.x) top.vx = (top.x < bx ? 1 : -1) * Math.abs(top.vx);
-      if (by !== top.y) top.vy = (top.y < by ? 1 : -1) * Math.abs(top.vy);
-      top.x = bx;
-      top.y = by;
-      // 상자 안의 적만 노린다. 화면 밖의 적을 노리면 벽에 붙어 떨기만 한다
-      const near = tlNearest(state, top.x, top.y, 300);
-      if (near && Math.abs(near.x - player.x) < spec.halfW && Math.abs(near.y - player.y) < spec.halfH) {
-        const a = Math.atan2(near.y - top.y, near.x - top.x) + state.rng.range(-0.25, 0.25);
-        top.vx = Math.cos(a) * speed;
-        top.vy = Math.sin(a) * speed;
-      }
-    }
-    if (state.phase !== 'playing') continue;
-    let bounced = false;
-    for (const enemy of state.grid.query(top.x, top.y, r + 60, tlNear)) {
-      if (!tlLive(enemy)) continue;
-      const dx = top.x - enemy.x;
-      const dy = top.y - (enemy.y - tlLift(enemy));
-      const reach = r + enemy.radius;
-      if (dx * dx + dy * dy > reach * reach) continue;
-      if (!tlAgain(state, enemy, top.id, again)) continue;
-      const d = Math.hypot(dx, dy) || 1;
-      damageEnemy(state, enemy, enemy.midboss || enemy.radius >= 40 ? damage * spec.bossScale : damage, 'top', -dx / d, -dy / d, enemy.midboss || enemy.elite ? 0 : spec.knock); // 큰 보스 곁에서는 쉬지 않고 튕겨 다른 무기보다 몇 배 셌다
-      top.hitAt = state.t;
-      tlSpark(state, 'top', enemy.x, enemy.y);
-      if (bounced) continue;
-      // 맞은 적의 반대쪽으로 튕긴다. 방금 튕겼으면(plough초) 뚫고 지나가 떼 속을 헤집는다
-      const dot = (top.vx * dx + top.vy * dy) / d;
-      if (dot < 0 && state.t - top.bounceAt > spec.plough) {
-        top.vx -= (2 * dot * dx) / d;
-        top.vy -= (2 * dot * dy) / d;
-        top.bounceAt = state.t;
-        bounced = true;
-      }
-    }
-    const boss = tlBoss(state);
-    if (boss && dist2(boss.x, boss.y - 30, top.x, top.y) < (r + boss.radius) ** 2 && tlAgain(state, boss, top.id, again)) {
-      damageBoss(state, damage * spec.bossScale, 'shot', 'top');
-      top.hitAt = state.t;
-      const dx = top.x - boss.x;
-      const dy = top.y - boss.y + 30;
-      const d = Math.hypot(dx, dy) || 1;
-      top.vx = (dx / d) * speed;
-      top.vy = (dy / d) * speed;
-      top.bounceAt = state.t;
-    }
-  }
 }
 
 // ── 수리검 ── 던진 자리에서 far까지 갔다가 지금 내 자리로 돌아온다. 갈 때 한 번, 올 때 한 번

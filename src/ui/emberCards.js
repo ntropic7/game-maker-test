@@ -1,6 +1,6 @@
 // v0.27 불씨 능력 고르기 창(설계 docs/design/afterlight-v027-embers.md §4): 판에 세 번 여는 큰 카드 셋.
 // 글을 다 읽지 않아도 고를 수 있게 카드마다 능력이 움직이는 작은 그림(render/emberArt.js)을 크게 건다.
-// 글은 셋뿐: 이름 · 무엇이 일어나나 · 어떻게 쓰면 좋나(core/embers.js).
+// 글은 이름 · 무엇이 일어나나 · 어떻게 쓰면 좋나(core/embers.js)와 종류 이름표(v0.39 세 장의 종류가 늘 다르다).
 import { eaDraw } from '../render/emberArt.js';
 import { faDraw } from '../render/formArt.js';
 import { vcDraw, vcHas } from '../render/voyageCardArt.js';
@@ -23,11 +23,11 @@ export const uiEmberIcon = id => icon(`em-${id}`);
 // card = 카드 계약 그대로 { id: 'ember:trail', icon: 'trail', name, line, desc, from }
 function uiEmberCard(card, index) {
   const from = UI_EMBER_FROM[card.from];
-  const label = `${index + 1}번, ${from ? `${from.name} 능력, ` : ''}${card.name}. ${card.line}. ${card.desc || ''}`;
+  const label = `${index + 1}번, ${card.tag ? `${card.tag}, ` : ''}${from ? `${from.name} 능력, ` : ''}${card.name}. ${card.line}. ${card.desc || ''}`;
   return `<button class="ember-card${from ? ' from-boss' : ''}" type="button" style="--i:${index}" data-card="${uiEmEsc(card.id)}" data-cat="ember" aria-label="${uiEmEsc(label)}">
       <canvas class="em-art" data-ember="${uiEmEsc(card.icon)}" aria-hidden="true"></canvas>
       <span class="em-body" aria-hidden="true">
-        ${from ? `<span class="em-from"><i>${icon(from.icon)}</i>${from.name} 능력</span>` : ''}
+        ${card.tag || from ? `<span class="em-top">${card.tag ? `<em class="em-kind" data-kind="${uiEmEsc(card.tag)}">${uiEmEsc(card.tag)}</em>` : ''}${from ? `<span class="em-from"><i>${icon(from.icon)}</i>${from.name} 능력</span>` : ''}</span>` : ''}
         <b class="em-name">${uiEmEsc(card.name)}</b>
         <span class="em-line">${uiEmEsc(card.line)}</span>
         ${card.desc ? `<span class="em-tip">${uiEmEsc(card.desc)}</span>` : ''}

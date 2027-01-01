@@ -26,28 +26,26 @@ function quiet(char, options = {}) {
   return state;
 }
 
-test('새 무기 카드의 절반쯤은 그 캐릭터만 쓰는 무기다. 다른 캐릭터 것은 나오지 않고, 카드에 표시가 붙는다', () => {
+test('무기 카드는 모두 그 캐릭터의 무기다. 다른 캐릭터 것은 나오지 않는다(v0.39 함께 쓰는 무기를 없앴다)', () => {
   for (const char of Object.keys(EXP)) {
-    let own = 0;
-    let shared = 0;
+    const seen = new Set();
     for (let seed = 1; seed <= 60; seed++) {
       const state = quiet(char, { seed });
       for (let i = 0; i < 4; i++) for (const card of kitWindow(state)) {
         if (card.cat !== 'weapon' || !card.isNew) continue;
         const def = KIT_WEAPONS.find(item => item.id === card.id);
-        if (def.chars) { assert.ok(def.chars.includes(char), `${char}: ${card.id}`); own++; } else shared++;
-        assert.equal(Boolean(card.own), Boolean(def.chars), card.id);
+        assert.deepEqual([...def.chars], [char], `${char}: ${card.id}`);
+        seen.add(card.id);
       }
     }
-    const share = own / (own + shared);
-    assert.ok(share > 0.35 && share < 0.65, `${char}: 전용 ${own} · 함께 ${shared}`);
+    assert.deepEqual([...seen].sort(), KIT_WEAPONS.filter(def => def.chars.includes(char) && !def.signature).map(def => def.id).sort(), `${char}: 제 무기가 빠짐없이 나온다`);
   }
 });
 
-test('다올은 원을 그리지 않고 걷기만 해도 다른 무기만큼 잡는다(재는 틀은 원을 하나도 닫지 않는다)', () => {
+test('다올은 원을 그리지 않고 걷기만 해도 다른 캐릭터의 무기만큼 잡는다(재는 틀은 원을 하나도 닫지 않는다)', () => {
   const dps = weapon => benchRun({ weapon, seconds: 9, seed: 3, hp: 1500 }).weapon;
-  const shared = ['swatter', 'top', 'gong', 'boomerang', 'hoop'].map(dps).sort((a, b) => a - b)[2];
-  for (const id of ['silk', 'blaze', 'needle', 'lasso', 'kite']) assert.ok(dps(id) > shared * 0.8, `${id} ${Math.round(dps(id))} · 함께 쓰는 무기 ${Math.round(shared)}`);
+  const other = ['grenade', 'boomerang', 'firefly', 'totem', 'top'].map(dps).sort((a, b) => a - b)[2];
+  for (const id of ['silk', 'blaze', 'needle', 'lasso', 'kite']) assert.ok(dps(id) > other * 0.8, `${id} ${Math.round(dps(id))} · 다른 캐릭터의 무기 ${Math.round(other)}`);
 });
 
 test('실에 닿은 적은 다치고 느려진다(원을 닫지 않아도)', () => {

@@ -29,12 +29,12 @@ const GROWTH_COPY = gcFreeze({
   // 훈련: line = 한 단계 효과(숫자), desc = 숫자만으로 모자랄 때만
   train: {
     heart: { name: '체력', line: '최대 하트 +1', desc: '' },
-    power: { name: '공격력', line: '무기 공격력 +8%', desc: '' },
+    power: { name: '공격력', line: '무기 공격력 +13%', desc: '' },
     swift: { name: '이동 속도', line: '이동 속도 +4%', desc: '' },
-    haste: { name: '쿨타임', line: '무기 쿨타임 −4%', desc: '' },
+    haste: { name: '쿨타임', line: '무기 쿨타임 −5%', desc: '' },
     reach: { name: '획득 범위', line: '구슬 획득 범위 +20%', desc: '' },
     study: { name: '경험치', line: '경험치 +8%', desc: '' },
-    beacon: { name: '등대 체력', line: '등대 체력 +5', desc: '' },
+    beacon: { name: '등대 체력', line: '등대 체력 +12', desc: '' },
     reroll: { name: '다시 뽑기', line: '카드 다시 뽑기 +1회', desc: '' },
     revive: { name: '부활', line: '한 판에 1번 하트 2개로 부활', desc: '' },
     // 캐릭터 전용: 그 캐릭터의 기본 무기만 세진다. 단계마다 다르면 levels[i] = (i+1)단계
@@ -93,9 +93,10 @@ const GROWTH_COPY = gcFreeze({
     looks: { 3: '은빛', 5: '흑금' },
     drop: { gong: '호랑이', silk: '실타래', blaze: '연꽃', snipe: '저격총', scatter: '총알' }, // 필살기로 떨어지는 것의 이름이 무기 이름과 다른 것
     more: {
-      swatter: '한 번 더 벱니다', coil: '진이 두 번씩 울립니다', spray: '파동 +1번', top: '톱날 +1개', boomerang: '수리검 +1개', hoop: '칼바퀴 +1개', flail: '철퇴 +1개', gong: '포효 +1번', bubble: '중력구 +1개', landmine: '지뢰를 둘씩 놓습니다',
+      swatter: '한 번 더 벱니다', coil: '진이 두 번씩 울립니다', spray: '파동 +1번', top: '풍차 +1대', boomerang: '수리검 +1개', hoop: '칼바퀴 +1개', flail: '철퇴 +1개', gong: '포효 +1번', bubble: '중력구 +1개', landmine: '지뢰를 둘씩 놓습니다',
       firefly: '추적탄 +2발', orbit: '위성 +1개', meteor: '운석 +1개', split: '탄환 +1발', silk: '공격력 +{n}%', blaze: '장판 +1개', turret: '포탑 +1개', scatter: '총알 +3발', snipe: '저격 +1발', pong: '연쇄탄 +1발', twin: '분신 +1명',
-      needle: '은침 +1개', lasso: '올가미 +1개', kite: '송골매 +1마리', totem: '토템 +1개', scarecrow: '철갑병 +1개', anvil: '바위 +1개', cart: '충차 +1대',
+      needle: '은침 +1개', lasso: '올가미 +1개', kite: '송골매 +1마리', totem: '토템 +1개', scarecrow: '철갑병 +1개', anvil: '투석기 +1대', cart: '충차 +1대',
+      gatling: '총알 +5발', ringshot: '고리 +1겹', grenade: '유탄 +1발', scissors: '한 번 더 자릅니다', ballista: '쇠뇌 +1대', pylon: '벼락탑 +1개', spikes: '목책 +1줄', flamer: '화염통 +1대', lamp: '탐조등 +1대',
       milkyway: '공격력 +{n}%', moonHalo: '공격력 +{n}%', fireTower: '공격력 +{n}%',
     },
     moreEvolved: '진화하면 연달아 한 번 더',
@@ -165,6 +166,7 @@ const GROWTH_COPY = gcFreeze({
     spider: '거미', spiderling: '새끼 거미', wisp: '도깨비불', boar: '멧돼지', queenSpider: '왕거미', hopper: '메뚜기', starbug: '별벌레', bat: '박쥐', spiderEgg: '거미 알',
     // 갯마을의 바다(v0.38)
     crab: '돌게', star: '불가사리', shark: '상어', puffer: '복어', jelly: '해파리', octo: '주꾸미', eel: '바다뱀', hermit: '소라게', angler: '초롱아귀', fish: '날치',
+    marlin: '청새치', nova: '별복어', lurker: '꼬마아귀', // v0.39 단계마다 하나씩(voyageNight.js)
     kingCrab: '무쇠집게', kingOcto: '대왕문어', imugi: '이무기',
   },
   eliteNames: { boar: '대장 멧돼지' },
@@ -308,27 +310,33 @@ function actSubOf(act, night) {
 const voyRows = rows => Object.freeze(rows.map(row => Object.freeze(row)));
 
 // 좌표는 거북과 함께 간다: 등대는 home에 서 있고 바다가 흘러온다(voyage.flowX · flowY). 그래서 엄지를 떼면 배도 화면의 그 자리에 선다
+// v0.39 오너 테스트 #15 "배타는맵범위가 너무 작아": 갈 수 있는 자리가 네 배 넘게 넓어지고(room), 멀리 나가면 창이 물러나 등대와 배를 함께 담고(fit),
+// 거북이 내 배를 따라 헤엄쳐(steer) 옆으로도 앞으로도 바다가 끝없이 이어진다
 const VOYAGE = Object.freeze({
-  width: 1400,
-  height: 1900,
-  home: Object.freeze({ x: 700, y: 1000 }),
+  width: 2800,
+  height: 3400,
+  home: Object.freeze({ x: 1400, y: 1900 }),
   scroll: 62, // 바다가 남쪽으로 흘러오는 빠르기(초당)
-  zoom: 0.86,
-  view: Object.freeze({ w: 239, h: 482 }), // 화면의 반: 코어는 폰 크기를 모르므로 세로 폰에서 보이는 만큼으로 셈한다
-  room: Object.freeze({ side: 300, up: 480, down: 345 }), // 등대에서 배가 갈 수 있는 끝
+  zoom: 0.86, // 거북 곁에서 보는 배율. 멀리 나가면 물러난다(voyageHelm.seaZoom)
+  view: Object.freeze({ w: 239, h: 482 }), // zoom일 때 화면의 반: 코어는 폰 크기를 모르므로 세로 폰에서 보이는 만큼으로 셈한다. 지금 보이는 만큼은 voyage.view
+  fit: Object.freeze({ x: 95, lead: 36, hud: 130, ahead: 130, base: 90, tower: 140, min: 0.5 }), // 멀리 나가면 등대와 배가 함께 들게 물러난다: 배 앞(ahead)과 등대의 아래(base) · 키(tower) · 옆(x)에 비워 두는 만큼, hud = 위쪽 줄들이 가리는 높이(본보기 폰의 css px). lead = 배가 나가는 쪽을 이만큼 더 보여 준다
+  room: Object.freeze({ side: 620, up: 1000, down: 700 }), // 등대에서 배가 갈 수 있는 끝
+  duel: Object.freeze({ side: 300, up: 480, down: 345 }), // 보스와 싸우는 동안의 끝: 등대를 쥔 보스 곁에서 싸운다(밖에 있던 배는 제 발로 들어온다)
+  steer: Object.freeze({ side: 76, from: 130, full: 520, up: 0.72, upFrom: 260, upFull: 900, down: 0.6, downFrom: 200, downFull: 640 }), // 거북이 내 배를 따라 비스듬히 헤엄친다: 옆으로 side까지, 앞에 있으면 빨리(up), 뒤에 있으면 천천히(down)
   rest: Object.freeze({ x: 62, y: 168 }), // 떠날 때 배의 자리(등대에서)
   // 배: 엄지가 미는 만큼만, 미는 쪽으로만 간다. 바람 · 물살 · 부딪침은 배를 옮기지 못한다
   boat: Object.freeze({ speed: 236, sharp: 17, stop: 15, r: 19, turn: 11 }),
-  cam: Object.freeze({ x: 0.46, y: 0.32, rate: 5.2, boss: -92, bossY: 0.2, low: 384 }), // 창 가운데 = 등대에서 배 쪽으로 이만큼. boss = 보스가 있으면 위로(키 큰 이무기는 VOYAGE_BOSS.imugi.cam), bossY = 그때 위아래로는 덜 따라간다. low = 배는 창 가운데에서 이보다 아래로 벗어나지 않는다(짧은 폰은 반이 453이다)
+  cam: Object.freeze({ x: 0.46, y: 0.32, rate: 5.2, boss: -92, bossY: 0.2, low: 384, ease: 3 }), // 창 가운데 = 등대에서 배 쪽으로 이만큼(멀리 나가면 반). ease = 창이 물러나는 빠르기. boss = 보스가 있으면 위로(키 큰 이무기는 VOYAGE_BOSS.imugi.cam), bossY = 그때 위아래로는 덜 따라간다. low = 배는 창 가운데에서 이보다 아래로 벗어나지 않는다(짧은 폰은 반이 453이다)
   shell: Object.freeze({ rx: 92, ry: 78, dy: -10 }), // 등딱지(배가 못 들어가고, 적이 올라붙는 자리). dy = 등대 밑동에서 등딱지 가운데까지
   dock: 134, // 배가 등대에서 이만큼 안에 들면 사람을 올린다(과수원 등대 원의 자리)
   berth: Object.freeze({ x: -44, y: 148, turn: 0.9 }), // 새벽에 배가 와서 서는 자리(등대에서)와 뱃머리
   hp: 60, // 등대 체력(훈련 beacon과 거북이 자란 몫을 더한다)
-  mend: 0.6, // 사람 한 명을 올릴 때 고쳐지는 등대 체력
+  mend: 0.45, // 사람 한 명을 올릴 때 고쳐지는 등대 체력
+  healMin: Object.freeze([7, 10, 12, 14, 0]), // 단계마다 이만큼 태우고 와야 하트가 찬다(0 = 안 찬다). 바다에는 사람이 여럿씩 모여 있어 과수원보다 많다
   latchCap: 3.2, // 등딱지에 붙은 것들이 1초에 깎는 등대 체력의 한도(몇 마리가 붙든)
   tow: Object.freeze({ head: 52, gap: 23 }), // 줄에 매단 함지박: 배에서 첫 함지박까지 · 함지박 사이
-  lost: 560, // 등대에서 아래로 이만큼 떠내려간 것은 거둔다
-  ahead: 560, // 떠내려오는 것이 처음 놓이는 자리(등대에서 위로)
+  lost: Object.freeze({ x: 1250, up: 1800, down: 1040 }), // 등대에서 이만큼 벗어난 것은 거둔다
+  ahead: 560, // 떠내려오는 것이 처음 놓이는 자리(등대에서 거북이 가는 쪽으로). 그 자리가 창 안이면 창 밖까지 더 간다
   light: 0.75, // 얻는 빛에 곱한다
   motes: Object.freeze({ wait: 0.55, speed: 250, gain: 420, near: 26, item: 150 }), // 쓰러진 적의 빛은 등대로 돌아간다. item = 주먹밥 · 자석을 배가 끌어당기는 거리
   goldK: voyRows([[0, 12], [60, 18], [180, 28], [330, 40], [540, 54]]), // 대폭발에 드는 적의 수(시각마다)
@@ -351,9 +359,9 @@ const VOYAGE_BEAM = Object.freeze({
 // 돌거북이 자라는 네 단계. need = 등대에 올린 사람 수. hp = 그 단계에서 등대 체력에 더해지는 몫(누적)
 const VOYAGE_STAGES = Object.freeze([
   Object.freeze({ id: 'stone', name: '돌거북', need: 0, hp: 0, heal: 0 }),
-  Object.freeze({ id: 'village', name: '거북 마을', need: 14, hp: 10, heal: 1 }),
-  Object.freeze({ id: 'fort', name: '거북 성', need: 55, hp: 20, heal: 1 }),
-  Object.freeze({ id: 'iron', name: '철갑 거북', need: 120, hp: 35, heal: 1 }),
+  Object.freeze({ id: 'village', name: '거북 마을', need: 24, hp: 10, heal: 1 }),
+  Object.freeze({ id: 'fort', name: '거북 성', need: 95, hp: 20, heal: 1 }),
+  Object.freeze({ id: 'iron', name: '철갑 거북', need: 200, hp: 35, heal: 1 }),
 ]);
 
 const SEA_HOME = VOYAGE.home; // 등대(돌거북)가 있는 자리
@@ -372,6 +380,11 @@ const VOYAGE_FOES = Object.freeze({
   eel: Object.freeze({ units: 0.6, speed: 128, radius: 13, bite: 1.3, every: 0.9, light: 4, cost: 0.7 }), // 바다뱀: 굽이치며 빠르게 와서 등대를 감는다
   hermit: Object.freeze({ units: 5.5, speed: 27, radius: 32, bite: 5, every: 1.5, light: 16, cost: 3 }), // 소라게: 느리고 단단하다. 등딱지에 닿으면 들이받는다
   angler: Object.freeze({ units: 15, speed: 30, radius: 40, bite: 5, every: 1.6, light: 60, cost: 5, lure: 250, belly: 4 }), // 초롱아귀(우두머리): 가짜 등불로 떠 있는 사람을 꾄다
+  // v0.39 단계의 새 적(voyageNight.js)
+  marlin: Object.freeze({ units: 0.5, speed: 430, radius: 14, bite: 0.6, light: 3, cost: 0.2, // 청새치: 빨간 길을 보이고 줄지어 뛰어 지나간다. 길에 등대가 있으면 들이받는다
+    lane: Object.freeze({ n: Object.freeze([4, 6, 8]), side: 22, gap: 0.13, me: 0.75, warn: 1.25, again: 0.95, rest: 0.8, passes: 3, leap: 150 }) }), // n = 막마다의 마릿수 · me = 나를 겨누는 몫 · passes = 지나가는 횟수
+  nova: Object.freeze({ units: 1.5, speed: 24, radius: 19, bite: 5, light: 9, cost: 1, soft: true, boom: Object.freeze({ r: 92, fuse: 0.75, hurt: 1.8 }), call: Object.freeze({ every: 4.2, warn: 1.25, r: 50 }) }), // 별복어: 떨어진 별을 먹은 물고기. 내 머리 위로 별을 부르고, 등대에 닿으면 터진다
+  lurker: Object.freeze({ units: 1.2, speed: 60, radius: 19, bite: 2, every: 1.1, light: 6, cost: 0.9, snap: Object.freeze({ near: 76, warn: 0.62, r: 46, light: 0.35, daze: 1.2 }) }), // 꼬마아귀: 물에 빠진 사람인 척한다. near 안에 들면 문다. light = 불빛을 이만큼 쬐면 들킨다
   // 보스의 몸 가운데 물 위로 나온 곳(voyageBoss.js)
   claw: Object.freeze({ units: 1, speed: 0, radius: 40, light: 10, soft: true }),
   arm: Object.freeze({ units: 1, speed: 0, radius: 26, light: 8, soft: true }),
@@ -409,6 +422,15 @@ const VOYAGE_LEGS = Object.freeze({
     groups: [['eels', 3, 2.1, 0], ['sharks', 3, 2, 0], ['hermit', 2, 3, 6], ['octos', 2, 2, 0], ['crabs', 2, 2, 0], ['stars', 1.4, 1.5, 0]],
     beats: [[1, 'swim', 7], [6, 'angler'], [12, 'ring', 60], [18, 'swim', 7], [24, 'cargo', 'heal'], [30, 'hermit'], [33, 'swim', 8], [40, 'ring', 70], [44, 'angler'], [48, 'swim', 8], [54, 'cargo', 'bomb'], [60, 'ring', 76], [64, 'swim', 8]] }),
 });
+// v0.39 먼바다: 거북이 가는 길에서 멀리 떨어진 데에는 사람이 많이 모여 있고, 그 곁을 지키는 것도 있다. 등대를 오래 비우는 대신 크게 얻는다
+//   every = 하나와 하나 사이(초) · side = 거북이 갈 길에서 벗어난 만큼 · kinds = [무엇, 무게]
+//   isle 섬(모닥불을 피우고 기다린다) · wreck 난파선 · raft 뗏목 여럿 · crate 떠내려온 짐
+const VOYAGE_FAR = Object.freeze({
+  first: 9, every: Object.freeze([8, 11]), side: Object.freeze([400, 820]),
+  kinds: voyRows([['isle', 3], ['wreck', 2.4], ['raft', 2], ['crate', 1.6]]),
+  n: voyRows([[0, 5], [180, 6], [360, 7]]), // 모여 있는 사람의 수
+  guard: voyRows([[0, 1], [150, 2], [330, 3]]), // 곁을 지키는 것의 수(막마다 는다)
+});
 // 막마다의 길. 둘이 적힌 칸이 갈림길이다
 const VOYAGE_ROUTE = Object.freeze([
   Object.freeze({ act: 1, legs: Object.freeze(['shoal', Object.freeze(['reef', 'graves'])]), boss: 'kingCrab' }),
@@ -420,6 +442,8 @@ const VOYAGE_ROUTE = Object.freeze([
 const VOYAGE_FRY = Object.freeze({
   speed: 70, // 여기에 막의 빠르기(enemies.actSpeedScale)와 단계의 빠르기를 곱한다
   mine: 0.32, // 이 몫은 등대 대신 나를 쫓는다
+  mineFar: 0.6, // 배가 멀리 나가 있으면 이만큼이 나를 쫓는다(v0.39)
+  wide: 0.4, // 창이 물러나 바다가 넓게 보이면 수도 그만큼 는다: 넓어진 넓이의 이 몫만큼, 1.5배까지
   gather: 0.72, // 이 몫은 지금 몰려오는 쪽에서 온다(나머지는 아무 데서나)
   spread: 0.55, // 몰려오는 쪽의 좌우 폭(라디안)
   every: Object.freeze([0.22, 0.45]), // 덩이와 덩이 사이
@@ -433,9 +457,9 @@ const VOYAGE_FRY = Object.freeze({
   home: Object.freeze({ line: 3, charge: 0.8, near: Object.freeze([150, 330]), toward: 0.4, every: 7, base: 6, per: 2.6, max: 46, grow: Object.freeze([0.8, 1.3]), rise: 0.42, ring: Object.freeze([64, 128]),
     hole: Object.freeze([1, 0.62]) }), // 배가 오는 쪽으로 비워 두는 폭의 반(라디안): 떠나자마자 → easeFor초 뒤. 첫 귀환에서 갑자기 부딪히지 않게
 });
-// 단계(1~5)마다 곱하는 몫. threat = 센 적의 세기 · pace = 적이 움직이고 쏘는 빠르기 · rage = 보스가 화나기까지의 시간 · hurt = 등대가 받는 피해(hurtAct = 막마다). 낮은 단계는 적이 적고 느려서 한 번 물릴 때 더 아프다: 등대를 돌보지 않으면 1단계도 진다
-const VOYAGE_PRESS = Object.freeze({ acts: Object.freeze([1.6, 2.4, 3.5]), threat: Object.freeze([1, 1.04, 1.07, 1.1, 1.1]), pace: Object.freeze([1.06, 1.12, 1.17, 1.22, 1.26]), rage: Object.freeze([1, 0.8, 0.45, 0.3, 0]), hurt: Object.freeze([1.32, 1.24, 1.17, 1.15, 1.16]), hurtAct: Object.freeze([0.8, 0.9, 1.1]), calm: 3.2,
-  ease: Object.freeze([0.25, 0.4, 0.7, 0.9, 1]), easeFor: 80 }); // ease = 떠나자마자 등대가 받는 피해의 몫. easeFor초에 걸쳐 1이 된다(낮은 단계는 무엇을 하는 곳인지 살필 틈이 있다)
+// 단계(1~5)마다 곱하는 몫. acts = 막마다 한꺼번에 떠 있을 수 있는 센 적의 세기 · rest = 세기 1을 부르고 다음을 부르기까지(초, 막마다): 정해진 빠르기로 오므로 빨리 잡을수록 바다가 한가해지고 못 잡으면 쌓인다 · tough = 센 적의 체력 · threat = 센 적의 세기 · pace = 적이 움직이고 쏘는 빠르기 · rage = 보스가 화나기까지의 시간 · hurt = 등대가 받는 피해(hurtAct = 막마다). 낮은 단계는 적이 적고 느려서 한 번 물릴 때 더 아프다: 등대를 돌보지 않으면 1단계도 진다
+const VOYAGE_PRESS = Object.freeze({ acts: Object.freeze([2, 3.1, 4.6]), rest: Object.freeze([1.1, 0.62, 0.46]), tough: Object.freeze([1.45, 1.6, 1.7, 1.8, 1.7]), threat: Object.freeze([1, 1.04, 1.07, 1.1, 1.1]), pace: Object.freeze([1.16, 1.18, 1.2, 1.22, 1.24]), rage: Object.freeze([1, 0.8, 0.45, 0.3, 0]), hurt: Object.freeze([2.4, 1.6, 1.42, 1.25, 1.05]), hurtAct: Object.freeze([0.8, 0.9, 1.1]), calm: 3.2,
+  ease: Object.freeze([0.25, 0.4, 0.7, 0.82, 1]), easeFor: 80 }); // ease = 떠나자마자 등대가 받는 피해의 몫. easeFor초에 걸쳐 1이 된다(낮은 단계는 무엇을 하는 곳인지 살필 틈이 있다)
 
 // 결과의 별점에서 구출 만점이 되는 사람 수(mission.computeRank)
 const VOYAGE_RANK = Object.freeze({ saved: 190 });
@@ -479,11 +503,27 @@ const VOYAGE_WATER = Object.freeze({
   // 소용돌이: 떠 있는 사람과 적을 빨아들인다. 내 배는 끌려가지 않지만 한가운데(eye)에 들면 다친다
   whirl: Object.freeze({ r: 170, pull: 30, pullIn: 96, spin: 34, spinIn: 100, eye: 38, foe: 1.1, person: 0.5, kill: 30 }),
   storm: Object.freeze({ first: 3, gap: Object.freeze([4.2, 5.8]), n: 3, r: 50, warn: 1.05, apart: 0.14, spread: 190, hitR: 92, hit: 1.6 }),
-  // 돌풍: 2단계의 규칙이자 폭풍 바다의 날씨. 내 배는 밀리지 않는다. 적이 바람을 타고 빨라지고(foe) 등대 불빛이 가늘어진다(beam)
-  wind: Object.freeze({ first: 14, stormFirst: 6, gap: Object.freeze([7, 11]), stormGap: Object.freeze([5, 8]), warn: 1.5, dur: 5.5, foe: 1.45, beam: 0.7 }),
+  // 돌풍: 폭풍 바다의 날씨. 내 배는 밀리지 않는다. 적이 바람을 타고 빨라지고(foe) 등대 불빛이 가늘어진다(beam)
+  wind: Object.freeze({ first: 6, gap: Object.freeze([5, 8]), warn: 1.5, dur: 5.5, foe: 1.45, beam: 0.7 }),
   // 별똥별: 3단계의 규칙. 떨어진 자리의 적도 다친다
-  star: Object.freeze({ first: 12, gap: Object.freeze([6.5, 9.5]), warn: 1.4, r: 56, near: 100, far: 235, n: Object.freeze([2, 3, 4]), hitR: 100, hit: 1.6, light: 2 }),
+  star: Object.freeze({ first: 5, gap: Object.freeze([5.2, 7.6]), warn: 1.4, r: 56, near: 100, far: 235, n: Object.freeze([2, 3, 4]), hitR: 100, hit: 1.6, light: 2 }),
   dim: Object.freeze({ leak: 0.055, beam: 0.85 }), // 깜깜한 밤: 등대 체력이 조금씩 샌다
+});
+
+// ── 단계의 밤(voyageNight.js) ── v0.39 오너 테스트 #15 "몰랐는데 내가2단계더라? 1단계 2단계 차이도 거의 없는것같고" · "단계별차이도 명확해야하고"
+// 단계마다 바다의 빛깔 · 날씨 · 피하는 법 · 새 적이 모두 다르다. rules = 그 밤에 도는 규칙(wave 큰 파도 · star 별똥별 · dark 어둠). 붉은 달은 막마다 다르다
+//   calls = 그 밤의 적이 오는 때 [누구, 처음(초), 사이(초)]. 구간의 적에 더해서 온다
+const VOYAGE_NIGHT = Object.freeze({
+  rules: Object.freeze({ calm: Object.freeze([]), wind: Object.freeze(['wave']), star: Object.freeze(['star']), dim: Object.freeze(['dark']),
+    moon: voyRows([['wave', 'dark'], ['star', 'dark'], ['wave', 'star', 'dark']]) }),
+  calls: Object.freeze({ calm: Object.freeze([]), wind: voyRows([['marlins', 20, [13, 18]]]), star: Object.freeze([]), dim: voyRows([['lurkers', 11, [8, 11]]]), moon: voyRows([['marlins', 16, [14, 19]], ['lurkers', 24, [14, 19]]]) }),
+  bossCalls: 1.5, // 보스와 싸우는 동안에는 이만큼 뜸하게
+  // 큰 파도: 거북이 가는 쪽(위)에서 와서 바다를 휩쓸고 지나간다. hole = 빈틈의 반폭(막마다) · lee = 거북 뒤의 숨을 자리의 반폭(등대 옆) · leeLong = 그 자리가 뒤로 뻗은 길이
+  //   near = 내 배에서 가장 가까운 빈틈까지 · apart = 빈틈과 빈틈 사이 · off = 빈틈은 등대에서 이만큼 벗어난 데에만 난다 · carry = 물고기를 실어 나르는 거리
+  wave: Object.freeze({ first: 9, gap: Object.freeze([11, 15]), bossGap: Object.freeze([16, 21]), warn: 1.7, speed: Object.freeze([208, 222, 236]), thick: 15, hole: Object.freeze([72, 62, 54]), off: 140, near: Object.freeze([60, 210]), apart: Object.freeze([330, 430]), lee: 100, leeLong: 400, carry: 540 }),
+  // 떨어진 별: 물에 떠 있다. 주우면 r 안의 적이 다친다. arm초가 지나면 pull 안의 물고기가 와서 먹고 별복어가 된다(novas = 함께 살아 있는 수, 막마다)
+  piece: Object.freeze({ life: 11, max: 7, reach: 38, r: 140, hit: 1.8, light: 6, arm: 1.5, pull: 230, eat: 16, novas: Object.freeze([2, 3, 4]) }),
+  lurkers: Object.freeze([1, 2, 2]), // 꼬마아귀가 한 번에 떠내려오는 수(막마다). 떠 있는 사람들 사이에 섞인다
 });
 
 // ── 거북에 다는 장비 ── 거북이 자랄 때마다, 막 보스를 잡을 때마다 셋 가운데 하나를 고른다. 규칙은 voyageParts.js, 이름과 글은 embers.js SHIP_PARTS
@@ -512,7 +552,7 @@ const SHIP_GEAR = Object.freeze({
 
 // v0.22 게임 판(버전) 하나. 기록 복사(main.js getLog)·판 요약(summary.version)·package.json이 같은 값을 쓴다(설계 v022 §12.5).
 // 판을 올릴 때는 여기와 package.json을 함께 고친다.
-const GAME_VERSION = '0.38.0';
+const GAME_VERSION = '0.39.0';
 
 // v0.31(오너 테스트 #10 "맵은 좀더 크게하면 좋을것같고"): 1000×1400 → 1600×2200. 등대 둘레의 옛 마을은 그대로 두고(모두 +300, +400) 사방으로 넓혔다.
 const WORLD = Object.freeze({
@@ -1232,7 +1272,7 @@ const DIFFICULTY = Object.freeze({
 // 글: name · rule(무엇이 새로 나오나, 한 줄) · penalty(내가 손해 보는 것, 한 줄. 오너 "뭔가의 패널티 그리고 컨셉등 단계마다 적용되어야") · mob(그 단계의 새 몹 id). shards = 판 끝 엽전 배율. 단계를 깨면 열리는 불씨 능력은 embers.js EMBER_LIST의 step
 const STAGE_STEPS = Object.freeze([
   Object.freeze({ n: 1, id: 'calm', healMin: 3, name: '맑은 밤', rule: '', penalty: '', mob: null, shards: 1, scale: null, goalAdd: 0 }),
-  Object.freeze({ n: 2, id: 'wind', healMin: 5, name: '바람 부는 밤', rule: '메뚜기 떼가 나오고, 벌레들이 등대를 습격합니다', penalty: '돌풍이 불면 몸이 밀립니다', mob: 'hopper', shards: 1.3, goalAdd: 5,
+  Object.freeze({ n: 2, id: 'wind', healMin: 5, name: '폭풍우 치는 밤', rule: '메뚜기 떼가 나오고, 벌레들이 등대를 습격합니다', penalty: '회오리바람에 닿으면 하트를 잃습니다', mob: 'hopper', shards: 1.3, goalAdd: 5,
     scale: Object.freeze({ enemyHp: 1.4, mothHp: 1.4, enemySpeed: 1.08, mothRate: 1, bossHp: 1.4 }) }),
   Object.freeze({ n: 3, id: 'star', healMin: 9, name: '별똥별 밤', rule: '떨어진 별을 벌레가 먹으면 별벌레가 됩니다', penalty: '별똥별에 맞으면 하트를 잃습니다', mob: 'starbug', shards: 1.6, goalAdd: 10,
     scale: Object.freeze({ enemyHp: 1.65, mothHp: 1.65, enemySpeed: 1.13, mothRate: 1, bossHp: 1.65 }) }),
@@ -1249,8 +1289,12 @@ const EMBER_NIGHT = Object.freeze({
   daol: Object.freeze({ enemyHp: 0.23, mothHp: 0.23, mothRate: 0.15, bossHp: 0.12 }),
   dodam: Object.freeze({ enemyHp: 0.26, mothHp: 0.26, mothRate: 0.17, bossHp: 0.13 }),
 });
-// v0.32 돌풍은 페널티가 된다: 26초마다 가끔 40으로 밀던 것을 더 자주(gap) · 더 세게(나 64, 걷는 속도의 3분의 1) 민다. 맞바람이면 그만큼 느려진다
-const STEP_WIND = Object.freeze({ first: 22, gap: Object.freeze([9, 14]), warn: 1.6, dur: 6, player: 64, moth: 120, heavy: 40 });
+// v0.39 돌풍은 내 몸을 밀지 않는다(나를 움직이는 것은 엄지뿐이다). 벌레만 바람을 타고, 그때마다 회오리바람이 화면을 가로지른다(twister.js)
+const STEP_WIND = Object.freeze({ first: 14, gap: Object.freeze([6, 9]), warn: 1.5, dur: 6, moth: 120, heavy: 40 });
+// 회오리바람: count = 막마다 몇 개, r = 닿으면 아픈 밑동, out = 화면 밖까지의 거리(가로 · 세로), sway · wave = 길이 물결치는 너비와 길이.
+// 나방은 reach 안에서 빨려 들어 ring을 돌고(hold마리까지) 끝에서 fling으로 흩어진다
+const STEP_TWISTER = Object.freeze({ count: Object.freeze([2, 3, 4]), bossCount: 2, r: 22, out: Object.freeze([300, 540]), apart: Object.freeze([135, 215]), speed: 208, sway: 40, wave: 400,
+  reach: 96, hold: 20, ring: 26, flat: 0.6, spin: 6, fling: 260 });
 // 떨어진 자리의 빛 구슬(motes)은 하나만: 셋이던 때는 한 밤에 백오십 번쯤 떨어지는 별만으로 레벨이 4~5 높아, 3단계가 2단계보다 쉬웠다(v0.33에서 잼)
 const STEP_STAR = Object.freeze({ first: 18, gap: Object.freeze([7.5, 10.5]), warn: 1.45, r: 60, near: 90, far: 230, count: Object.freeze([2, 3, 4]), hit: 5, boss: 0.03, motes: 1, light: 2,
   // v0.32 떨어진 별 조각: life초 남는다. 내가 reach 안에 가면 주워서 둘레 burst의 벌레를 다치게 한다(나방 체력 × power). arm초가 지나면 벌레가 먹고 별벌레가 된다
@@ -1529,7 +1573,7 @@ const MOTH_PUSH = Object.freeze({ radius: 46, speed: 185, heroes: Object.freeze(
 // 캐릭터 = 싸우는 방식, 무기 = 그 방식 안의 다양화. 새 무기는 레벨업 카드로 얻고 1~3단계로 오른다. 수치는 모두 가정치(QA 봇 조정).
 const CHARACTERS = Object.freeze({
   pio: Object.freeze({ id: 'pio', name: '피오', style: '탄막', experiment: null }),
-  daol: Object.freeze({ id: 'daol', name: '다올', style: '장판', experiment: 'weaver' }),
+  daol: Object.freeze({ id: 'daol', name: '다올', style: '근거리', experiment: 'weaver' }),
   dodam: Object.freeze({ id: 'dodam', name: '도담', style: '설치', experiment: 'builder' }),
 });
 
@@ -1838,12 +1882,12 @@ const META = Object.freeze({
   //   특기 pioExtra·daolExtra·dodamExtra는 무기 코드(Core-W)가 items.metaAdd로 읽는다.
   train: Object.freeze([
     Object.freeze({ id: 'heart', char: null, max: 3, cost: Object.freeze([600, 1300, 2800]), add: 'hearts', per: 1 }),
-    Object.freeze({ id: 'power', char: null, max: 5, cost: Object.freeze([300, 600, 900, 1800, 3200]), mult: 'damage', per: 0.08 }),
+    Object.freeze({ id: 'power', char: null, max: 5, cost: Object.freeze([300, 600, 900, 1800, 3200]), mult: 'damage', per: 0.13 }),
     Object.freeze({ id: 'swift', char: null, max: 4, cost: Object.freeze([300, 600, 1100, 2100]), mult: 'speed', per: 0.04 }),
-    Object.freeze({ id: 'haste', char: null, max: 4, cost: Object.freeze([400, 800, 1600, 3000]), mult: 'cooldown', per: -0.04 }),
+    Object.freeze({ id: 'haste', char: null, max: 4, cost: Object.freeze([400, 800, 1600, 3000]), mult: 'cooldown', per: -0.05 }),
     Object.freeze({ id: 'reach', char: null, max: 3, cost: Object.freeze([200, 450, 900]), mult: 'magnet', per: 0.2 }),
     Object.freeze({ id: 'study', char: null, max: 4, cost: Object.freeze([350, 700, 1400, 2600]), mult: 'light', per: 0.08 }),
-    Object.freeze({ id: 'beacon', char: null, max: 3, cost: Object.freeze([250, 600, 1400]), add: 'beacon', per: 5 }),
+    Object.freeze({ id: 'beacon', char: null, max: 3, cost: Object.freeze([250, 600, 1400]), add: 'beacon', per: 12 }),
     Object.freeze({ id: 'reroll', char: null, max: 2, cost: Object.freeze([800, 2200]), add: 'rerolls', per: 1 }),
     Object.freeze({ id: 'revive', char: null, max: 1, cost: Object.freeze([4000]), add: 'revives', per: 1 }),
     // §2.2b 피오: 연사(피오 무기 대기 −5%) · 멀리 쏘기(빛탄 사거리·반딧불 추적 범위 +8%) · 부채살(1단계 빛탄 +1발, 2단계 반딧불 +1마리)
@@ -2124,10 +2168,11 @@ function infusionSummary(state) {
 // 켜는 법: startNight({ draft: { open: [무기 id…], avoid: [지난 판 첫 창 id…] } }). 없으면 v0.27 규칙 그대로다.
 
 
-const KIT_WEAPON_SLOTS = 4; // 기본 무기 말고 네 칸
+const KIT_WEAPON_SLOTS = 4; // 기본 무기 말고 네 칸(v0.39 처음에는 KIT_SLOT_FROM칸만 열려 있다)
+const KIT_SLOT_FROM = 2; // 처음 열린 무기 칸. 보스를 쓰러뜨릴 때마다 하나씩 열린다(오너 테스트 #15 "거의 첫보스전에 다모아서 의미가없는듯")
 const KIT_ELEMENT_SLOTS = 2;
-const KIT_GEAR_SLOTS = 3;
-const KIT_VILLAGE_SLOTS = 3;
+const KIT_GEAR_SLOTS = 4; // v0.39 세 장의 종류가 늘 달라서 장비와 마을이 전보다 자주 나온다: 칸을 하나씩 늘려 고를 것이 바닥나지 않게 한다
+const KIT_VILLAGE_SLOTS = 4;
 const KIT_WEAPON_MAX = 5;
 const KIT_ELEMENT_MAX = 3;
 
@@ -2139,8 +2184,8 @@ const TOOL_SPEC = Object.freeze({
   coil: Object.freeze({ damage: [19, 26, 34, 43, 52], radius: [146, 148, 150, 152, 154], tick: 0.76, push: 46, slow: 0.86 }),
   // 파동: 떼 쪽으로 초승달 물결이 밀려간다. 갈수록 넓어지고(half → half × grow) 닿은 적을 밀어낸다
   spray: Object.freeze({ damage: [13, 17, 20, 24, 30], count: [1, 1, 2, 2, 3], every: [1.35, 1.3, 1.3, 1.25, 1.15], range: [240, 255, 272, 295, 320], half: [40, 44, 48, 54, 62], grow: 1.5, speed: 440, gap: 0.16, fan: 0.26, push: 200, look: 270 }),
-  // 톱날: 화면 안에 늘 돌아다닌다. 적과 화면 끝에 부딪혀 튕긴다(한 번 튕기면 plough초 동안은 닿는 적을 뚫고 간다). seek초 헛돌면 적 쪽으로 튼다
-  top: Object.freeze({ damage: [74, 82, 96, 102, 110], count: [1, 2, 2, 3, 4], speed: [420, 425, 430, 435, 440], r: 27, again: 0.3, plough: 0.24, seek: 0.24, halfW: 170, halfH: 250, knock: 5, bossScale: 0.55 }),
+  // 풍차(도담): 떼 쪽에 세우면 바람으로 적을 끌어당겨 날개로 벤다. v0.39 전에는 저 혼자 튕겨 다니는 톱날이었다(설치형 도담에게 맞게 땅에 세운다)
+  top: Object.freeze({ damage: [7, 8, 9, 10, 11], r: [72, 76, 80, 86, 94], max: [1, 1, 2, 2, 3], every: [4, 4, 3.6, 3.6, 3.2], life: 12, tick: 0.4, pull: 1.6, force: 70, toss: 150, push: 40, boss: 2.2 }),
   // 수리검: 멀리 갔다가 내게 돌아온다. 오가며 모두 꿰뚫는다
   boomerang: Object.freeze({ damage: [22, 28, 34, 42, 52], count: [1, 1, 2, 2, 3], every: [1.25, 1.25, 1.25, 1.25, 1.25], far: [270, 272, 274, 276, 280], r: [22, 22, 23, 23, 24], speed: 330, look: 320, again: 0.3, knock: 4 }),
   // 칼바퀴: 걷는 쪽으로 굴러가며 모두 뚫는다
@@ -2173,10 +2218,29 @@ const TOOL_SPEC = Object.freeze({
   lasso: Object.freeze({ damage: [36, 46, 60, 77, 98], r: [66, 72, 80, 88, 98], count: [1, 1, 1, 2, 2], every: [2.1, 2, 1.85, 1.8, 1.65], look: 260, fly: 0.24, pull: 0.42, to: 20, stun: 0.35, boss: 1.8 }),
   // 연(다올): 실에 매달려 날면서 떼를 덮친다. 연줄에 닿은 적도 line배로 다친다
   kite: Object.freeze({ damage: [15, 18, 21, 25, 30], count: [1, 1, 2, 2, 3], len: [145, 158, 172, 188, 208], r: [23, 25, 27, 30, 34], speed: 330, turn: 5.4, again: 0.4, line: 0.3, lineR: 8, push: 130, boss: 1.6 }),
-  // 모루(도담): 떼 위로 떨어진다
-  anvil: Object.freeze({ damage: [44, 56, 72, 84, 102], r: [50, 54, 58, 63, 69], count: [1, 1, 1, 2, 2], every: [2.5, 2.3, 2.15, 2.15, 1.95], look: 250, warn: 0.34, stun: 0.45, push: 120, boss: 1.8 }),
+  // 투석기(도담): 세워 두면 떼를 골라 바위를 던진다. v0.39 전에는 내 둘레에 저절로 떨어지는 바위였다
+  anvil: Object.freeze({ damage: [36, 42, 48, 56, 66], r: [56, 60, 64, 69, 75], max: [1, 1, 2, 2, 3], fire: [1.5, 1.45, 1.45, 1.35, 1.25], every: [4.4, 4.2, 3.8, 3.8, 3.4], life: 16, look: 300, flight: 0.52, stun: 0.45, push: 120, boss: 2.1 }),
   // 수레(도담): 떼 쪽으로 굴러가며 앞의 적을 밀고 가다가 끝에서 부서진다
   cart: Object.freeze({ damage: [34, 41, 50, 54, 66], count: [1, 1, 1, 2, 2], r: [28, 30, 32, 35, 39], run: [300, 330, 360, 400, 440], every: [2.1, 1.95, 1.85, 1.85, 1.65], speed: 310, blast: 58, blastHit: 1.4, again: 0.3, push: 330, look: 300, boss: 1.6 }),
+  // ── v0.39 셋의 길에 맞춰 새로 만든 아홉(newTools.js · rigTools.js) ──
+  // 연발탄(피오): burst발을 gap마다 쏟아붓는다. 겨눈 쪽에서 양옆 sweep만큼 훑는다
+  gatling: Object.freeze({ damage: [28, 30, 33, 37, 42], burst: [12, 14, 17, 20, 24], every: [1.25, 1.2, 1.15, 1.1, 1], range: [290, 300, 310, 325, 340], pierce: [0, 0, 1, 1, 2], gap: 0.042, sweep: 0.3, speed: 660, r: 7, look: 300, push: 70, boss: 0.5 }),
+  // 고리탄(피오): 사방으로 한꺼번에 퍼진다
+  ringshot: Object.freeze({ damage: [42, 43, 44, 45, 46], shots: [14, 16, 18, 21, 25], rings: [1, 1, 2, 2, 3], every: [1.6, 1.55, 1.5, 1.45, 1.35], range: [230, 240, 255, 270, 290], pierce: [1, 1, 1, 2, 2], gap: 0.17, speed: 360, r: 9, look: 290, push: 120, boss: 0.42 }),
+  // 유탄(피오): 떼 위로 넘겨 터뜨리고, 터진 자리에서 작은 탄 bits개가 튀어 한 번 더 터진다
+  grenade: Object.freeze({ damage: [24, 28, 32, 37, 44], r: [58, 62, 66, 70, 76], count: [1, 1, 2, 2, 3], bits: [3, 3, 4, 4, 5], every: [1.7, 1.65, 1.6, 1.5, 1.4], look: 320, fly: 0.46, bitR: 38, bitHit: 0.42, bitAt: 0.22, out: [34, 74], push: 160, boss: 2.6 }),
+  // 가위(다올): 앞의 적을 두 날 사이로 몰아 자른다. 3단계부터 이어서 자른다
+  scissors: Object.freeze({ damage: [28, 32, 37, 43, 52], len: [176, 180, 184, 190, 198], snips: [1, 1, 2, 2, 3], every: [1.15, 1.15, 1.15, 1.12, 1.1], half: 0.5, windup: 0.16, gap: 0.24, look: 220, squeeze: 170, boss: 2.2 }),
+  // 쇠뇌(도담): 세워 두면 가장 튼튼한 적에게 굵은 화살을 쏜다. 꿰뚫고 지나간다
+  ballista: Object.freeze({ damage: [86, 100, 114, 130, 150], max: [1, 1, 2, 2, 3], fire: [1.15, 1.1, 1.1, 1, 0.9], every: [4.4, 4.2, 3.8, 3.8, 3.4], life: 16, look: 420, speed: 900, range: 560, r: 13, push: 160, rest: 0.6, boss: 0.9 }),
+  // 벼락탑(도담): 둘레의 적에게 전기가 튄다. 두 탑이 wire 안에 서면 그 사이에 전깃줄이 걸린다
+  pylon: Object.freeze({ damage: [30, 36, 40, 44, 48], max: [2, 2, 3, 3, 4], fire: 0.72, links: [4, 4, 5, 5, 6], hop: 120, reach: [184, 190, 196, 204, 214], wire: 330, wireHit: 0.5, tick: 0.3, every: [3.8, 3.4, 3.2, 3, 2.8], life: 14, boss: 1.3 }),
+  // 목책(도담): 떼 앞에 뾰족한 말뚝이 늘어선다. 닿은 적은 찔리고 밀려난다
+  spikes: Object.freeze({ damage: [30, 38, 48, 60, 76], stakes: [5, 6, 7, 8, 9], max: [1, 2, 2, 3, 3], every: [3.2, 3, 2.8, 2.6, 2.4], life: 10, step: 0.33, toss: 96, r: 18, again: 0.45, push: 260, boss: 1.3 }),
+  // 화염통(도담): 세워 두면 가까운 적 쪽으로 돌면서 불을 뿜는다
+  flamer: Object.freeze({ damage: [7, 8, 9, 10, 12], range: [156, 162, 168, 176, 186], half: [0.4, 0.42, 0.44, 0.46, 0.5], max: [1, 1, 2, 2, 3], every: [4.4, 4.2, 3.8, 3.8, 3.4], life: 13, tick: 0.2, turn: 3, toss: 110, boss: 1.4 }),
+  // 탐조등(도담): 작은 등대를 세운다. 빛줄기가 돌면서 닿은 적을 태운다
+  lamp: Object.freeze({ damage: [28, 32, 36, 41, 48], len: [236, 246, 258, 272, 290], half: 15, spin: [2.1, 2.2, 2.3, 2.4, 2.6], max: [1, 1, 2, 2, 3], every: [5, 4.8, 4.4, 4.2, 3.8], life: 16, again: 0.34, push: 90, boss: 1.8 }),
 });
 
 // 속성 여섯. solo = 혼자 있을 때 하는 일, fuse = 진화한 무기에 맞은 적의 상태(타다 · 얼다 · 중독), trait = 때린 자리에 남기는 특기(traits.js)
@@ -2307,6 +2371,25 @@ const EVO_SPEC = Object.freeze({
   turret: Object.freeze({ body: 1, shells: 1, size: 1.22, push: 250, toss: 34, stun: 0.25, boss: 2.9 }),
   totem: Object.freeze({ body: 1, echo: 0, echoAt: 0.24, toss: 26, stun: 0.3 }),
   scarecrow: Object.freeze({ body: 1, echo: 0, echoAt: 0.18, size: 1.36, push: 230, toss: 30, stun: 0.25 }),
+  // ── v0.39 새 무기의 진화 ──
+  // 탄막: 빛탄이 arms갈래로 소용돌이치며 fire초 동안 사방을 채운다
+  gatling: Object.freeze({ arms: 3, every: 2.1, fire: 1.5, gap: 0.055, spin: 3.4, speed: 330, run: 430, r: 11, pierce: 3, push: 120, hit: 0.62, look: 330, boss: 0.7 }),
+  // 일식: 떼 위에 검은 해가 떠 빛 고리를 rings번 퍼뜨리고, 마지막에 boom만큼 터진다
+  ringshot: Object.freeze({ every: 3.1, look: 320, open: 0.36, r: 200, rings: 5, gap: 0.27, push: 90, hit: 1.5, boom: 250, boomHit: 3.6, toss: 46, stun: 0.3, boss: 1.8 }),
+  // 융단폭격: 떼를 가로지르는 줄을 따라 폭탄 bombs개가 차례로 떨어진다. rows = 나란한 줄 수
+  grenade: Object.freeze({ rows: 1, apart: 124, every: 2.5, look: 300, len: 600, bombs: 9, gap: 0.055, warn: 0.34, r: 88, push: 240, toss: 46, hit: 1.5, boss: 1.3 }),
+  // 단죄: 하늘에서 큰 가위가 내려와 두 날이 닫힌다(close초). 사이에 든 적은 가운데로 몰리고, 닫히는 순간 잘린다
+  scissors: Object.freeze({ snips: 1, every: 2.2, look: 290, len: 640, wide: 0.46, warn: 0.22, close: 0.3, gap: 0.5, half: 54, squeeze: 340, stun: 0.45, toss: 44, hit: 0.9, hit2: 2.8, boss: 1.6 }),
+  // 천궁: 큰 활이 당겨졌다가(draw초) 화면을 가르는 화살이 나간다. after초 뒤 지나간 길이 한 번 더 터진다
+  ballista: Object.freeze({ arrows: 1, fan: 0.24, every: 2.3, look: 420, draw: 0.5, len: 940, half: 42, push: 320, toss: 50, stun: 0.35, hit: 2.6, after: 0.2, hit2: 1, boss: 1.2 }),
+  // 뇌옥: 기둥 poles개가 떼를 에워싸 꽂히고, hold초 동안 벼락 벽에 갇힌 뒤 한가운데로 큰 벼락이 떨어진다
+  pylon: Object.freeze({ jails: 1, every: 2.9, look: 310, r: 138, poles: 5, drop: 0.28, hold: 0.95, tick: 0.16, tickHit: 0.42, hit: 4, toss: 58, stun: 0.4, push: 260, boss: 1.8 }),
+  // 철옹성: 내 둘레에 쇠벽이 솟아 적을 밀어내고, hold초 뒤 창이 사방으로 뻗는다. walls = 겹
+  spikes: Object.freeze({ walls: 1, step: 84, every: 2.7, look: 290, r: 122, rise: 0.26, hold: 0.75, tick: 0.2, tickHit: 0.5, thrust: 285, hit: 2.8, push: 380, stun: 0.3, toss: 36, boss: 1.8 }),
+  // 용광로: 떼 한가운데에 용광로가 솟아 쇳물을 jets줄기로 뿜으며 돌고, 끝나면 쇳덩이 blobs개가 튄다
+  flamer: Object.freeze({ every: 3.2, look: 300, rise: 0.3, time: 1.7, jets: 3, len: 235, half: 26, spin: 3.1, again: 0.3, hit: 1.5, blobs: 8, from: 90, to: 210, blobR: 56, blobHit: 1.7, push: 150, toss: 40, boss: 1.8 }),
+  // 백야: 내 자리에서 빛줄기 beams개가 뻗어 turn만큼 돌며 쓸고, 마지막에 온 둘레가 하얗게 터진다
+  lamp: Object.freeze({ beams: 4, every: 2.8, look: 340, time: 1.1, turn: 1.6, len: 470, half: 22, hit: 1.9, flash: 320, flashHit: 1.9, stun: 0.35, push: 200, boss: 1.6 }),
 });
 
 // v0.36 각성: 진화한 무기를 at번 더 키우면 한 번 더 바뀐다. 전에는 둘째 진화(4분쯤) 뒤 새벽까지 나오는 것이 "공격력 +12%" 카드뿐이라 판의 뒤 절반에 새로 볼 것이 없었다.
@@ -2341,6 +2424,15 @@ const EVO_AWAKE = Object.freeze({
   turret: Object.freeze({ body: 1.22, shells: 3, what: '포탄을 세 발씩 쏩니다' }),
   totem: Object.freeze({ body: 1.3, echo: 1.4, what: '더 커져서 두 번씩 내리찍습니다' }),
   scarecrow: Object.freeze({ body: 1.3, size: 1.6, echo: 1.5, power: 1.3, what: '커지고, 땅울림이 두 번 퍼집니다' }),
+  gatling: Object.freeze({ arms: 5, what: '소용돌이가 다섯 갈래가 됩니다' }),
+  ringshot: Object.freeze({ rings: 9, gap: 0.16, boom: 290, what: '빛 고리가 아홉 번 퍼집니다' }),
+  grenade: Object.freeze({ rows: 3, what: '폭탄이 세 줄로 떨어집니다' }),
+  scissors: Object.freeze({ snips: 3, gap: 0.3, what: '가위가 세 번 닫힙니다' }),
+  ballista: Object.freeze({ arrows: 3, what: '화살이 세 대가 됩니다' }),
+  pylon: Object.freeze({ jails: 2, what: '감옥이 둘씩 생깁니다' }),
+  spikes: Object.freeze({ walls: 2, thrust: 350, what: '성벽이 두 겹이 됩니다' }),
+  flamer: Object.freeze({ jets: 6, len: 275, what: '쇳물을 여섯 줄기로 뿜습니다' }),
+  lamp: Object.freeze({ beams: 8, what: '빛줄기가 여덟 개가 됩니다' }),
 });
 
 // v0.33 속성마다 진화한 무기가 움직이는 법도 달라진다: 번개 = 더 자주(every, 늘 돌아다니는 것은 fast), 얼음 = 더 크게(size), 독 = 더 오래(time), 바람 = 더 멀리 · 빠르게(reach).
@@ -2374,6 +2466,15 @@ const EVO_MOLD = Object.freeze({
   kite: { every: ['every'], size: ['r', 'featherR'], time: [], reach: ['wide', 'look'] },
   anvil: { every: ['every'], size: ['r', 'r2'], time: ['stun'], reach: ['look'] },
   cart: { every: ['every'], size: ['r'], time: [], reach: ['run', 'speed'] },
+  gatling: { every: ['every', 'gap'], size: ['r'], time: ['fire'], reach: ['speed', 'run'] },
+  ringshot: { every: ['every', 'gap'], size: ['r', 'boom'], time: ['stun'], reach: ['look', 'r'] },
+  grenade: { every: ['every', 'gap'], size: ['r'], time: [], reach: ['len', 'look'] },
+  scissors: { every: ['every', 'close'], size: ['half'], time: ['stun'], reach: ['len', 'look'] },
+  ballista: { every: ['every', 'draw'], size: ['half'], time: ['stun'], reach: ['len', 'look'] },
+  pylon: { every: ['every', 'tick'], size: ['r'], time: ['hold'], reach: ['look'] },
+  spikes: { every: ['every', 'tick'], size: ['r'], time: ['hold'], reach: ['thrust'] },
+  flamer: { every: ['every', 'again'], size: ['half', 'blobR'], time: ['time'], reach: ['len', 'to'] },
+  lamp: { every: ['every', 'time'], size: ['half'], time: ['stun'], reach: ['len', 'flash'] },
 });
 const evoMolded = new Map();
 // 이 판에서 진화한 무기의 움직임 수치(합친 속성의 몫이 든 것). 그림도 같은 것을 읽는다
@@ -2405,20 +2506,22 @@ const FUSE_SPEC = Object.freeze({
   wipe: Object.freeze({ r: 430, hit: 3.2, boss: 0.05 }), // 진화하는 순간 화면을 쓸어 버린다(깨무는 벌레 체력의 hit배: 덩치도 쓰러진다. 큰 적과 보스는 제 체력의 boss만큼)
   power: Object.freeze({
     split: 6.59, silk: 2.4, blaze: 2.97, turret: 0.86, totem: 2.4, scarecrow: 2.73, firefly: 3.67, orbit: 5.35, meteor: 3.4,
-    swatter: 3.37, coil: 6.73, spray: 9.52, top: 1.96, boomerang: 4.41, hoop: 4.22, flail: 4.33, gong: 4.71, bubble: 2.13, landmine: 3.44,
-    scatter: 1.63, snipe: 0.82, pong: 1.47, twin: 0.71, needle: 2.2, lasso: 1.54, kite: 2.86, anvil: 1.94, cart: 5.14,
+    swatter: 3.37, coil: 6.73, spray: 9.52, top: 14.2, boomerang: 4.41, hoop: 4.22, flail: 4.33, gong: 4.71, bubble: 2.13, landmine: 3.44,
+    scatter: 1.63, snipe: 0.82, pong: 1.47, twin: 0.71, needle: 2.2, lasso: 1.54, kite: 2.86, anvil: 2.88, cart: 5.14,
+    gatling: 3.58, ringshot: 1.98, grenade: 4.35, scissors: 2.46, ballista: 2.32, pylon: 2.62, spikes: 2.71, flamer: 10.08, lamp: 2.91,
   }),
   // 카드에 적는 배수: 떼를 상대로 5단계 무기의 몇 배나 세지나(재는 틀 scripts/weapon-bench.mjs, 여섯 속성의 가운데. 시험이 어긋나지 않는지 본다)
   times: Object.freeze({
-    swatter: 6.5, coil: 6.5, spray: 5, top: 8, boomerang: 5.5, hoop: 6.5, flail: 6.5, gong: 7, bubble: 5, landmine: 7, firefly: 6.5, orbit: 7.5, meteor: 4,
-    split: 7, silk: 6.5, blaze: 4, turret: 7.5, totem: 5, scarecrow: 5, scatter: 6.5, snipe: 4.5, pong: 6, twin: 6, needle: 4, lasso: 5.5, kite: 4.5, anvil: 5.5, cart: 6,
+    swatter: 6.5, coil: 6.5, spray: 5, top: 3.5, boomerang: 5.5, hoop: 6.5, flail: 6.5, gong: 7, bubble: 5, landmine: 7, firefly: 6.5, orbit: 7.5, meteor: 4,
+    split: 7, silk: 6.5, blaze: 4, turret: 7.5, totem: 5, scarecrow: 5, scatter: 6.5, snipe: 4.5, pong: 6, twin: 6, needle: 4, lasso: 5.5, kite: 4.5, anvil: 4.5, cart: 6,
+    gatling: 6, ringshot: 5, grenade: 4.5, scissors: 4.5, ballista: 4, pylon: 4.5, spikes: 5, flamer: 4, lamp: 5,
   }),
   // 짝마다 고르는 배율: 속성을 따로 든 것보다 덜 세지는 짝은 올리고, 넘치는 짝은 낮춘다(재는 틀로 맞춘 값)
   pairPower: Object.freeze({
     split: Object.freeze({ thunder: 1.12, flame: 0.9, frost: 1.08, venom: 0.67, gust: 1.18, blast: 1.15 }),
     silk: Object.freeze({ thunder: 0.96, flame: 0.86, frost: 1.29, venom: 0.81, gust: 1.49, blast: 0.78 }),
     blaze: Object.freeze({ thunder: 0.86, flame: 0.75, frost: 1.19, venom: 0.6, gust: 1.8, blast: 1.2 }),
-    turret: Object.freeze({ thunder: 0.93, flame: 0.87, gust: 1.07, blast: 1.17 }),
+    turret: Object.freeze({ thunder: 0.93, flame: 0.87, gust: 1.14, blast: 1.17 }),
     totem: Object.freeze({ thunder: 0.96, flame: 1.05, frost: 1.42, venom: 1.1, gust: 0.81, blast: 0.79 }),
     scarecrow: Object.freeze({ thunder: 0.92, flame: 1.04, frost: 0.95, gust: 0.79, blast: 1.38 }),
     firefly: Object.freeze({ thunder: 1.05, flame: 0.8, frost: 1.15, venom: 0.77, gust: 1.8, blast: 0.75 }),
@@ -2427,7 +2530,7 @@ const FUSE_SPEC = Object.freeze({
     swatter: Object.freeze({ flame: 0.87, frost: 0.97, venom: 0.85, gust: 1.79, blast: 0.8 }),
     coil: Object.freeze({ thunder: 1.07, flame: 0.66, frost: 1.31, venom: 0.59, gust: 1.78 }),
     spray: Object.freeze({ thunder: 1.18, frost: 0.79, venom: 1.26, gust: 0.58, blast: 1.49 }),
-    top: Object.freeze({ thunder: 1.25, flame: 1.6, frost: 1.4, venom: 1.05, gust: 0.62, blast: 0.78 }),
+    top: Object.freeze({ thunder: 1.11, flame: 1.12, frost: 1.49, venom: 1.11, gust: 0.66, blast: 0.73 }),
     boomerang: Object.freeze({ flame: 0.9, frost: 1.07, venom: 0.75, gust: 1.5, blast: 0.92 }),
     hoop: Object.freeze({ flame: 0.85, frost: 1.31, venom: 0.86, gust: 1.08 }),
     flail: Object.freeze({ flame: 0.88, frost: 0.88, venom: 1.1, gust: 1.15, blast: 1.04 }),
@@ -2441,8 +2544,17 @@ const FUSE_SPEC = Object.freeze({
     needle: Object.freeze({ thunder: 0.96, flame: 0.62, frost: 1.54, venom: 0.64, gust: 1.75, blast: 0.97 }),
     lasso: Object.freeze({ thunder: 1.06, flame: 1.33, frost: 1.22, venom: 1.21, gust: 0.72, blast: 0.67 }),
     kite: Object.freeze({ thunder: 1.42, flame: 1.04, frost: 0.87, venom: 0.94, blast: 0.83 }),
-    anvil: Object.freeze({ thunder: 0.89, flame: 0.96, frost: 0.86, venom: 1.06, gust: 1.1, blast: 1.17 }),
+    anvil: Object.freeze({ thunder: 0.91, flame: 0.88, gust: 1.22 }),
     cart: Object.freeze({ thunder: 1.43, flame: 0.93, frost: 0.76, venom: 0.89, gust: 0.82, blast: 1.35 }),
+    gatling: Object.freeze({ thunder: 0.85, flame: 0.58, frost: 1.26, venom: 0.63, gust: 1.8 }),
+    grenade: Object.freeze({ thunder: 1.42, flame: 0.84, frost: 0.73, venom: 0.85, blast: 1.34 }),
+    ringshot: Object.freeze({ thunder: 0.84, flame: 0.68, frost: 1.11, venom: 0.86, gust: 1.8, blast: 0.9 }),
+    scissors: Object.freeze({ thunder: 1.74, flame: 0.91, frost: 0.83, gust: 0.69, blast: 1.13 }),
+    ballista: Object.freeze({ thunder: 1.31, flame: 0.77, venom: 0.86, gust: 1.14 }),
+    pylon: Object.freeze({ flame: 0.77, frost: 1.49, venom: 0.82, gust: 1.08 }),
+    spikes: Object.freeze({ thunder: 0.9, flame: 0.75, frost: 1.29, venom: 0.91, gust: 1.29 }),
+    flamer: Object.freeze({ thunder: 0.86, flame: 0.74, frost: 1.21, venom: 0.78, gust: 1.74 }),
+    lamp: Object.freeze({ thunder: 0.93, flame: 0.74, frost: 1.06, venom: 0.91, gust: 1.72, blast: 0.88 }),
   }),
   // 캐릭터 기본 무기의 모양이 커지는 몫(개수 · 크기). 함께 쓰는 무기는 EVO_SPEC이 맡는다
   extra: Object.freeze({
@@ -2468,16 +2580,13 @@ const KIT_FIRST_LIGHT_LEVELS = Object.freeze([3, ...KIT_LIGHT_LEVELS.slice(1)]);
 // 카드 뽑기 무게(kitDraft.js)
 const KIT_OFFER = Object.freeze({
   weights: Object.freeze({ ownWeapon: 3.2, ownElement: 3.4, newWeapon: 2.4, newElement: 2.4, fused: 2, ownGear: 1.5, newGear: 1.2, ownVillage: 1.1, newVillage: 0.8 }),
-  freshWeaponUntil: 3, // 이 창까지는 새 무기를 꼭 한 장
-  elementFrom: 2, // 이 창부터는 속성이 하나도 없으면 꼭 한 장
-  dryMax: 2, // 가진 무기 · 속성의 다음 단계가 이만큼 안 나오면 꼭 넣는다
-  riseDry: 1, // 각성을 앞둔 무기의 다음 단계는 이만큼만 기다린다(한 창 걸러 한 장)
-  leadDry: 1, // 첫 진화 전에는 키우던 속성을 이만큼만 기다린다(한 창 걸러 한 장)
-  sideMax: 2, // 장비 · 마을 카드는 한 창에 이만큼까지
+  freshUntil: 4, // 이 창까지는
+  freshEarly: 0.6, // 무기 카드가 새 무기일 몫(칸이 비어 있을 때)
+  fresh: 0.34, // 그 뒤
+  lead: 0.45, // 무기 · 속성 카드가 가장 많이 키운 것일 몫
+  dryMax: 2, // 가장 많이 키운 것이 이만큼 안 나오면 다음 창에 꼭 나온다
   goldGain: 2, // 금빛 창 카드는 두 단계씩
   starPull: 0.15, // 대장간 ★마다 그 무기가 새 무기 카드로 나올 무게
-  charPull: 4, // 새 무기 카드의 절반이 그 캐릭터만 쓰는 무기가 되게 올리는 무게의 상한(하나만 남으면 계속 그것만 나오지 않게)
-  startOwn: 1, // 첫 창에 나오는 전용 무기 수
 });
 
 // 속성을 품은 대장: 쓰러뜨리면 그 속성이 든 상자를 떨군다(색으로 보인다). 과수원 장면표의 대장 시각을 이것으로 바꾼다
@@ -2540,49 +2649,56 @@ const toolStat = (id, key, label, unit = '', extra = {}) => kitStat(key, label, 
 
 // 무기 목록. price = 대장간에서 사는 값(엽전). 없으면 처음부터 갖고 있다(v0.36 오너 테스트 #13 "무기언락자체도 돈으로 하는게 좋지않을까?"). what = 처음 얻을 때 카드 한 줄. stats = 단계마다 바뀌는 수치(카드 글이 여기서 나온다)
 const KIT_WEAPONS = Object.freeze([
-  // ── 함께 쓰는 무기 13 ──
-  kitW('swatter', '대검', '큰 칼로 앞의 적을 한꺼번에 벱니다', { stats: [toolStat('swatter', 'swings', '연속', '번'), toolStat('swatter', 'damage', '피해'), toolStat('swatter', 'radius', '거리'), toolStat('swatter', 'every', '쿨타임', '초')] }),
-  kitW('coil', '수호진', '발밑의 진이 울릴 때마다 주변 적이 다칩니다', { stats: [toolStat('coil', 'damage', '피해'), toolStat('coil', 'radius', '범위')] }),
-  kitW('spray', '파동', '물결이 밀려가며 적을 밀어냅니다', { price: 300, stats: [toolStat('spray', 'count', '파동', '번'), toolStat('spray', 'damage', '피해'), toolStat('spray', 'half', '크기'), toolStat('spray', 'every', '쿨타임', '초')] }),
-  kitW('top', '톱날', '톱날이 여기저기 튕기며 적을 벱니다', { price: 400, stats: [toolStat('top', 'count', '톱날', '개'), toolStat('top', 'damage', '피해'), toolStat('top', 'speed', '속도')] }),
-  kitW('boomerang', '수리검', '던지면 적을 베고 돌아옵니다', { stats: [toolStat('boomerang', 'count', '수리검', '개'), toolStat('boomerang', 'damage', '피해'), toolStat('boomerang', 'far', '거리'), toolStat('boomerang', 'every', '쿨타임', '초')] }),
-  kitW('hoop', '칼바퀴', '걷는 쪽의 적에게 굴러가며 가릅니다', { price: 900, stats: [toolStat('hoop', 'count', '칼바퀴', '개'), toolStat('hoop', 'damage', '피해'), toolStat('hoop', 'r', '크기'), toolStat('hoop', 'every', '쿨타임', '초')] }),
-  kitW('flail', '철퇴', '철퇴를 끌고 다닙니다. 빠를수록 세집니다', { price: 1200, stats: [toolStat('flail', 'damage', '피해'), toolStat('flail', 'r', '크기')] }),
-  kitW('gong', '포효', '울부짖어 주변 적을 밀어냅니다', { price: 700, stats: [toolStat('gong', 'rings', '연속', '번'), toolStat('gong', 'damage', '피해'), toolStat('gong', 'radius', '범위'), toolStat('gong', 'every', '쿨타임', '초')] }),
-  kitW('bubble', '중력구', '적을 한데 끌어당겼다가 터집니다', { price: 1600, stats: [toolStat('bubble', 'count', '중력구', '개'), toolStat('bubble', 'damage', '피해'), toolStat('bubble', 'pop', '폭발 범위'), toolStat('bubble', 'every', '쿨타임', '초')] }),
-  kitW('landmine', '지뢰', '지나간 자리에 지뢰를 놓습니다', { stats: [toolStat('landmine', 'damage', '피해'), toolStat('landmine', 'radius', '폭발 범위'), toolStat('landmine', 'max', '최대', '개'), toolStat('landmine', 'every', '쿨타임', '초')] }),
-  kitW('firefly', '추적탄', '적을 끝까지 쫓아가는 탄을 쏩니다', { stats: [kitStat('count', '추적탄', KIT_FIREFLY.count, '발'), kitStat('damage', '피해', kitTuned('firefly', KIT_FIREFLY.damage)), kitStat('pierce', '관통', KIT_FIREFLY.pierce, '번'), kitStat('interval', '쿨타임', KIT_FIREFLY.interval, '초')] }),
-  kitW('orbit', '위성', '내 주위를 돌면서 적을 때립니다', { price: 500, stats: [kitStat('count', '위성', KIT_ORBIT.count, '개'), kitStat('damage', '피해', kitTuned('orbit', KIT_ORBIT.damage)), kitStat('hitR', '크기', KIT_ORBIT.hitR), kitStat('radius', '거리', KIT_ORBIT.radius)] }),
-  kitW('meteor', '운석', '적이 있는 곳에 운석이 떨어집니다', { price: 2200, stats: [kitStat('count', '운석', KIT_METEOR.count, '개'), kitStat('radius', '폭발 범위', KIT_METEOR.radius), kitStat('interval', '쿨타임', KIT_METEOR.interval, '초')] }),
-  // ── 캐릭터 기본 무기(처음부터 갖고 있고 네 칸에 세지 않는다) ──
+  // ── 피오: 탄막 ── 첫 줄이 처음부터 드는 무기(네 칸에 세지 않는다)
   kitW('split', '탄환', '가까운 적을 자동으로 쏩니다', { chars: ['pio'], signature: 'pio', stats: [kitStat('shots', '탄환', PIO_WEAPONS.split.spread.map(list => list.length), '발'), kitStat('pierce', '관통', KIT_SPLIT_PIERCE, '번'), kitStat('damage', '피해', kitTuned('split', PIO_WEAPONS.split.damageScale.map(value => value * PLAYER.shotDamage))), kitStat('r', '크기', PIO_WEAPONS.split.r)] }),
-  kitW('silk', '실', '지나간 길에 적을 태우는 실이 남습니다', { chars: ['daol'], signature: 'daol', stats: [toolStat('silk', 'damage', '피해', '/초'), kitStat('life', '지속 시간', [0, 1, 2, 3, 4].map(i => THREAD.lifetime + DAOL_WEAPONS.silk.lifePerLevel * i), '초'), kitStat('width', '굵기', DAOL_WEAPONS.silk.width.map(v => Math.round(v * 100)), '%')] }),
-  kitW('blaze', '장판', '적이 모인 곳에 장판을 깝니다', { chars: ['daol'], signature: 'daol', stats: [toolStat('blaze', 'count', '장판', '개'), toolStat('blaze', 'damage', '피해', '/초'), toolStat('blaze', 'r', '크기'), toolStat('blaze', 'every', '쿨타임', '초')] }),
-  kitW('turret', '포탑', '포탑을 세웁니다. 멈춰 있으면 더 빠릅니다', { chars: ['dodam'], signature: 'dodam', stats: [kitStat('max', '최대', BUILDER.turret.max, '개'), kitStat('damage', '피해', kitTuned('turret', [0, 1, 2, 3, 4].map(() => BUILDER.turret.damage))), kitStat('shots', '한 번에', BUILDER.turret.shots, '발'), kitStat('pierce', '관통', KIT_SPLIT_PIERCE, '번'), kitStat('fire', '쿨타임', BUILDER.turret.fire, '초'), kitStat('life', '지속 시간', BUILDER.turret.life, '초')] }),
-  // ── 캐릭터마다 따로 나오는 무기(네 칸에 든다) ──
   kitW('scatter', '산탄', '가까운 적에게 총알을 넓게 뿌립니다', { chars: ['pio'], stats: [toolStat('scatter', 'pellets', '총알', '발'), toolStat('scatter', 'damage', '피해'), toolStat('scatter', 'pierce', '관통', '번'), toolStat('scatter', 'range', '거리'), toolStat('scatter', 'every', '쿨타임', '초')] }),
   kitW('snipe', '저격', '가장 튼튼한 적을 노려 꿰뚫습니다', { chars: ['pio'], stats: [toolStat('snipe', 'shots', '연속', '발'), toolStat('snipe', 'damage', '피해'), toolStat('snipe', 'every', '쿨타임', '초')] }),
+  kitW('gatling', '연발탄', '총알을 쉬지 않고 쏟아붓습니다', { chars: ['pio'], stats: [toolStat('gatling', 'burst', '총알', '발'), toolStat('gatling', 'pierce', '관통', '번'), toolStat('gatling', 'damage', '피해'), toolStat('gatling', 'every', '쿨타임', '초')] }),
+  kitW('grenade', '유탄', '터지면 작은 탄이 튀어 또 터집니다', { chars: ['pio'], stats: [toolStat('grenade', 'count', '유탄', '발'), toolStat('grenade', 'bits', '작은 탄', '개'), toolStat('grenade', 'damage', '피해'), toolStat('grenade', 'r', '폭발 범위'), toolStat('grenade', 'every', '쿨타임', '초')] }),
+  kitW('boomerang', '수리검', '던지면 적을 베고 돌아옵니다', { chars: ['pio'], stats: [toolStat('boomerang', 'count', '수리검', '개'), toolStat('boomerang', 'damage', '피해'), toolStat('boomerang', 'far', '거리'), toolStat('boomerang', 'every', '쿨타임', '초')] }),
+  kitW('firefly', '추적탄', '적을 끝까지 쫓아가는 탄을 쏩니다', { chars: ['pio'], stats: [kitStat('count', '추적탄', KIT_FIREFLY.count, '발'), kitStat('damage', '피해', kitTuned('firefly', KIT_FIREFLY.damage)), kitStat('pierce', '관통', KIT_FIREFLY.pierce, '번'), kitStat('interval', '쿨타임', KIT_FIREFLY.interval, '초')] }),
   kitW('pong', '연쇄탄', '적에서 적으로 튕겨 다닙니다', { chars: ['pio'], price: 700, stats: [toolStat('pong', 'balls', '연쇄탄', '발'), toolStat('pong', 'bounces', '튕기는 횟수', '번'), toolStat('pong', 'damage', '피해'), toolStat('pong', 'every', '쿨타임', '초')] }),
+  kitW('ringshot', '고리탄', '사방으로 한꺼번에 쏩니다', { chars: ['pio'], price: 900, stats: [toolStat('ringshot', 'rings', '연속', '번'), toolStat('ringshot', 'shots', '총알', '발'), toolStat('ringshot', 'damage', '피해'), toolStat('ringshot', 'every', '쿨타임', '초')] }),
   kitW('twin', '분신', '분신이 따라다니면서 같이 쏩니다', { chars: ['pio'], price: 1500, stats: [toolStat('twin', 'count', '분신', '명'), toolStat('twin', 'pierce', '관통', '번'), toolStat('twin', 'damage', '피해'), toolStat('twin', 'fire', '쿨타임', '초')] }),
+  kitW('bubble', '중력구', '적을 한데 끌어당겼다가 터집니다', { chars: ['pio'], price: 1600, stats: [toolStat('bubble', 'count', '중력구', '개'), toolStat('bubble', 'damage', '피해'), toolStat('bubble', 'pop', '폭발 범위'), toolStat('bubble', 'every', '쿨타임', '초')] }),
+  kitW('meteor', '운석', '적이 있는 곳에 운석이 떨어집니다', { chars: ['pio'], price: 2200, stats: [kitStat('count', '운석', KIT_METEOR.count, '개'), kitStat('radius', '폭발 범위', KIT_METEOR.radius), kitStat('interval', '쿨타임', KIT_METEOR.interval, '초')] }),
+  // ── 다올: 근거리와 장판 ── 첫 두 줄이 처음부터 드는 무기
+  kitW('silk', '실', '지나간 길에 적을 태우는 실이 남습니다', { chars: ['daol'], signature: 'daol', stats: [toolStat('silk', 'damage', '피해', '/초'), kitStat('life', '지속 시간', [0, 1, 2, 3, 4].map(i => THREAD.lifetime + DAOL_WEAPONS.silk.lifePerLevel * i), '초'), kitStat('width', '굵기', DAOL_WEAPONS.silk.width.map(v => Math.round(v * 100)), '%')] }),
+  kitW('blaze', '장판', '적이 모인 곳에 장판을 깝니다', { chars: ['daol'], signature: 'daol', stats: [toolStat('blaze', 'count', '장판', '개'), toolStat('blaze', 'damage', '피해', '/초'), toolStat('blaze', 'r', '크기'), toolStat('blaze', 'every', '쿨타임', '초')] }),
   kitW('needle', '은침', '적을 꿰뚫고 지나간 자리에 실을 남깁니다', { chars: ['daol'], stats: [toolStat('needle', 'count', '은침', '개'), toolStat('needle', 'damage', '피해'), toolStat('needle', 'seam', '실 지속 시간', '초'), toolStat('needle', 'every', '쿨타임', '초')] }),
   kitW('lasso', '올가미', '적을 한데 모아 꽉 조입니다', { chars: ['daol'], stats: [toolStat('lasso', 'count', '올가미', '개'), toolStat('lasso', 'damage', '피해'), toolStat('lasso', 'r', '크기'), toolStat('lasso', 'every', '쿨타임', '초')] }),
+  kitW('swatter', '대검', '큰 칼로 앞의 적을 한꺼번에 벱니다', { chars: ['daol'], stats: [toolStat('swatter', 'swings', '연속', '번'), toolStat('swatter', 'damage', '피해'), toolStat('swatter', 'radius', '거리'), toolStat('swatter', 'every', '쿨타임', '초')] }),
+  kitW('scissors', '가위', '앞의 적을 두 날로 몰아 자릅니다', { chars: ['daol'], stats: [toolStat('scissors', 'snips', '연속', '번'), toolStat('scissors', 'damage', '피해'), toolStat('scissors', 'len', '거리'), toolStat('scissors', 'every', '쿨타임', '초')] }),
+  kitW('coil', '수호진', '발밑의 진이 울릴 때마다 주변 적이 다칩니다', { chars: ['daol'], stats: [toolStat('coil', 'damage', '피해'), toolStat('coil', 'radius', '범위')] }),
+  kitW('spray', '파동', '물결이 밀려가며 적을 밀어냅니다', { chars: ['daol'], price: 300, stats: [toolStat('spray', 'count', '파동', '번'), toolStat('spray', 'damage', '피해'), toolStat('spray', 'half', '크기'), toolStat('spray', 'every', '쿨타임', '초')] }),
+  kitW('orbit', '위성', '내 주위를 돌면서 적을 때립니다', { chars: ['daol'], price: 500, stats: [kitStat('count', '위성', KIT_ORBIT.count, '개'), kitStat('damage', '피해', kitTuned('orbit', KIT_ORBIT.damage)), kitStat('hitR', '크기', KIT_ORBIT.hitR), kitStat('radius', '거리', KIT_ORBIT.radius)] }),
+  kitW('gong', '포효', '울부짖어 주변 적을 밀어냅니다', { chars: ['daol'], price: 700, stats: [toolStat('gong', 'rings', '연속', '번'), toolStat('gong', 'damage', '피해'), toolStat('gong', 'radius', '범위'), toolStat('gong', 'every', '쿨타임', '초')] }),
+  kitW('hoop', '칼바퀴', '걷는 쪽의 적에게 굴러가며 가릅니다', { chars: ['daol'], price: 900, stats: [toolStat('hoop', 'count', '칼바퀴', '개'), toolStat('hoop', 'damage', '피해'), toolStat('hoop', 'r', '크기'), toolStat('hoop', 'every', '쿨타임', '초')] }),
   kitW('kite', '송골매', '송골매가 날아다니며 적을 덮칩니다', { chars: ['daol'], price: 1000, stats: [toolStat('kite', 'count', '송골매', '마리'), toolStat('kite', 'damage', '피해'), toolStat('kite', 'len', '줄 길이'), toolStat('kite', 'r', '크기')] }),
+  kitW('flail', '철퇴', '철퇴를 끌고 다닙니다. 빠를수록 세집니다', { chars: ['daol'], price: 1200, stats: [toolStat('flail', 'damage', '피해'), toolStat('flail', 'r', '크기')] }),
+  // ── 도담: 설치 ── 첫 줄이 처음부터 드는 무기
+  kitW('turret', '포탑', '포탑을 세웁니다. 멈춰 있으면 더 빠릅니다', { chars: ['dodam'], signature: 'dodam', stats: [kitStat('max', '최대', BUILDER.turret.max, '개'), kitStat('damage', '피해', kitTuned('turret', [0, 1, 2, 3, 4].map(() => BUILDER.turret.damage))), kitStat('shots', '한 번에', BUILDER.turret.shots, '발'), kitStat('pierce', '관통', KIT_SPLIT_PIERCE, '번'), kitStat('fire', '쿨타임', BUILDER.turret.fire, '초'), kitStat('life', '지속 시간', BUILDER.turret.life, '초')] }),
   kitW('totem', '토템', '불을 뿜는 토템을 세웁니다', { chars: ['dodam'], stats: [kitStat('max', '최대', BUILDER.totem.max, '개'), kitStat('damage', '피해', kitTuned('totem', [0, 1, 2, 3, 4].map(() => BUILDER.totem.damage))), kitStat('radius', '범위', BUILDER.totem.radius), kitStat('slow', '감속', BUILDER.totem.slow, '', { gain: '맞은 적이 느려짐' })] }),
+  kitW('anvil', '투석기', '떼에 바위를 던지는 투석기를 세웁니다', { chars: ['dodam'], stats: [toolStat('anvil', 'max', '최대', '대'), toolStat('anvil', 'damage', '피해'), toolStat('anvil', 'r', '폭발 범위'), toolStat('anvil', 'fire', '쿨타임', '초')] }),
+  kitW('ballista', '쇠뇌', '튼튼한 적을 노려 꿰뚫는 쇠뇌를 세웁니다', { chars: ['dodam'], stats: [toolStat('ballista', 'max', '최대', '대'), toolStat('ballista', 'damage', '피해'), toolStat('ballista', 'fire', '쿨타임', '초')] }),
+  kitW('pylon', '벼락탑', '탑을 세웁니다. 탑 사이에 전기가 흐릅니다', { chars: ['dodam'], stats: [toolStat('pylon', 'max', '최대', '개'), toolStat('pylon', 'links', '맞는 적', '마리'), toolStat('pylon', 'damage', '피해'), toolStat('pylon', 'reach', '거리')] }),
+  kitW('spikes', '목책', '떼 앞을 뾰족한 말뚝으로 막습니다', { chars: ['dodam'], stats: [toolStat('spikes', 'max', '최대', '개'), toolStat('spikes', 'stakes', '말뚝', '개'), toolStat('spikes', 'damage', '피해')] }),
+  kitW('landmine', '지뢰', '지나간 자리에 지뢰를 놓습니다', { chars: ['dodam'], stats: [toolStat('landmine', 'damage', '피해'), toolStat('landmine', 'radius', '폭발 범위'), toolStat('landmine', 'max', '최대', '개'), toolStat('landmine', 'every', '쿨타임', '초')] }),
+  kitW('top', '풍차', '적을 끌어당겨 베는 풍차를 세웁니다', { chars: ['dodam'], price: 400, stats: [toolStat('top', 'max', '최대', '개'), toolStat('top', 'damage', '피해'), toolStat('top', 'r', '크기')] }),
   kitW('scarecrow', '철갑병', '떼로 뛰어들어 적을 모은 뒤 폭발합니다', { chars: ['dodam'], price: 700, stats: [kitStat('max', '최대', BUILDER.scarecrow.max, '개'), kitStat('burstDamage', '폭발 피해', kitTuned('scarecrow', BUILDER.scarecrow.burstDamage.map(v => v * KIT_CROW.hit))), kitStat('taunt', '유인 범위', BUILDER.scarecrow.taunt.map((v, i) => Math.round(v * KIT_CROW.taunt[i]))), kitStat('hp', '체력', BUILDER.scarecrow.hp)] }),
-  kitW('anvil', '바위', '적 머리 위로 바위를 떨어뜨립니다', { chars: ['dodam'], stats: [toolStat('anvil', 'count', '바위', '개'), toolStat('anvil', 'damage', '피해'), toolStat('anvil', 'r', '크기'), toolStat('anvil', 'every', '쿨타임', '초')] }),
+  kitW('flamer', '화염통', '돌면서 불을 뿜는 통을 세웁니다', { chars: ['dodam'], price: 900, stats: [toolStat('flamer', 'max', '최대', '개'), toolStat('flamer', 'damage', '피해'), toolStat('flamer', 'range', '거리')] }),
+  kitW('lamp', '탐조등', '빛줄기가 도는 작은 등대를 세웁니다', { chars: ['dodam'], price: 1200, stats: [toolStat('lamp', 'max', '최대', '개'), toolStat('lamp', 'damage', '피해'), toolStat('lamp', 'len', '거리'), toolStat('lamp', 'spin', '속도')] }),
   kitW('cart', '충차', '쇠머리 충차가 적을 밀고 나갑니다', { chars: ['dodam'], price: 1500, stats: [toolStat('cart', 'count', '충차', '대'), toolStat('cart', 'damage', '피해'), toolStat('cart', 'run', '거리'), toolStat('cart', 'every', '쿨타임', '초')] }),
 ]);
 const KIT_WEAPON_BY_ID = Object.freeze(Object.fromEntries(KIT_WEAPONS.map(item => [item.id, item])));
-const KIT_SHARED = Object.freeze(KIT_WEAPONS.filter(item => !item.chars).map(item => item.id));
 // 사야 나오는 무기, 싼 것부터. 판에서 무기 상자로 만나면 그 판에 바로 써 보고 반값에 살 수 있다(growth.weaponPrice)
 const KIT_SALE = Object.freeze(KIT_WEAPONS.filter(item => item.price).sort((a, b) => a.price - b.price).map(item => item.id));
 // 전설(3막 보스가 떨구는 봉인 상자. 대장간에서 엽전으로 푼다)
 const KIT_LEGENDS = Object.freeze({ pio: 'milkyway', daol: 'moonHalo', dodam: 'fireTower' });
-// 대장간 목록: 기본 무기 → 그 캐릭터만 쓰는 무기 → 함께 쓰는 무기 → 전설
+// 대장간 목록: 처음부터 드는 무기 → 나머지 → 전설
 const kitForgeIds = char => [
   ...KIT_WEAPONS.filter(item => item.signature === char).map(item => item.id),
-  ...KIT_WEAPONS.filter(item => item.chars && item.chars.includes(char) && item.signature !== char).map(item => item.id),
-  ...KIT_SHARED,
+  ...KIT_WEAPONS.filter(item => item.chars.includes(char) && item.signature !== char).map(item => item.id),
   KIT_LEGENDS[char],
 ];
 
@@ -2632,6 +2748,15 @@ const KIT_EVOLVED = Object.freeze({
   scarecrow: kitEvo('거신', '쇠 거인이 걸어 다니며 밟습니다', 'thunder', 'b'),
   anvil: kitEvo('태산', '하늘에서 산이 떨어집니다', 'gust'),
   cart: kitEvo('철마', '철길이 깔리고 기차가 지나갑니다', 'flame'),
+  gatling: kitEvo('탄막', '빛탄이 소용돌이치며 사방을 채웁니다', 'thunder'),
+  ringshot: kitEvo('일식', '검은 해가 떠 빛 고리를 퍼뜨립니다', 'blast'),
+  grenade: kitEvo('융단폭격', '폭탄이 줄지어 떨어지며 터집니다', 'flame'),
+  scissors: kitEvo('단죄', '하늘에서 큰 가위가 내려와 자릅니다', 'frost'),
+  ballista: kitEvo('천궁', '화면을 가르는 큰 화살을 쏩니다', 'thunder'),
+  pylon: kitEvo('뇌옥', '떼를 벼락 감옥에 가둡니다', 'thunder'),
+  spikes: kitEvo('철옹성', '쇠벽이 솟고 창이 사방으로 뻗습니다', 'blast'),
+  flamer: kitEvo('용광로', '용광로가 솟아 쇳물을 뿜습니다', 'flame'),
+  lamp: kitEvo('백야', '빛줄기가 돌다가 하얗게 터집니다', 'frost'),
 });
 
 // 피해 원인 → 무기 id(damage.js가 무기별 피해를 세고, 진화한 무기의 속성을 부른다). 속성 자신의 피해(el-…)는 여기 없다: 되풀이해 물리지 않는다
@@ -2649,6 +2774,7 @@ const KIT_CAUSE_WEAPON = Object.freeze({
   swatter: 'swatter', coil: 'coil', dragon: 'coil', breath: 'coil', spray: 'spray', top: 'top', storm: 'top', boomerang: 'boomerang', hoop: 'hoop', flail: 'flail', gong: 'gong', bubble: 'bubble', hole: 'bubble', landmine: 'landmine',
   silk: 'silk', veil: 'silk', flare: 'silk', field: 'blaze', petal: 'blaze', needle: 'needle', stitch: 'needle', lasso: 'lasso', kite: 'kite', kiteLine: 'kite',
   scatter: 'scatter', snipe: 'snipe', pong: 'pong', twin: 'twin', anvil: 'anvil', cart: 'cart',
+  gatling: 'gatling', ringshot: 'ringshot', grenade: 'grenade', scissors: 'scissors', ballista: 'ballista', pylon: 'pylon', spikes: 'spikes', flamer: 'flamer', lamp: 'lamp',
 });
 
 // ── 도우미(상태를 읽기만 한다) ──
@@ -2664,7 +2790,7 @@ function createDraft(options) {
     fusions: [], // 진화한 순서 [{ weapon, el, t }]
     fusing: null, // 진화 연출 { weapon, el, t0 }
     waking: [], // 각성할 무기 id: 카드 창이 닫히면 fuse.js가 차례로 터뜨린다
-    dry: { weapon: 0, element: 0, fused: 0 }, // 가진 무기 · 속성 · 각성을 앞둔 무기의 다음 단계가 안 나온 창 수(운이 나쁠 때 채워 준다)
+    dry: { weapon: 0, element: 0 }, // 가장 많이 키운 무기 · 속성이 안 나온 창 수(운이 나쁠 때 채워 준다)
     hits: [], // 진화한 무기가 맞힌 것(damage.js가 넣고 elements.js가 비운다)
     readyAt: null, // 진화가 준비된 시각(HUD "등대에서 진화")
     want: false, // 준비된 채 등대 원에 들어왔다(진화 창이 열릴 때까지 기억한다)
@@ -2715,7 +2841,7 @@ function ownedElements(state) {
   return KIT_ELEMENTS.filter(item => (owned[item.id] || 0) > 0).map(item => ({ id: item.id, level: owned[item.id] }));
 }
 // 이 캐릭터에게 나오는 무기인가(기본 무기 포함)
-const kitFor = (item, char) => !item.chars || item.chars.includes(char);
+const kitFor = (item, char) => item.chars.includes(char);
 function kitOpen(state, id) {
   const def = KIT_WEAPON_BY_ID[id];
   if (!def || !state.draft) return false;
@@ -2724,6 +2850,8 @@ function kitOpen(state, id) {
 }
 // 앞으로 더 진화할 수 있는 수. 0이면 새 속성도 진화 예고도 나오지 않는다
 const evoLeft = state => (state.draft ? Math.max(0, state.draft.evoMax - state.draft.fusions.length) : 0);
+// 지금 열린 무기 칸: 막이 하나 끝날 때마다(보스를 쓰러뜨릴 때마다) 하나씩 는다
+const kitSlots = state => Math.min(KIT_WEAPON_SLOTS, KIT_SLOT_FROM + Math.max(0, (state.act || 1) - 1));
 // 네 칸에 든 무기 수(기본 무기와 전설 시험 칸은 세지 않는다)
 function draftWeaponCount(state, char) {
   const owned = state.cards.owned;
@@ -3838,44 +3966,47 @@ function openGoldWindows(state, { kind, k, windows, x, y }) {
 
 
 
-// 이름 · 효과 한 줄 · 어떻게 쓰나 한 줄. boss = 그 보스를 쓰러뜨린 뒤에만 나온다, step = 그 단계를 깨면 열린다(0 = 처음부터)
-const ebDef = (id, name, line, tip, extra = {}) => Object.freeze({ id, name, line, tip, boss: null, step: 0, ...extra });
+// 종류 · 이름 · 효과 한 줄 · 어떻게 쓰나 한 줄. boss = 그 보스를 쓰러뜨린 뒤에만 나온다, step = 그 단계를 깨면 열린다(0 = 처음부터)
+// 종류(v0.39): hit 공격 · self 나(바다에서는 배) · home 마을(바다에서는 등대). 한 창의 세 장은 종류가 모두 다르다(오너 테스트 #15 "한종류씩 세종류만")
+const ebDef = (id, kind, name, line, tip, extra = {}) => Object.freeze({ id, kind, name, line, tip, boss: null, step: 0, ...extra });
+const EB_KINDS = Object.freeze(['hit', 'self', 'home']);
+const emberKindName = (kind, sea = false) => (sea ? { hit: '공격', self: '배', home: '등대' } : { hit: '공격', self: '몸', home: '마을' })[kind] || '';
 const EMBER_LIST = Object.freeze([
-  ebDef('trail', '불 발자국', '지나간 자리가 불탑니다', ''),
-  ebDef('crowd', '응원단', '따라오는 주민 1명당 공격력 +3%', '최대 +60%'),
-  ebDef('solo', '나 홀로', '따라오는 주민이 없으면 공격력 +40%, 이동 속도 +15%', ''),
-  ebDef('chain', '연쇄 폭발', '쓰러진 적이 가끔 폭발합니다', ''),
-  ebDef('posts', '가로등 대포', '켜진 가로등이 적을 쏩니다', '가로등이 2배 오래 켜져 있습니다'),
-  ebDef('walker', '걸어 다니는 등대', '주민을 구출하면 몇 초 동안 내 주변에서도 빛이 터집니다', '많이 구출할수록 오래갑니다'),
-  ebDef('popup', '레벨업 폭죽', '레벨이 오를 때마다 주변이 폭발합니다', ''),
-  ebDef('friend', '빛 구슬', '잡은 적이 가끔 빛 구슬로 변합니다', '내 주위를 돌다가 적에게 날아갑니다', { step: 1 }),
-  ebDef('glass', '유리 대포', '공격력 +60%, 대신 최대 하트가 3개로 줄어듭니다', '', { step: 1 }),
-  ebDef('greed', '욕심쟁이', '경험치 +60%, 엽전 +50%, 대신 적도 12% 많아집니다', '', { step: 2 }),
-  ebDef('stand', '모닥불', '가만히 서 있으면 주변에 불이 번집니다', '오래 서 있을수록 넓어집니다', { step: 3 }),
-  ebDef('quick', '고속 충전', '등대 충전 속도 2배', '', { step: 4 }),
-  ebDef('spikes', '빛 화살', '6초마다 사방으로 화살을 쏩니다', '맞았을 때도 쏩니다', { boss: 'kingBurr' }),
-  ebDef('roller', '불덩이', '불덩이가 화면 안을 튕겨 다닙니다', '', { boss: 'kingBurr' }),
-  ebDef('webs', '끈끈이', '지나간 자리에 끈끈이가 남습니다', '밟은 적은 느려지고 피해를 30% 더 받습니다', { boss: 'queenSpider' }),
-  ebDef('brood', '종이비행기', '종이비행기 세 대가 적을 들이받습니다', '', { boss: 'queenSpider' }),
+  ebDef('trail', 'self', '불 발자국', '지나간 자리가 불탑니다', ''),
+  ebDef('crowd', 'home', '응원단', '따라오는 주민 1명당 공격력 +3%', '최대 +60%'),
+  ebDef('solo', 'self', '나 홀로', '따라오는 주민이 없으면 공격력 +40%, 이동 속도 +15%', ''),
+  ebDef('chain', 'hit', '연쇄 폭발', '쓰러진 적이 가끔 폭발합니다', ''),
+  ebDef('posts', 'home', '가로등 대포', '켜진 가로등이 적을 쏩니다', '가로등이 2배 오래 켜져 있습니다'),
+  ebDef('walker', 'home', '걸어 다니는 등대', '주민을 구출하면 몇 초 동안 내 주변에서도 빛이 터집니다', '많이 구출할수록 오래갑니다'),
+  ebDef('popup', 'hit', '레벨업 폭죽', '레벨이 오를 때마다 주변이 폭발합니다', ''),
+  ebDef('friend', 'hit', '빛 구슬', '잡은 적이 가끔 빛 구슬로 변합니다', '내 주위를 돌다가 적에게 날아갑니다', { step: 1 }),
+  ebDef('glass', 'self', '유리 대포', '공격력 +60%, 대신 최대 하트가 3개로 줄어듭니다', '', { step: 1 }),
+  ebDef('greed', 'self', '욕심쟁이', '경험치 +60%, 엽전 +50%, 대신 적도 12% 많아집니다', '', { step: 2 }),
+  ebDef('stand', 'self', '모닥불', '가만히 서 있으면 주변에 불이 번집니다', '오래 서 있을수록 넓어집니다', { step: 3 }),
+  ebDef('quick', 'home', '고속 충전', '등대 충전 속도 2배', '', { step: 4 }),
+  ebDef('spikes', 'hit', '빛 화살', '6초마다 사방으로 화살을 쏩니다', '맞았을 때도 쏩니다', { boss: 'kingBurr' }),
+  ebDef('roller', 'hit', '불덩이', '불덩이가 화면 안을 튕겨 다닙니다', '', { boss: 'kingBurr' }),
+  ebDef('webs', 'self', '끈끈이', '지나간 자리에 끈끈이가 남습니다', '밟은 적은 느려지고 피해를 30% 더 받습니다', { boss: 'queenSpider' }),
+  ebDef('brood', 'hit', '종이비행기', '종이비행기 세 대가 적을 들이받습니다', '', { boss: 'queenSpider' }),
   // v0.33에 갯마을 보스가 주던 것. v0.35부터 바다에서는 배 장비를 고르므로 단계를 깨면 열린다
-  ebDef('surf', '파도타기', '쉬지 않고 달리면 점점 빨라집니다', '멈추면 물결이 터져 적을 밀어냅니다', { step: 2 }),
-  ebDef('guard', '물방울 방패', '공격을 한 번 막아 줍니다', '20초마다 다시 생깁니다', { step: 3 }),
-  ebDef('swirl', '물 소용돌이', '6초마다 적을 한곳으로 끌어모읍니다', '', { step: 4 }),
+  ebDef('surf', 'self', '파도타기', '쉬지 않고 달리면 점점 빨라집니다', '멈추면 물결이 터져 적을 밀어냅니다', { step: 2 }),
+  ebDef('guard', 'self', '물방울 방패', '공격을 한 번 막아 줍니다', '20초마다 다시 생깁니다', { step: 3 }),
+  ebDef('swirl', 'hit', '물 소용돌이', '6초마다 적을 한곳으로 끌어모읍니다', '', { step: 4 }),
 ]);
 // v0.38 거북에 다는 장비(갯마을): 거북이 자랄 때와 막 보스를 잡은 뒤에 고른다. 창 · 가방 · 결과 화면은 보스 능력의 것을 함께 쓴다.
 // 처음부터 모두 나온다(단계로 열지 않는다). 규칙은 voyageParts.js, 숫자는 voyageTable.js SHIP_GEAR
 const SHIP_PARTS = Object.freeze([
-  ebDef('cannon', '천자총통', '거북이 거대한 포탄을 쏩니다', '가장 큰 적을 노리고, 맞은 적을 꿰뚫고 날아갑니다'),
-  ebDef('rockets', '신기전', '로켓 화살 12발이 적을 찾아갑니다', '5초마다 쏩니다'),
-  ebDef('thorns', '철갑 가시', '등딱지에 달라붙은 적을 찌릅니다', ''),
-  ebDef('dragon', '용머리', '거북이 가까운 적에게 불을 뿜습니다', ''),
-  ebDef('mirror', '뒷거울', '등대 불빛이 반대쪽도 비춥니다', ''),
-  ebDef('lens', '큰 유리', '등대 불빛이 훨씬 굵어집니다', ''),
-  ebDef('net', '구명줄', '멀리 있는 주민도 건져 올립니다', '주민을 4명 더 데리고 다닙니다'),
-  ebDef('drum', '북', '등대가 터지면 7초 동안 모든 무기가 빨라집니다', ''),
-  ebDef('bombs', '비격진천뢰', '등대가 터질 때 폭탄 7개가 날아갑니다', ''),
-  ebDef('plates', '방패판', '등대 체력 +25, 등대가 받는 피해 -35%', ''),
-  ebDef('sails', '쌍돛', '배가 18% 빨라지고 최대 하트 +1', ''),
+  ebDef('cannon', 'hit', '천자총통', '거북이 거대한 포탄을 쏩니다', '가장 큰 적을 노리고, 맞은 적을 꿰뚫고 날아갑니다'),
+  ebDef('rockets', 'hit', '신기전', '로켓 화살 12발이 적을 찾아갑니다', '5초마다 쏩니다'),
+  ebDef('thorns', 'home', '철갑 가시', '등딱지에 달라붙은 적을 찌릅니다', ''),
+  ebDef('dragon', 'hit', '용머리', '거북이 가까운 적에게 불을 뿜습니다', ''),
+  ebDef('mirror', 'home', '뒷거울', '등대 불빛이 반대쪽도 비춥니다', ''),
+  ebDef('lens', 'home', '큰 유리', '등대 불빛이 훨씬 굵어집니다', ''),
+  ebDef('net', 'self', '구명줄', '멀리 있는 주민도 건져 올립니다', '주민을 4명 더 데리고 다닙니다'),
+  ebDef('drum', 'self', '북', '등대가 터지면 7초 동안 모든 무기가 빨라집니다', ''),
+  ebDef('bombs', 'hit', '비격진천뢰', '등대가 터질 때 폭탄 7개가 날아갑니다', ''),
+  ebDef('plates', 'home', '방패판', '등대 체력 +25, 등대가 받는 피해 -35%', ''),
+  ebDef('sails', 'self', '쌍돛', '배가 18% 빨라지고 최대 하트 +1', ''),
 ]);
 const EMBER_BY_ID = Object.freeze(Object.fromEntries([...EMBER_LIST, ...SHIP_PARTS].map(item => [item.id, item])));
 
@@ -3913,45 +4044,41 @@ function queueEmber(state, from) {
   return true;
 }
 
-// 셋 뽑기: 보스 창이면 그 보스 능력 하나를 꼭 넣는다. 가진 것 · 앞 창에서 지나친 것 · (첫 창은) 지난 판에 본 것은 뒤로 미룬다
+// 셋 뽑기: 종류마다 한 장씩(ebSpread). 보스 창이면 그 보스 능력 하나를 꼭 넣고 나머지 두 종류를 채운다.
+// 가진 것 · 앞 창에서 지나친 것 · (첫 창은) 지난 판에 본 것은 뒤로 미룬다
 function drawEmbers(state, exclude = null) {
   const embers = state.embers;
   const head = embers.queue[0] || { from: null };
   const owned = new Set(embers.powers);
-  if (state.voyage) return ebDrawParts(state, owned, exclude);
+  const late = new Set([...embers.offers.flat(), ...(embers.offers.length || state.voyage ? [] : embers.avoid), ...(exclude || [])]);
+  if (state.voyage) return ebSpread(state, SHIP_PARTS.filter(item => !owned.has(item.id)), late);
   const fits = item => !owned.has(item.id) && embers.open.includes(item.id) && (!item.boss || embers.kinds.includes(item.boss) || item.boss === head.from);
-  const late = new Set([...embers.offers.flat(), ...(embers.offers.length ? [] : embers.avoid), ...(exclude || [])]);
-  const pick = list => {
-    if (!list.length) return null;
-    const fresh = list.filter(item => !late.has(item.id));
-    const from = fresh.length ? fresh : list;
-    return from[state.rng.int(0, from.length - 1)];
-  };
-  const out = [];
-  if (head.from) {
-    const own = pick(EMBER_LIST.filter(item => item.boss === head.from && fits(item)));
-    if (own) out.push(own);
+  const list = EMBER_LIST.filter(fits);
+  const own = head.from ? ebPick(state, list.filter(item => item.boss === head.from), late) : null;
+  return ebSpread(state, own ? list.filter(item => item.boss !== head.from) : list, late, own);
+}
+// 아직 안 보인 것이 먼저, 없으면 지나친 것에서
+function ebPick(state, list, late) {
+  const fresh = list.filter(item => !late.has(item.id));
+  const from = fresh.length ? fresh : list;
+  return from.length ? from[state.rng.int(0, from.length - 1)] : null;
+}
+// 종류마다 한 장. 어느 종류가 바닥났을 때만 다른 종류로 채운다. 같은 종류가 늘 같은 자리에 오지 않게 섞는다
+function ebSpread(state, list, late, first = null) {
+  const out = first ? [first] : [];
+  for (const kind of EB_KINDS) {
+    if (out.some(item => item.kind === kind)) continue;
+    const next = ebPick(state, list.filter(item => item.kind === kind), late);
+    if (next) out.push(next);
   }
   while (out.length < 3) {
-    const next = pick(EMBER_LIST.filter(item => fits(item) && !out.includes(item) && (!item.boss || item.boss !== head.from || !out.some(o => o.boss === item.boss))));
+    const next = ebPick(state, list.filter(item => !out.includes(item)), late);
     if (!next) break;
     out.push(next);
   }
-  // 보스 능력이 늘 첫 칸에 오지 않게 자리를 섞는다
   for (let i = out.length - 1; i > 0; i--) {
     const j = state.rng.int(0, i);
     [out[i], out[j]] = [out[j], out[i]];
-  }
-  return out;
-}
-
-// 거북에 달 장비 셋: 이번 판에 아직 안 보인 것을 먼저 보여 준다
-function ebDrawParts(state, owned, exclude) {
-  const seen = new Set([...state.embers.offers.flat(), ...(exclude || [])]);
-  const left = SHIP_PARTS.filter(item => !owned.has(item.id));
-  const out = [];
-  for (const list of [left.filter(item => !seen.has(item.id)), left.filter(item => seen.has(item.id))]) {
-    while (out.length < 3 && list.length) out.push(list.splice(state.rng.int(0, list.length - 1), 1)[0]);
   }
   return out;
 }
@@ -8033,26 +8160,6 @@ const CHAR_RUN = Object.freeze({
       ctThread(state, player.x, player.y - 16, kite.x, kite.y, spec.lineR, damage * spec.line, 'kiteLine', -kite.id, again, 0);
     });
   },
-  // 바위: 떼 위로 떨어진다
-  anvil(state, tools, level, dt) {
-    const spec = TOOL_SPEC.anvil;
-    const fx = ctFx(tools, 'anvil', () => ({ cd: 0.7 }));
-    if (!castReady(state, fx, dt)) return;
-    const { player } = state;
-    const r = tlLevel(spec.r, level) * ctArea(state, 'anvil');
-    const spots = [];
-    for (let i = 0; i < ctMany(state, 'anvil', spec.count, level); i++) {
-      const spot = tlCrowd(state, player.x, player.y, spec.look, r, spots);
-      if (!spot) break;
-      spots.push(spot);
-      castAdd(state, tools, { kind: 'anvil', weapon: 'anvil', x: Math.round(spot.x), y: Math.round(spot.y), at: state.t + spec.warn + i * 0.16, r, hit: false, damage: ctHit(state, 'anvil', level) });
-    }
-    if (!spots.length) {
-      fx.cd = 0.15;
-      return;
-    }
-    castFire(state, fx, tlLevel(spec.every, level), 'anvil');
-  },
   // 충차: 떼 쪽으로 굴러가며 앞의 적을 밀고 가다가 끝에서 부서진다
   cart(state, tools, level, dt) {
     const spec = TOOL_SPEC.cart;
@@ -8490,15 +8597,6 @@ const CHAR_STEP = Object.freeze({
     const hits = tlBlast(state, item.x, item.y, item.r, item.damage, 'kite', 110, item.x, item.y, null, evoSpec(state, 'kite').boss);
     castHit(state, item, item.x, item.y, item.r, hits, { power: 0.5 });
     return true;
-  },
-  anvil(state, tools, item) {
-    if (!item.hit && state.t >= item.at) {
-      const spec = TOOL_SPEC.anvil;
-      item.hit = true;
-      const hits = castArea(state, item.x, item.y, item.r, item.r * 0.88, item.damage, 'anvil', { push: spec.push, stun: spec.stun, boss: spec.boss });
-      castHit(state, item, item.x, item.y, item.r, hits, { power: 1.2 });
-    }
-    return state.t > item.at + 0.42;
   },
   house(state, tools, item) {
     const evo = evoSpec(state, 'anvil');
@@ -9503,6 +9601,37 @@ function applyThreadXform(state, id) {
 
 
 
+// 등대와 배가 함께 화면에 드는 배율. w · h = 배율 1에서 보이는 반폭 · 반높이, hud = 위쪽 줄들이 가리는 높이. 코어는 본보기 폰으로, 렌더러는 제 화면으로 셈한다
+function seaZoom(w, h, hud, dx, dy) {
+  const { fit, zoom } = VOYAGE;
+  return clamp(Math.min(w / (Math.abs(dx) * 0.5 + fit.x), (h * 2 - hud) / (Math.abs(dy) + fit.ahead + (dy < 0 ? fit.base : fit.tower))), fit.min, zoom);
+}
+const VH_W = VOYAGE.view.w * VOYAGE.zoom;
+const VH_H = VOYAGE.view.h * VOYAGE.zoom;
+// 창의 자리: 곁에서는 등대 쪽에 머물고, 멀리 나가면 등대와 배의 한가운데로 간다
+function voyLook(state, dt) {
+  const { voyage, player } = state;
+  const { home, cam, zoom } = VOYAGE;
+  const dx = player.x - home.x;
+  const dy = player.y - home.y;
+  const k = seaZoom(VH_W, VH_H, VOYAGE.fit.hud, dx, dy);
+  const { boss } = voyage;
+  const farX = clamp((Math.abs(dx) - 250) / 90, 0, 1);
+  const farY = clamp((Math.abs(dy) - 400) / 200, 0, 1);
+  const nearY = Math.max(dy - cam.low, -40 + dy * (boss ? cam.bossY : cam.y) + (boss ? VOYAGE_BOSS[boss.kind].cam ?? cam.boss : 0));
+  const { fit } = VOYAGE;
+  const midY = (dy - fit.hud / k + (dy < 0 ? fit.base - fit.ahead : fit.ahead - fit.tower)) * 0.5; // 위쪽 줄들을 뺀 나머지에 배 앞쪽과 등대가 함께 든다
+  const look = voyage.cam;
+  const rate = boss ? 2.4 : cam.rate;
+  look.x = damp(look.x, home.x + dx * (cam.x + (0.5 - cam.x) * farX) + Math.sign(dx) * fit.lead * farX, cam.rate, dt); // 나가는 쪽을 더 보여 준다
+  look.y = damp(look.y, home.y + nearY + (midY - nearY) * farY, rate, dt);
+  look.zoom = damp(look.zoom, k, cam.ease, dt);
+  voyage.view.w = VH_W / look.zoom;
+  voyage.view.h = VH_H / look.zoom;
+}
+// 끝까지 간 배는 더 나가지 못할 뿐 안으로 밀리지 않는다(보스가 솟아 끝이 좁아질 때 밖에 있던 배)
+const vhBound = (to, lo, hi, from) => (to < lo ? Math.max(to, Math.min(from, lo)) : to > hi ? Math.min(to, Math.max(from, hi)) : to);
+
 const boatSpeed = state => VOYAGE.boat.speed * gearMult(state, 'speed') * state.voyage.sails;
 
 // 새벽: 판은 끝났고 엄지는 쉰다. 배가 등대 앞자리로 와서 선다(거북은 비켜 돈다)
@@ -9527,7 +9656,8 @@ function voyDock(state, dt) {
 
 function voyageMove(state, dt, input) {
   const { voyage, player } = state;
-  const { boat, room, home, cam } = VOYAGE;
+  const { boat, home } = VOYAGE;
+  const room = voyage.boss ? VOYAGE.duel : VOYAGE.room;
   const size = Math.hypot(input.x, input.y);
   const push = Math.min(1, size);
   const ux = size > 1e-6 ? input.x / size : 0;
@@ -9539,8 +9669,8 @@ function voyageMove(state, dt, input) {
   player.vy = damp(player.vy, uy * speed, sharp, dt);
   const fromX = player.x;
   const fromY = player.y;
-  player.x = clamp(player.x + player.vx * dt, home.x - room.side, home.x + room.side);
-  player.y = clamp(player.y + player.vy * dt, home.y - room.up, home.y + room.down);
+  player.x = vhBound(player.x + player.vx * dt, home.x - room.side, home.x + room.side, fromX);
+  player.y = vhBound(player.y + player.vy * dt, home.y - room.up, home.y + room.down, fromY);
   // 막힌 곳: 바위는 둥글게, 거북은 등딱지 모양대로 비켜 미끄러진다.
   // 배가 물러나는 것은 엄지로 다가간 만큼뿐이다. 바위가 떠내려와 닿은 몫은 바위가 옆으로 비킨다(서 있는 배는 밀리지 않는다)
   for (const rock of voyage.rocks) {
@@ -9573,11 +9703,7 @@ function voyageMove(state, dt, input) {
   voyage.lean = damp(voyage.lean, clamp(wrapAngle(aim - voyage.turn) * 1.4, -1, 1), 6, dt);
   if (Math.abs(player.vx) > 24) player.facing = player.vx > 0 ? 1 : -1;
 
-  // 창: 등대와 배 사이. 등대가 언제나 화면 안에 있다
-  const tx = home.x + (player.x - home.x) * cam.x;
-  const ty = Math.max(player.y - cam.low, home.y - 40 + (player.y - home.y) * (voyage.boss ? cam.bossY : cam.y) + (voyage.boss ? VOYAGE_BOSS[voyage.boss.kind].cam ?? cam.boss : 0));
-  voyage.cam.x = damp(voyage.cam.x, tx, cam.rate, dt);
-  voyage.cam.y = damp(voyage.cam.y, ty, voyage.boss ? 2.4 : cam.rate, dt);
+  voyLook(state, dt); // 창: 등대와 배 사이. 등대가 언제나 화면 안에 있다
 
   player.moving = false; // 배에 타고 있다(걷는 자세를 쓰지 않는다)
   player.inv = Math.max(0, player.inv - dt);
@@ -10563,6 +10689,7 @@ function buildCounts(state) {
 
 
 
+
 // v0.27 스테이지 단계(1~5). 5단계 붉은 달 밤 = 옛 깊은 밤(difficulty 'deep')이라 아래 값이 그대로 쓰인다.
 function stepInfo(state) {
   return STAGE_STEPS[(state.step || 1) - 1] || STAGE_STEPS[0];
@@ -10622,7 +10749,8 @@ function deepGnawerExtra(state) {
 }
 
 // 등대에 데려오면 하트가 차는 인원(0 = 안 찬다)
-const healMinOf = state => stepInfo(state).healMin;
+const healMinAt = (village, step) => (village === 'shore' ? VOYAGE.healMin : STAGE_STEPS.map(row => row.healMin))[step - 1];
+const healMinOf = state => healMinAt(state.night?.id, stepInfo(state).n);
 // 주민 n명을 데려가면 차는 하트 수
 function healFor(state, n) {
   const need = healMinOf(state);
@@ -13200,10 +13328,11 @@ function fuseWipe(state, fusing) {
 
 // ── src/core/kitDraft.js ──
 // v0.28 카드 뽑기(레벨업 창 · 첫 창 · 금빛 창 · 상자)와 단계 올리기, 가방. draft가 켜진 판만 쓴다(목록 · 무게 kit.js, 창 열기 · 고르기 lighthouse.js).
-// 규칙: 첫 창은 전용 무기 하나 + 함께 쓰는 무기 둘. ① 처음 세 창은 새 무기 한 장 ② 속성이 없으면 둘째 창부터 속성 한 장 ③ 가진 무기 · 속성의 다음 단계가 두 창 넘게 안 나오면 꼭 한 장
-// ③-2 첫 진화 전에는 가장 많이 키운 무기의 다음 단계가 창마다, 속성의 다음 단계가 한 창 걸러 꼭 나온다(kdLead) ④ 장비 · 마을 카드는 한 창에 두 장까지 ⑤ 한 번 쓰는 카드(주먹밥 등)는 하트 · 등대가 모자랄 때만. 진화한 무기는 끝없이 오르므로 고를 것이 바닥나지 않는다.
+// v0.39 오너 테스트 #15 "카드세개에 어떤 종류던 한종류씩 세종류만 보여주도록. 무기선택지가 한번에두개나오면 원하는거 수집도 쉽고."
+// 규칙: ① 한 창의 세 장은 종류가 모두 다르다(무기 · 속성 · 장비 · 마을 · 보급, KD_KIND). 첫 창도 같다 ② 무기 카드는 창마다 꼭 한 장이다: 새 무기 아니면 가진 무기의 다음 단계
+// ③ 무기 칸은 보스를 쓰러뜨릴 때마다 하나씩 열린다(kit.kitSlots) ④ 키우던 무기 · 속성이 두 창 넘게 안 나오면 다음 창에 꼭 나온다
+// ⑤ 한 번 쓰는 카드(주먹밥 등)는 하트 · 등대가 모자랄 때만, 장비 · 마을 자리를 대신한다
 // 카드 모양은 lighthouse.js 계약을 따르고 { kit: true, el(속성 id), was(지금 단계), plus(진화한 뒤 단계), fuse(이 카드로 진화 준비가 된다) }를 더한다.
-
 
 
 
@@ -13265,7 +13394,6 @@ function kitCard(state, id, gain = 1, extra = {}) {
   const el = isElement(id) ? id : fusedEl(state, id);
   const card = { ...KD_CARD, id, cat: item.cat, name: def ? kitName(state, id) : item.name, icon: item.icon, level, was, max: max === Infinity ? KIT_WEAPON_MAX : max, isNew: was === 0, line: kdLine(state, id, was, level), ...extra };
   if (item.cat === 'weapon') card.weapon = true;
-  if (def && def.chars) card.own = true; // 이 캐릭터만 쓰는 무기
   if (item.legend) card.legend = true;
   if (el) card.el = el;
   if (max === Infinity) {
@@ -13297,18 +13425,14 @@ function kdPool(state, exclude = null) {
   const add = (id, group, scale = 1) => {
     if (!(exclude && exclude.has(id))) out.push({ id, group, weight: w[group] * scale });
   };
-  const slots = KIT_WEAPON_SLOTS - draftWeaponCount(state, char) - kdLegends(state, char);
-  // 새 무기 카드의 절반쯤은 그 캐릭터만 쓰는 무기다: 남은 것의 수가 적은 만큼 한 장의 무게를 올린다
-  const fresh = KIT_WEAPONS.filter(def => kitFor(def, char) && !owned[def.id] && kitOpen(state, def.id));
-  const mine = fresh.filter(def => def.chars).length;
-  const pull = mine ? clamp((fresh.length - mine) / mine, 1, KIT_OFFER.charPull) : 1;
+  const slots = kitSlots(state) - draftWeaponCount(state, char) - kdLegends(state, char);
   for (const def of KIT_WEAPONS) {
     if (!kitFor(def, char)) continue;
     const level = owned[def.id] || 0;
     if (!level) {
       // 대장간에서 벼린 무기가 더 잘 나온다
-      if (slots > 0 && kitOpen(state, def.id)) add(def.id, 'newWeapon', (1 + KIT_OFFER.starPull * forgeStar(state, def.id)) * (def.chars ? pull : 1));
-    } else if (fusedEl(state, def.id)) add(def.id, 'fused', 1 / (1 + 0.12 * fusePlus(state, def.id)));
+      if (slots > 0 && kitOpen(state, def.id)) add(def.id, 'newWeapon', 1 + KIT_OFFER.starPull * forgeStar(state, def.id));
+    } else if (fusedEl(state, def.id)) add(def.id, 'fused', isAwake(state, def.id) ? 1 / (1 + 0.12 * fusePlus(state, def.id)) : 1.5); // 각성을 앞둔 것이 먼저
     else if (level < def.max) add(def.id, 'ownWeapon', level >= 3 ? 1.3 : 1); // 거의 다 키운 것이 조금 더 나온다
   }
   for (const item of ITEMS) {
@@ -13326,8 +13450,10 @@ function kdPool(state, exclude = null) {
       if (elements.length < Math.min(KIT_ELEMENT_SLOTS, evos)) add(def.id, 'newElement', (waiting && !elements.length ? 2 : 1) * (elements.length ? 0.5 : 1));
     } else if (level < def.max) add(def.id, 'ownElement', waiting ? 1.5 : evos ? 1 : 0.4);
   }
-  const gearFull = gearCount(state) >= KIT_GEAR_SLOTS;
-  const villageFull = villageCount(state) >= KIT_VILLAGE_SLOTS;
+  // 칸이 다 찼어도 가진 것을 모두 키웠으면 하나가 더 들어간다: 세 장의 종류가 늘 달라야 해서 이 두 종류가 먼저 바닥나면 한 번 쓰는 카드만 남는다(오너 테스트 #8)
+  const rest = test => ITEMS.some(item => test(item) && kitLevelOf(state, item.id) > 0 && kitLevelOf(state, item.id) < kitMaxOf(state, item.id));
+  const gearFull = gearCount(state) >= KIT_GEAR_SLOTS && rest(item => item.cat === 'gear');
+  const villageFull = villageCount(state) >= KIT_VILLAGE_SLOTS && rest(isVillageItem);
   for (const item of ITEMS) {
     if (item.cat !== 'gear' && !isVillageItem(item)) continue;
     const level = kitLevelOf(state, item.id);
@@ -13338,7 +13464,7 @@ function kdPool(state, exclude = null) {
   }
   return out;
 }
-// 전설도 네 칸 가운데 하나를 쓴다(시험 칸은 빼고)
+// 전설도 무기 칸 하나를 쓴다(시험 칸은 빼고)
 function kdLegends(state, char) {
   const owned = kdOwned(state);
   return ITEMS.filter(item => item.legend && itemFor(item, char) && (owned[item.id] || 0) > 0 && state.trial?.weapon !== item.id).length;
@@ -13359,8 +13485,12 @@ function kdDraw(state, pool, groups = null) {
   }
   return pool.splice(pick, 1)[0];
 }
-const KD_SIDE = ['ownGear', 'newGear', 'ownVillage', 'newVillage'];
-const KD_OWN = ['ownWeapon', 'ownElement'];
+const KD_WEAPON = ['ownWeapon', 'newWeapon', 'fused'];
+const KD_ELEMENT = ['ownElement', 'newElement'];
+const KD_GEAR = ['ownGear', 'newGear'];
+const KD_VILLAGE = ['ownVillage', 'newVillage'];
+// 한 창에 한 장씩만 나오는 종류
+const KD_KINDS = Object.freeze([KD_WEAPON, KD_ELEMENT, KD_GEAR, KD_VILLAGE]);
 function kdShuffle(state, list) {
   for (let i = list.length - 1; i > 0; i--) {
     const j = state.rng.int(0, i);
@@ -13369,17 +13499,20 @@ function kdShuffle(state, list) {
   return list;
 }
 
-// ───────── 첫 창 ───────── 새 무기 셋: 그 캐릭터만 쓰는 것 하나 + 함께 쓰는 것 둘(v0.31). 지난 판 첫 창에 나온 것은 뒤로 미룬다(판마다 시작이 다르게)
+// ───────── 첫 창 ───────── 무기 하나 · 속성 하나 · 장비 하나. 지난 판 첫 창에 나온 것은 뒤로 미룬다(판마다 시작이 다르게)
 function kitStartWindow(state, exclude = null) {
   const draft = state.draft;
-  const char = itemChar(state);
   const late = new Set([...draft.avoid, ...(exclude || [])]);
-  const fresh = list => {
-    const open = kdShuffle(state, list.filter(id => kitOpen(state, id) && !kdOwned(state)[id]));
-    return open.sort((a, b) => (late.has(a) ? 1 : 0) - (late.has(b) ? 1 : 0));
+  const pool = kdPool(state);
+  const first = groups => {
+    const list = kdShuffle(state, pool.filter(entry => groups.includes(entry.group)).map(entry => entry.id));
+    return list.sort((a, b) => (late.has(a) ? 1 : 0) - (late.has(b) ? 1 : 0))[0];
   };
-  const own = fresh(KIT_WEAPONS.filter(item => item.chars && kitFor(item, char)).map(item => item.id));
-  const picks = kdShuffle(state, [...own.slice(0, KIT_OFFER.startOwn), ...fresh([...KIT_SHARED]), ...own.slice(KIT_OFFER.startOwn)].slice(0, 3));
+  const picks = [first(['newWeapon']) || first(KD_WEAPON), first(KD_ELEMENT), first(KD_GEAR)].filter(Boolean);
+  for (const groups of KD_KINDS) { // 저장에 따라 어느 종류가 비면 다른 종류로 채운다
+    if (picks.length >= 3) break;
+    if (!picks.some(id => pool.some(entry => entry.id === id && groups.includes(entry.group)))) { const id = first(groups); if (id) picks.push(id); }
+  }
   draft.startOffer = [...new Set([...draft.startOffer, ...picks])];
   return picks.map(id => kitCard(state, id, 1, { start: true }));
 }
@@ -13393,46 +13526,50 @@ function kdLead(state) {
   return { weapon: top(KIT_WEAPONS), el: top(KIT_ELEMENTS) };
 }
 
-// ───────── 레벨업 창 ───────── exclude(다시 뽑기) = 방금 본 것
+// 이번 창의 무기 카드 한 장. 새 무기는 칸이 비어 있을 때 share만큼(가진 무기가 하나뿐이면 더) 나오고, 키우던 무기가 오래 안 나오면 꼭 나온다
+function kdWeaponPick(state, pool, n) {
+  const { draft } = state;
+  const takeId = id => { const at = pool.findIndex(entry => entry.id === id); return at >= 0 ? pool.splice(at, 1)[0] : null; };
+  const rising = KIT_WEAPONS.filter(def => fusedEl(state, def.id) && !isAwake(state, def.id)).map(def => def.id); // 각성을 앞둔 무기
+  const lead = kdLead(state)?.weapon || (rising.length ? rising.reduce((best, id) => (fusePlus(state, id) > fusePlus(state, best) ? id : best)) : null);
+  let pick = null;
+  if (lead && draft.dry.weapon >= KIT_OFFER.dryMax) pick = takeId(lead);
+  if (!pick && state.rng.chance(n <= KIT_OFFER.freshUntil ? KIT_OFFER.freshEarly : KIT_OFFER.fresh)) pick = kdDraw(state, pool, ['newWeapon']);
+  if (!pick && lead && state.rng.chance(KIT_OFFER.lead)) pick = takeId(lead);
+  pick ||= kdDraw(state, pool, ['ownWeapon', 'fused']) || kdDraw(state, pool, KD_WEAPON);
+  draft.dry.weapon = lead && pick?.id !== lead ? draft.dry.weapon + 1 : 0;
+  return pick;
+}
+// 속성 카드 한 장: 첫 속성을 끝까지 키우는 동안에는 대개 그 속성이다
+function kdElementPick(state, pool) {
+  const { draft } = state;
+  const lead = ownedElements(state).filter(item => item.level < KIT_ELEMENT_MAX).sort((a, b) => b.level - a.level)[0];
+  let pick = null;
+  if (lead && (draft.dry.element >= KIT_OFFER.dryMax || state.rng.chance(KIT_OFFER.lead))) {
+    const at = pool.findIndex(entry => entry.id === lead.id);
+    if (at >= 0) pick = pool.splice(at, 1)[0];
+  }
+  pick ||= kdDraw(state, pool, KD_ELEMENT);
+  draft.dry.element = lead && pick?.id !== lead.id ? draft.dry.element + 1 : 0;
+  return pick;
+}
+
+// ───────── 레벨업 창 ───────── 무기 하나 · 속성 하나 · 장비나 마을 하나. 속성이 다 찼으면 장비와 마을이 한 장씩. exclude(다시 뽑기) = 방금 본 것
 function kitWindow(state, exclude = null) {
   const draft = state.draft;
   if (!exclude) draft.windows += 1;
-  const n = draft.windows;
   let pool = kdPool(state, exclude);
-  if (pool.length < 3 && exclude) pool = kdPool(state);
-  const picks = [];
-  const take = groups => {
-    const entry = kdDraw(state, pool, groups);
-    if (entry) picks.push(entry);
-    return entry;
-  };
-  const takeId = id => {
-    const at = pool.findIndex(entry => entry.id === id);
-    if (at >= 0) picks.push(pool.splice(at, 1)[0]);
-  };
-  const elements = ownedElements(state);
-  const lead = kdLead(state);
-  if (n <= KIT_OFFER.freshWeaponUntil) take(['newWeapon']);
-  if (lead?.weapon) takeId(lead.weapon); // 다 키운 무기는 후보에 없으므로 나오지 않는다
-  if (n >= KIT_OFFER.elementFrom && !elements.length) take(['newElement']);
-  else if (lead?.el && (draft.dry.element >= KIT_OFFER.leadDry || (kdOwned(state)[lead.weapon] || 0) >= KIT_WEAPON_MAX)) takeId(lead.el);
-  else if (evoLeft(state) && draft.dry.element >= KIT_OFFER.dryMax) take(['ownElement']);
-  if (picks.length < 3 && draft.dry.weapon >= KIT_OFFER.dryMax) take(['ownWeapon']);
-  const rising = KIT_WEAPONS.filter(def => fusedEl(state, def.id) && !isAwake(state, def.id)).map(def => def.id); // 각성을 앞둔 무기
-  if (picks.length < 3 && rising.length && draft.dry.fused >= KIT_OFFER.riseDry) takeId(rising.reduce((best, id) => (fusePlus(state, id) > fusePlus(state, best) ? id : best)));
-  if (picks.length < 3 && n > 1 && !picks.some(entry => KD_OWN.includes(entry.group))) take(KD_OWN);
-  while (picks.length < 3) {
-    const side = picks.filter(entry => KD_SIDE.includes(entry.group)).length >= KIT_OFFER.sideMax;
-    const entry = side ? kdDraw(state, pool, ['ownWeapon', 'ownElement', 'newWeapon', 'newElement', 'fused']) || kdDraw(state, pool) : kdDraw(state, pool);
-    if (!entry) break;
-    picks.push(entry);
-  }
-  draft.dry.element = elements.some(item => item.level < KIT_ELEMENT_MAX) && !picks.some(entry => entry.group === 'ownElement') ? draft.dry.element + 1 : 0;
-  draft.dry.weapon = picks.some(entry => entry.group === 'ownWeapon') ? 0 : draft.dry.weapon + 1;
-  draft.dry.fused = rising.length && !picks.some(entry => rising.includes(entry.id)) ? draft.dry.fused + 1 : 0;
-  const offer = kdShuffle(state, picks).map(entry => kitCard(state, entry.id));
+  if (KD_KINDS.filter(groups => pool.some(entry => groups.includes(entry.group))).length < 3 && exclude) pool = kdPool(state);
+  const picks = [kdWeaponPick(state, pool, draft.windows), kdElementPick(state, pool)].filter(Boolean);
+  const sides = [KD_GEAR, KD_VILLAGE].filter(groups => pool.some(entry => groups.includes(entry.group)));
+  // 장비와 마을 가운데 무거운 쪽이 더 자주
+  const heavy = groups => pool.reduce((sum, entry) => sum + (groups.includes(entry.group) ? entry.weight : 0), 0);
+  if (sides.length > 1 && !state.rng.chance(heavy(sides[0]) / (heavy(sides[0]) + heavy(sides[1])))) sides.reverse();
+  for (const groups of sides) if (picks.length < 3) picks.push(kdDraw(state, pool, groups));
+  const offer = picks.map(entry => kitCard(state, entry.id));
   kdNeedy(state, offer);
-  return offer;
+  for (const id of ['rice', 'repair', 'pouch']) if (offer.length < 3 && !offer.some(card => card.cat === 'instant')) offer.push(kitInstantCard(id)); // 다 키운 뒤
+  return kdShuffle(state, offer);
 }
 // 하트 · 등대가 모자랄 때만 한 번 쓰는 카드가 장비 · 마을 자리(없으면 마지막 자리)를 바꾼다
 function kdNeedy(state, offer) {
@@ -13440,7 +13577,7 @@ function kdNeedy(state, offer) {
   const { player, lighthouse } = state;
   const swap = [];
   if (player.hearts <= player.maxHearts * spec.lowHearts && state.rng.chance(spec.instantChance)) swap.push('rice');
-  if (lighthouse.hp <= lighthouse.maxHp * spec.lowBeacon && state.rng.chance(spec.instantChance)) swap.push('repair');
+  if (!swap.length && lighthouse.hp <= lighthouse.maxHp * spec.lowBeacon && state.rng.chance(spec.instantChance)) swap.push('repair'); // 보급도 한 창에 한 장
   for (const id of swap) {
     const card = kitInstantCard(id);
     if (offer.length < 3) offer.push(card);
@@ -13468,14 +13605,12 @@ function kitGoldWindow(state, context, goldCard) {
   else if (gifts.length) offer.push(goldCard(state, gifts[state.rng.int(0, gifts.length - 1)]));
   else if (stats.cards.filter(item => item.id === 'wick').length < 2 && state.rng.chance(0.4)) offer.push(goldCard(state, GOLD_CARDS.find(card => card.kind === 'wick')));
   const pool = kdPool(state);
-  const own = kdDraw(state, pool, KD_OWN);
-  if (own) offer.push(kitCard(state, own.id, KIT_OFFER.goldGain, { gold: true }));
-  while (offer.length < 3) {
-    const entry = kdDraw(state, pool);
-    if (!entry) break;
-    offer.push(kitCard(state, entry.id, KIT_OFFER.goldGain, { gold: true }));
-  }
-  while (offer.length < 3) offer.push(kitInstantCard(offer.length === 2 ? 'rice' : 'firework', true));
+  const add = entry => { if (entry) offer.push(kitCard(state, entry.id, KIT_OFFER.goldGain, { gold: true })); };
+  add(kdDraw(state, pool, ['ownWeapon', 'fused']));
+  add(kdDraw(state, pool, ['ownElement']) || kdDraw(state, pool, KD_ELEMENT));
+  for (const groups of state.rng.chance(0.5) ? [KD_GEAR, KD_VILLAGE] : [KD_VILLAGE, KD_GEAR]) if (offer.length < 3) add(kdDraw(state, pool, groups));
+  offer.length = Math.min(3, offer.length);
+  for (const id of ['firework', 'rice']) if (offer.length < 3) offer.push(kitInstantCard(id, true));
   return offer;
 }
 
@@ -13575,7 +13710,7 @@ function kitHud(state) {
     lighthouse: itemsOf('lighthouse'),
     caravan: itemsOf('caravan'),
     gifts,
-    slots: { weapon: KIT_WEAPON_SLOTS, element: KIT_ELEMENT_SLOTS, gear: KIT_GEAR_SLOTS, village: KIT_VILLAGE_SLOTS, used: draftWeaponCount(state, char) + kdLegends(state, char) },
+    slots: { weapon: KIT_WEAPON_SLOTS, open: kitSlots(state), element: KIT_ELEMENT_SLOTS, gear: KIT_GEAR_SLOTS, village: KIT_VILLAGE_SLOTS, used: draftWeaponCount(state, char) + kdLegends(state, char) },
     fuse: pairs, // 지금 등대에서 합칠 수 있는 짝
     evo: { used: state.draft.fusions.length, max: Number.isFinite(state.draft.evoMax) ? state.draft.evoMax : null }, // 한 판에 진화할 수 있는 수(null = 제한 없음)
     trial: state.trial ? { id: state.trial.weapon, level: owned[state.trial.weapon] || 0 } : null,
@@ -14363,7 +14498,7 @@ function offerPlaceCard(offer, card) {
 const EMBER_OPEN = 0.9; // 판이 시작되고 이만큼 뒤 첫 창(마을을 한 번 보고 나서)
 const EMBER_OPEN_STEP = 1.8; // 2단계부터는 단계 이름표가 스치는 동안(자세한 소개는 출동 앞의 ui/stepIntro.js)
 function emberCards(state, exclude = null) {
-  return drawEmbers(state, exclude).map(item => offerCardShape({ id: `ember:${item.id}`, cat: 'ember', kind: 'ember', name: item.name, line: item.line, desc: item.tip, icon: item.id, isNew: true, from: item.boss }));
+  return drawEmbers(state, exclude).map(item => offerCardShape({ id: `ember:${item.id}`, cat: 'ember', kind: 'ember', name: item.name, line: item.line, desc: item.tip, icon: item.id, isNew: true, from: item.boss, tag: emberKindName(item.kind, Boolean(state.voyage)) }));
 }
 function offerEmber(state) {
   const cards = state.cards;
@@ -18580,7 +18715,7 @@ const MEET_VIEW = Object.freeze({ halfW: 190, up: 210, down: 330 });
 const MEET_EVERY = 0.2;
 // 적 kind → 카드 열쇠. 애벌레는 썩은 사과 카드가 맡고, 새끼 거미는 왕거미 카드가 맡는다(카드 없음). 우두머리는 elite 하나
 const MEET_ENEMY_KEY = Object.freeze({ moth: 'moth', biter: 'biter', lump: 'lump', gnawer: 'gnawer', burr: 'burr', apple: 'apple', worm: 'apple', owl: 'owl', spider: 'spider', wisp: 'wisp', hopper: 'hopper', starbug: 'starbug', bat: 'bat', boar: 'boar',
-  crab: 'crab', star: 'star', shark: 'shark', puffer: 'puffer', jelly: 'jelly', octo: 'octo', eel: 'eel', hermit: 'hermit', angler: 'angler' });
+  crab: 'crab', star: 'star', shark: 'shark', puffer: 'puffer', jelly: 'jelly', octo: 'octo', eel: 'eel', hermit: 'hermit', angler: 'angler', marlin: 'marlin', nova: 'nova', lurker: 'lurker' });
 // 모습(enemy.look)이 있으면 그것이 카드 열쇠다: 바다의 작은 물고기는 규칙으로는 나방이다
 const meetMob = enemy => (typeof enemy.look === 'string' && enemy.look ? enemy.look : MEET_ENEMY_KEY[enemy.kind] || null);
 // 보스 카드(나오는 순간 바로, 카드 사이 간격을 기다리지 않는다)
@@ -18590,7 +18725,7 @@ const MEET_KEYS = Object.freeze([
   'lost', 'bank', 'goal', 'infuse', 'gold', 'wave', 'nuri',
   'lantern', 'chest', 'seal', 'trial', 'nest',
   'moth', 'biter', 'lump', 'gnawer', 'burr', 'apple', 'owl', 'spider', 'wisp', 'boar', 'hopper', 'starbug', 'bat', 'elite',
-  'fish', 'crab', 'star', 'shark', 'puffer', 'jelly', 'octo', 'eel', 'hermit', 'angler',
+  'fish', 'crab', 'star', 'shark', 'puffer', 'jelly', 'octo', 'eel', 'hermit', 'angler', 'marlin', 'nova', 'lurker',
   'kingBurr', 'queenSpider', 'beetle', 'kingCrab', 'kingOcto', 'imugi', 'enrage',
   'market', 'grandkids',
 ]);
@@ -18645,7 +18780,7 @@ function meetScan(state, done = null) {
   const { player, lighthouse } = state;
   // 보스: 나오는 순간(화면 밖이어도)
   for (const enemy of state.enemies) {
-    if (enemy.dead) continue;
+    if (enemy.dead || enemy.fake || enemy.phase === 'wait') continue; // 사람인 척하는 꼬마아귀 · 아직 물 밖에서 기다리는 청새치
     const key = meetEnemyKey(enemy);
     if (!key) continue;
     if (enemy.midboss) add(key, enemy.x, enemy.y, 'enemy', enemy.id, enemy.radius || 36);
@@ -19394,6 +19529,96 @@ function ebSwirlSpot(state, spec) {
   return null;
 }
 
+// ── src/core/twister.js ──
+// v0.39 회오리바람: 과수원 2단계(폭풍우 치는 밤)의 위험. 바람은 내 몸을 밀지 않는다 — 나를 움직이는 것은 엄지뿐이다(오너 테스트 #14).
+// 돌풍이 일 때마다 회오리 몇이 바람을 타고 화면을 가로지른다. 붉은 길이 먼저 보이고(돌풍의 예고와 같은 동안), 밑동에 닿으면 하트를 잃는다.
+// 나방은 빨려 들어 함께 돌다가 끝에서 사방으로 흩어진다: 떼가 한데 모이므로 피하면서 쓸어 버릴 기회이기도 하다.
+// 상태: stepRun.twisters[{ id, ox, oy, dx, dy, s, len, ph, x, y, go, on }]. 길의 한 점 = twisterAt(tw, s)(그림 · 봇도 같은 것을 쓴다)
+// 사건: twisterAim { x, y, n, dur } · twisterGo { x, y, n }
+
+
+
+
+// 길은 곧지 않고 물결친다: 바람 쪽으로 s만큼 가는 동안 옆으로 sway만큼 오간다
+function twisterAt(tw, s, out = {}) {
+  const side = Math.sin((s / STEP_TWISTER.wave) * Math.PI * 2 + tw.ph) * STEP_TWISTER.sway;
+  out.x = tw.ox + tw.dx * s - tw.dy * side;
+  out.y = tw.oy + tw.dy * s + tw.dx * side;
+  return out;
+}
+
+function callTwisters(state, run, dx, dy, warn) {
+  const spec = STEP_TWISTER;
+  const { player, rng } = state;
+  const boss = Boolean(state.boss) || Boolean(state.director.midboss && !state.director.midboss.dead);
+  const n = boss ? spec.bossCount : spec.count[Math.min(spec.count.length, state.act || 1) - 1];
+  const out = Math.abs(dx) * spec.out[0] + Math.abs(dy) * spec.out[1];
+  const cx = player.x + player.vx * warn * 0.45;
+  const cy = player.y + player.vy * warn * 0.45;
+  const first = rng.sign();
+  let gap = 0;
+  for (let i = 0; i < n; i++) {
+    // 하나는 내 쪽으로, 나머지는 양옆으로 번갈아
+    if (i % 2 === 1) gap += rng.range(...spec.apart);
+    const off = i === 0 ? rng.range(-18, 18) : gap * (i % 2 ? first : -first);
+    const tw = { id: newId(state), ox: cx - dx * out - dy * off, oy: cy - dy * out + dx * off, dx, dy, s: 0, len: out * 2 + 120, ph: rng.range(0, Math.PI * 2), x: 0, y: 0, go: state.t + warn + i * 0.22, on: false };
+    twisterAt(tw, 0, tw);
+    (run.twisters ||= []).push(tw);
+  }
+  emit(state, 'twisterAim', { x: cx, y: cy, n, dur: warn });
+}
+
+function twLet(enemy, state) {
+  enemy.twist = 0;
+  enemy.streamUntil = state.t + 0.4;
+  enemy.streamVx = Math.cos(enemy.twA) * STEP_TWISTER.fling;
+  enemy.streamVy = Math.sin(enemy.twA) * STEP_TWISTER.fling;
+}
+
+function updateTwisters(state, run, dt) {
+  const list = run.twisters;
+  if (!list || !list.length) return;
+  const spec = STEP_TWISTER;
+  const { player } = state;
+  for (let i = list.length - 1; i >= 0; i--) {
+    const tw = list[i];
+    if (state.t < tw.go) continue;
+    if (!tw.on) {
+      tw.on = true;
+      if (!list.some(other => other !== tw && other.on)) emit(state, 'twisterGo', { x: tw.x, y: tw.y, n: list.length });
+    }
+    tw.s += spec.speed * dt;
+    twisterAt(tw, tw.s, tw);
+    const gone = tw.s >= tw.len;
+    let held = 0;
+    for (const enemy of state.enemies) {
+      if (enemy.dead || enemy.kind !== 'moth' || enemy.elite || enemy.practice || enemy.flare) continue;
+      if (enemy.twist) {
+        if (enemy.twist !== tw.id) continue;
+        if (gone) { twLet(enemy, state); continue; }
+      } else {
+        if (gone || held >= spec.hold || enemy.streamUntil > state.t) continue;
+        const ex = enemy.x - tw.x;
+        const ey = (enemy.y - tw.y) / spec.flat;
+        const d = Math.hypot(ex, ey);
+        if (d > spec.reach) continue;
+        enemy.twist = tw.id;
+        enemy.twR = d;
+        enemy.twA = Math.atan2(ey, ex);
+        enemy.path = null;
+      }
+      held += 1;
+      enemy.twR += (spec.ring + (enemy.id % 4) * 9 - enemy.twR) * Math.min(1, dt * 2.6);
+      enemy.twA += spec.spin * dt;
+      enemy.x = tw.x + Math.cos(enemy.twA) * enemy.twR;
+      enemy.y = tw.y + Math.sin(enemy.twA) * enemy.twR * spec.flat;
+      enemy.facing = Math.sin(enemy.twA) > 0 ? -1 : 1;
+    }
+    if (gone) { list.splice(i, 1); continue; }
+    if ((player.x - tw.x) ** 2 + (player.y - tw.y) ** 2 < (spec.r + PLAYER.hurtRadius) ** 2) hurtPlayer(state, 'twister');
+  }
+}
+
 // ── src/core/stepPacks.js ──
 // v0.32 단계마다 새로 나오는 몹이 언제 몇 마리 나오나(움직임은 stepMobs.js, 수치는 config STEP_PACKS). stepRules.updateStep이 매 틱 부른다.
 // 2단계 메뚜기 떼 · 4단계 박쥐 떼 · 5단계는 메뚜기 떼 → 박쥐 떼 → 별벌레 차례. 3단계 별벌레는 떨어진 별을 먹은 벌레라 stepRules가 만든다.
@@ -19535,12 +19760,13 @@ function spawnStarbug(state, x, y) {
 // ── src/core/stepRules.js ──
 // v0.27 스테이지 단계의 규칙(설계 docs/design/afterlight-v027-embers.md §5). 오너 테스트 #7: "같은 스테이지를 클리어하고 난뒤 또 하게되면
 // 어떻게 달라지는 지점이 있어야할까" → 단계마다 판의 규칙이 하나씩 다르다(체력만 올리지 않는다).
-//   1 고요한 밤: 규칙 없음 · 2 바람 부는 밤: 돌풍이 나와 벌레를 함께 민다 · 3 별똥별 밤: 별똥별이 떨어져 나도 적도 맞는다(빛 조각이 남는다)
+//   1 고요한 밤: 규칙 없음 · 2 폭풍우 치는 밤: 돌풍이 벌레를 몰고, 회오리바람이 화면을 가로지른다(twister.js) · 3 별똥별 밤: 별똥별이 떨어져 나도 적도 맞는다(빛 조각이 남는다)
 //   4 꺼져 가는 밤: 등대 불빛이 저절로 준다(어두울수록 나방이 몰린다) · 5 붉은 달 밤: 보스가 처음부터 분노해 있다(director.armActBoss)
 // 목록 · 배율은 config STAGE_STEPS(읽기는 difficulty.js), 여기는 매 틱 움직임만. 상태: state.stepRun = { wind | stars | dim }
-// v0.32 단계마다 새 몹과 페널티가 하나씩 있다: 2 메뚜기 떼 · 돌풍에 밀린다 / 3 별벌레 · 별똥별에 맞는다 / 4 박쥐 떼 · 좁은 시야와 줄어드는 등대 체력 / 5 셋 모두 · 등대에서 회복 없음
+// v0.32 단계마다 새 몹과 페널티가 하나씩 있다: 2 메뚜기 떼 · 회오리바람 / 3 별벌레 · 별똥별에 맞는다 / 4 박쥐 떼 · 좁은 시야와 줄어드는 등대 체력 / 5 셋 모두 · 등대에서 회복 없음
 // (나오는 때는 stepPacks.js, 움직임은 stepMobs.js). 떨어진 별은 조각으로 남는다: 내가 주우면 터져서 벌레를 다치게 하고, 벌레가 먹으면 별벌레가 된다.
 // 사건: windWarn { dx, dy, dur } · windStart { dx, dy, dur } · windEnd · starFall { x, y, r, dur } · starHit { x, y, r, kills } · starPick { x, y, r, kills } · starEat { x, y, id }
+
 
 
 
@@ -19558,7 +19784,10 @@ function updateStep(state, dt) {
   const step = stepInfo(state);
   if (!step.rule || (state.phase !== 'playing' && state.phase !== 'cards')) return;
   if (!state.stepRun) state.stepRun = { next: 0, wind: null, stars: [] };
-  if (step.id === 'wind') updateWind(state, state.stepRun, dt);
+  if (step.id === 'wind') {
+    updateWind(state, state.stepRun, dt);
+    updateTwisters(state, state.stepRun, dt);
+  }
   else if (step.id === 'star') {
     updateStars(state, state.stepRun);
     updatePieces(state, state.stepRun);
@@ -19569,7 +19798,7 @@ function updateStep(state, dt) {
   updateBossFires(state);
 }
 
-// ── 돌풍: 예고(잎이 날린다) → 부는 동안 나방은 크게, 큰 벌레와 나는 조금 밀린다. 보스는 버틴다
+// ── 돌풍: 예고(잎이 날린다) → 부는 동안 나방은 크게, 큰 벌레는 조금 밀린다. 보스는 버티고, 나는 밀리지 않는다(v0.39)
 function updateWind(state, run, dt) {
   const spec = STEP_WIND;
   const wind = run.wind;
@@ -19583,6 +19812,7 @@ function updateWind(state, run, dt) {
     const a = (dir / 8) * Math.PI * 2;
     run.wind = { dx: Math.cos(a), dy: Math.sin(a), from: state.t + spec.warn, until: state.t + spec.warn + spec.dur, k: 0, on: false };
     emit(state, 'windWarn', { dx: run.wind.dx, dy: run.wind.dy, dur: spec.warn });
+    if (state.phase === 'playing') callTwisters(state, run, run.wind.dx, run.wind.dy, spec.warn);
     return;
   }
   if (state.t < wind.from) return;
@@ -19600,11 +19830,8 @@ function updateWind(state, run, dt) {
   wind.k = clamp((state.t - wind.from) / 0.5, 0, 1) * clamp((wind.until - state.t) / 0.6, 0, 1);
   const wx = wind.dx * wind.k * dt;
   const wy = wind.dy * wind.k * dt;
-  const { player, world } = state;
-  player.x = clamp(player.x + wx * spec.player, 20, world.width - 20);
-  player.y = clamp(player.y + wy * spec.player, 30, world.height - 16);
   for (const enemy of state.enemies) {
-    if (enemy.dead || enemy.midboss || enemy.practice || enemy.flare) continue;
+    if (enemy.dead || enemy.midboss || enemy.practice || enemy.flare || enemy.twist) continue;
     const push = enemy.kind === 'moth' && !enemy.elite ? spec.moth : spec.heavy;
     enemy.x += wx * push;
     enemy.y += wy * push;
@@ -20831,6 +21058,850 @@ const EVO_STEP = Object.freeze({
   },
 });
 
+// ── src/core/newTools.js ──
+// v0.39 셋의 길에 맞춰 새로 만든 무기 가운데 손에 드는 것(설계 docs/design/afterlight-v039-own-ways.md. 도담의 설치물은 rigTools.js).
+// 오너 테스트 #15 "무기종류를 각 특성에맞게 늘리고 일반전용무기 구분자체를없애야 할듯."
+// 피오(탄막): 연발탄 → 탄막 · 고리탄 → 일식 · 유탄 → 융단폭격 / 다올(근거리): 가위 → 단죄.
+// 수치는 kit.js TOOL_SPEC · EVO_SPEC, 그림은 render/newArmsFx.js. tools.js가 NEW_RUN(바탕) · NEW_EVO(진화) · NEW_STEP(잠깐 사는 것)을 제 표에 합친다.
+
+
+
+
+
+
+
+
+
+const nwNear = [];
+// 빛탄 한 발
+function nwShot(tools, list, x, y, a, speed, r, run, pierce, damage) {
+  list.push({ id: ++tools.seq, x: x + Math.cos(a) * 14, y: y + Math.sin(a) * 14, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, r, left: run, pierce, damage, last: 0 });
+}
+// 가위 날 사이(밑점에서 len, 양옆 half)의 적을 가운데 줄로 몰며 때린다. 반환: 맞힌 수
+function nwShear(state, x, y, a, len, half, damage, id, { squeeze = 0, stun = 0, toss = 0, boss: bossMul = 1 } = {}) {
+  let hits = 0;
+  const between = (dx, dy, pad) => {
+    const d = Math.hypot(dx, dy) || 1;
+    return d < len + pad * 0.6 && (d < pad + 18 || Math.abs(wrapAngle(Math.atan2(dy, dx) - a)) < half + Math.min(1, pad / d));
+  };
+  const cos = Math.cos(a);
+  const sin = Math.sin(a);
+  for (const enemy of state.grid.query(x + cos * len * 0.5, y + sin * len * 0.5, len * 0.5 + 90, nwNear)) {
+    if (!tlLive(enemy)) continue;
+    const dx = enemy.x - x;
+    const dy = enemy.y - tlLift(enemy) - y;
+    if (!between(dx, dy, enemy.radius)) continue;
+    hits++;
+    const side = dy * cos - dx * sin > 0 ? -1 : 1; // 가운데 줄 쪽
+    if (damageEnemy(state, enemy, tlBig(enemy) ? damage * bossMul : damage, id, -sin * side, cos * side, 0)) continue;
+    if (squeeze) tlPush(enemy, -sin * side, cos * side, squeeze * Math.min(1, Math.abs(dy * cos - dx * sin) / 40));
+    if (toss) tlToss(state, enemy, toss, 0.42);
+    if (stun) tlStun(enemy, stun);
+  }
+  const boss = tlBoss(state);
+  if (boss && between(boss.x - x, boss.y - 30 - y, boss.radius)) {
+    damageBoss(state, damage * bossMul, 'shot', id);
+    hits++;
+  }
+  return hits;
+}
+
+// ───────── 바탕 무기 ─────────
+const NEW_RUN = Object.freeze({
+  // 연발탄: 겨눈 쪽을 물 뿌리듯 좌우로 훑으며 쏟아붓는다
+  gatling(state, tools, level, dt) {
+    const spec = TOOL_SPEC.gatling;
+    const fx = ctFx(tools, 'gatling', () => ({ cd: 0.4, list: [], left: 0, total: 1, next: 0, a: 0, to: 0, dir: 1, aim: null, shotAt: -9 }));
+    ctFly(state, fx.list, dt, 'gatling', spec.push, spec.boss);
+    const { player } = state;
+    const live = state.phase === 'playing';
+    while (live && fx.left > 0 && state.t >= fx.next) {
+      if (!fx.aim || fx.aim.dead) fx.aim = tlNearest(state, player.x, player.y, spec.look);
+      if (fx.aim) fx.a += clamp(wrapAngle(ctAim(player.x, player.y - 14, fx.aim) - fx.a), -0.12, 0.12); // 쏘면서 과녁을 따라간다
+      const k = 1 - fx.left / fx.total;
+      fx.to = fx.a + Math.sin(k * TL_TAU) * spec.sweep * fx.dir + state.rng.range(-0.03, 0.03);
+      nwShot(tools, fx.list, player.x, player.y - 14, fx.to, spec.speed, spec.r, tlLevel(spec.range, level) * Math.sqrt(tlArea(state, 'gatling')), tlLevel(spec.pierce, level), ctHit(state, 'gatling', level));
+      fx.left -= 1;
+      fx.next += spec.gap;
+      fx.shotAt = state.t;
+    }
+    if (!castReady(state, fx, dt) || fx.left > 0) return;
+    const near = tlNearest(state, player.x, player.y, spec.look);
+    if (!near) {
+      fx.cd = 0.12;
+      return;
+    }
+    castFire(state, fx, tlLevel(spec.every, level), 'gatling');
+    fx.aim = near;
+    fx.a = ctAim(player.x, player.y - 14, near);
+    fx.total = fx.left = tlLevel(spec.burst, level) + 5 * forgeMore(state, 'gatling');
+    fx.next = state.t;
+    fx.dir = -fx.dir;
+    emit(state, 'toolThrow', { id: 'gatling', x: Math.round(player.x), y: Math.round(player.y - 14), a: fx.a });
+  },
+  // 고리탄: 총알이 고리를 이루어 퍼진다. 둘째 고리는 첫 고리의 틈을 메운다
+  ringshot(state, tools, level, dt) {
+    const spec = TOOL_SPEC.ringshot;
+    const fx = ctFx(tools, 'ringshot', () => ({ cd: 0.6, list: [], rings: [], shotAt: -9 }));
+    ctFly(state, fx.list, dt, 'ringshot', spec.push, spec.boss);
+    const { player } = state;
+    if (state.phase === 'playing') for (let i = fx.rings.length - 1; i >= 0; i--) {
+      const ring = fx.rings[i];
+      if (state.t < ring.at) continue;
+      fx.rings.splice(i, 1);
+      const n = tlLevel(spec.shots, level);
+      for (let j = 0; j < n; j++) nwShot(tools, fx.list, player.x, player.y - 10, ((j + ring.turn) / n) * TL_TAU, spec.speed, spec.r, tlLevel(spec.range, level) * Math.sqrt(tlArea(state, 'ringshot')), tlLevel(spec.pierce, level), ctHit(state, 'ringshot', level));
+      fx.shotAt = state.t;
+      emit(state, 'toolThrow', { id: 'ringshot', x: Math.round(player.x), y: Math.round(player.y - 10), a: 0 });
+    }
+    if (!castReady(state, fx, dt)) return;
+    if (!tlNearest(state, player.x, player.y, spec.look)) {
+      fx.cd = 0.12;
+      return;
+    }
+    castFire(state, fx, tlLevel(spec.every, level), 'ringshot');
+    for (let i = 0; i < ctMany(state, 'ringshot', spec.rings, level); i++) fx.rings.push({ at: state.t + i * spec.gap, turn: (i % 2) * 0.5 });
+  },
+  // 유탄: 떼 위로 넘겨 던진다
+  grenade(state, tools, level, dt) {
+    const spec = TOOL_SPEC.grenade;
+    const fx = ctFx(tools, 'grenade', () => ({ cd: 0.5, shotAt: -9 }));
+    if (!castReady(state, fx, dt)) return;
+    const { player } = state;
+    const r = tlLevel(spec.r, level) * tlArea(state, 'grenade');
+    const spots = [];
+    for (let i = 0; i < ctMany(state, 'grenade', spec.count, level); i++) {
+      const spot = tlCrowd(state, player.x, player.y, spec.look, r, spots);
+      if (!spot) break;
+      spots.push(spot);
+      const t0 = state.t + i * 0.09;
+      castAdd(state, tools, { kind: 'nLob', weapon: 'grenade', t0, at: t0 + spec.fly, x0: player.x, y0: player.y - 20, x: Math.round(spot.x), y: Math.round(spot.y), r, damage: ctHit(state, 'grenade', level), bits: tlLevel(spec.bits, level) });
+    }
+    if (!spots.length) {
+      fx.cd = 0.14;
+      return;
+    }
+    fx.shotAt = state.t;
+    fx.a = Math.atan2(spots[0].y - player.y, spots[0].x - player.x);
+    castFire(state, fx, tlLevel(spec.every, level), 'grenade');
+    emit(state, 'toolThrow', { id: 'grenade', x: Math.round(player.x), y: Math.round(player.y - 20), a: fx.a });
+  },
+  // 가위: 손에 든 것이라 자르는 순간의 내 자리에서 잰다
+  scissors(state, tools, level, dt) {
+    const spec = TOOL_SPEC.scissors;
+    const fx = ctFx(tools, 'scissors', () => ({ cd: 0.4, snips: [] }));
+    const { player } = state;
+    const len = tlLevel(spec.len, level) * Math.sqrt(tlArea(state, 'scissors'));
+    for (const snip of fx.snips) {
+      if (snip.hit) continue;
+      snip.x = player.x;
+      snip.y = player.y - 10;
+      snip.len = len;
+      if (state.t < snip.at || state.phase !== 'playing') continue;
+      snip.hit = true;
+      const hits = nwShear(state, snip.x, snip.y, snip.a, len, spec.half, ctHit(state, 'scissors', level), 'scissors', { squeeze: spec.squeeze, boss: spec.boss });
+      castHit(state, { kind: 'nSnip', weapon: 'scissors' }, snip.x + Math.cos(snip.a) * len * 0.62, snip.y + Math.sin(snip.a) * len * 0.62, len * 0.5, hits, { a: snip.a, power: 0.6 });
+    }
+    if (fx.snips.length && state.t > fx.snips[fx.snips.length - 1].at + 0.22) fx.snips.length = 0;
+    if (!castReady(state, fx, dt)) return;
+    const near = tlNearest(state, player.x, player.y, Math.min(spec.look, len + 40));
+    if (!near) {
+      fx.cd = 0.12;
+      return;
+    }
+    castFire(state, fx, tlLevel(spec.every, level), 'scissors');
+    const first = ctAim(player.x, player.y - 10, near);
+    const n = ctMany(state, 'scissors', spec.snips, level);
+    fx.snips.length = 0;
+    for (let i = 0; i < n; i++) { // 이어 자를 때는 좌우로 벌려 더 넓게
+      const t0 = state.t + i * spec.gap;
+      fx.snips.push({ a: first + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 0.62, t0, at: t0 + spec.windup, x: player.x, y: player.y - 10, len, hit: false });
+    }
+  },
+});
+
+// ───────── 진화 ─────────
+const NEW_EVO = Object.freeze({
+  // 탄막: 빛탄이 소용돌이치며 사방으로 쏟아진다
+  gatling(state, tools, level, dt) {
+    const evo = evoSpec(state, 'gatling');
+    const fx = ctFx(tools, 'gatlingEvo', () => ({ cd: 0.5, list: [], until: 0, next: 0, a: 0, dir: 1, t0: -9 }));
+    ctFly(state, fx.list, dt, 'gatling', evo.push, evo.boss);
+    const { player } = state;
+    if (state.phase === 'playing') while (state.t < fx.until && state.t >= fx.next) {
+      for (let i = 0; i < evo.arms; i++) nwShot(tools, fx.list, player.x, player.y - 14, fx.a + (i / evo.arms) * TL_TAU, evo.speed, evo.r * Math.sqrt(tlArea(state, 'gatling')), evo.run, evo.pierce, ctEvo(state, 'gatling', level, evo.hit));
+      fx.a += evo.spin * evo.gap * fx.dir;
+      fx.next += evo.gap;
+    }
+    if (!castReady(state, fx, dt) || state.t < fx.until) return;
+    const near = tlNearest(state, player.x, player.y, evo.look);
+    if (!near) {
+      fx.cd = 0.15;
+      return;
+    }
+    if (!castTurn(state, tools)) return;
+    castFire(state, fx, evo.every, 'gatling');
+    fx.a = ctAim(player.x, player.y - 14, near);
+    fx.dir = -fx.dir;
+    fx.t0 = fx.next = state.t;
+    fx.until = state.t + evo.fire;
+    castStart(state, 'nVortex', player.x, player.y);
+  },
+  // 일식: 떼 위에 검은 해가 뜬다
+  ringshot(state, tools, level, dt) {
+    const evo = evoSpec(state, 'ringshot');
+    const fx = ctFx(tools, 'ringshotEvo', () => ({ cd: 0.5 }));
+    if (!castReady(state, fx, dt)) return;
+    const { player } = state;
+    const area = Math.sqrt(tlArea(state, 'ringshot'));
+    const spot = tlCrowd(state, player.x, player.y, evo.look, evo.r * area * 0.8);
+    if (!spot) {
+      fx.cd = 0.15;
+      return;
+    }
+    if (!castTurn(state, tools)) return;
+    castFire(state, fx, evo.every, 'ringshot');
+    castAdd(state, tools, { kind: 'nSun', weapon: 'ringshot', x: Math.round(spot.x), y: Math.round(spot.y), next: state.t + evo.open, ring: 0, rings: evo.rings, gap: evo.gap, r: evo.r * area, boom: evo.boom * area, end: 0, ringAt: -9,
+      damage: ctEvo(state, 'ringshot', level, evo.hit), damage2: ctEvo(state, 'ringshot', level, evo.boomHit) });
+    castStart(state, 'nSun', spot.x, spot.y);
+  },
+  // 융단폭격: 떼가 가장 길게 늘어선 줄을 고른다
+  grenade(state, tools, level, dt) {
+    const evo = evoSpec(state, 'grenade');
+    const fx = ctFx(tools, 'grenadeEvo', () => ({ cd: 0.5, side: 1 }));
+    if (!castReady(state, fx, dt)) return;
+    const { player } = state;
+    const area = Math.sqrt(tlArea(state, 'grenade'));
+    const spot = tlCrowd(state, player.x, player.y, evo.look, evo.r * area);
+    if (!spot) {
+      fx.cd = 0.15;
+      return;
+    }
+    if (!castTurn(state, tools)) return;
+    castFire(state, fx, evo.every, 'grenade');
+    fx.side = -fx.side;
+    const a = tlBestLine(state, spot.x, spot.y, evo.len, evo.r * area, 8, state.rng.range(0, 0.35)) + (fx.side > 0 ? Math.PI : 0);
+    for (let row = 0; row < evo.rows; row++) {
+      const off = (row % 2 ? 1 : -1) * Math.ceil(row / 2) * evo.apart * area;
+      castAdd(state, tools, { kind: 'nCarpet', weapon: 'grenade', x: spot.x - Math.sin(a) * off, y: spot.y + Math.cos(a) * off, a, len: evo.len, n: evo.bombs, done: 0, at: state.t + evo.warn + row * 0.13, gap: evo.gap, r: evo.r * area, damage: ctEvo(state, 'grenade', level, evo.hit), row });
+    }
+    castStart(state, 'nCarpet', spot.x, spot.y);
+  },
+  // 단죄: 떼가 걸린 줄의 한쪽 끝에 가위의 축이 선다
+  scissors(state, tools, level, dt) {
+    const evo = evoSpec(state, 'scissors');
+    const fx = ctFx(tools, 'scissorsEvo', () => ({ cd: 0.5 }));
+    if (!castReady(state, fx, dt)) return;
+    const { player } = state;
+    const spot = tlCrowd(state, player.x, player.y, evo.look, 120);
+    if (!spot) {
+      fx.cd = 0.15;
+      return;
+    }
+    if (!castTurn(state, tools)) return;
+    castFire(state, fx, evo.every, 'scissors');
+    castSpots(state, spot, evo.snips, evo.look, 130).forEach((to, i) => {
+      const a = tlBestLine(state, to.x, to.y, evo.len, 90, 8, state.rng.range(0, 0.35)) + (i % 2 ? Math.PI : 0);
+      const t0 = state.t + i * evo.gap;
+      castAdd(state, tools, { kind: 'nShear', weapon: 'scissors', t0, x: to.x - Math.cos(a) * evo.len * 0.55, y: to.y - Math.sin(a) * evo.len * 0.55, a, len: evo.len, wide: evo.wide, from: t0 + evo.warn, shut: t0 + evo.warn + evo.close, half: evo.half * Math.sqrt(tlArea(state, 'scissors')), hit: false,
+        damage: ctEvo(state, 'scissors', level, evo.hit), damage2: ctEvo(state, 'scissors', level, evo.hit2) });
+    });
+    castStart(state, 'nShear', spot.x, spot.y);
+  },
+});
+
+// ───────── 잠깐 사는 것 ───────── true를 돌려주면 끝
+const NEW_STEP = Object.freeze({
+  nLob(state, tools, item) {
+    if (state.t < item.at) return false;
+    const spec = TOOL_SPEC.grenade;
+    if (!item.hit) {
+      item.hit = true;
+      const hits = castArea(state, item.x, item.y, item.r, item.r * 0.86, item.damage, 'grenade', { push: spec.push, boss: spec.boss });
+      castHit(state, item, item.x, item.y, item.r, hits, { power: 0.8 });
+      const turn = state.rng.range(0, TL_TAU);
+      for (let i = 0; i < item.bits; i++) {
+        const a = turn + (i / item.bits) * TL_TAU;
+        const far = state.rng.range(spec.out[0], spec.out[1]) + item.r * 0.5;
+        castAdd(state, tools, { kind: 'nBit', weapon: 'grenade', x0: item.x, y0: item.y, x: item.x + Math.cos(a) * far, y: item.y + Math.sin(a) * far * 0.8, at: state.t + spec.bitAt + i * 0.035, r: spec.bitR * Math.sqrt(tlArea(state, 'grenade')), damage: item.damage * spec.bitHit });
+      }
+    }
+    return true;
+  },
+  nBit(state, tools, item) {
+    if (state.t < item.at) return false;
+    const spec = TOOL_SPEC.grenade;
+    const hits = castArea(state, item.x, item.y, item.r, item.r * 0.86, item.damage, 'grenade', { push: spec.push * 0.6, boss: spec.boss });
+    castHit(state, item, item.x, item.y, item.r, hits, { power: 0.3 });
+    return true;
+  },
+  nSun(state, tools, item) {
+    const evo = evoSpec(state, 'ringshot');
+    if (item.end) return state.t >= item.end;
+    if (state.t < item.next || state.phase !== 'playing') return false;
+    if (item.ring < item.rings) {
+      item.ring += 1;
+      item.ringAt = state.t;
+      item.next += item.gap;
+      const hits = castArea(state, item.x, item.y, item.r, item.r * 0.84, item.damage, 'ringshot', { squeeze: evo.push, boss: evo.boss }); // 고리는 안쪽으로 조인다: 마지막 폭발까지 떼가 남아 있게
+      castHit(state, item, item.x, item.y, item.r, hits, { power: 0.5, ring: item.ring });
+      return false;
+    }
+    const hits = castArea(state, item.x, item.y, item.boom, item.boom * 0.84, item.damage2, 'ringshot', { push: 340, toss: evo.toss, stun: evo.stun, boss: evo.boss });
+    castHit(state, item, item.x, item.y, item.boom, hits, { power: 1.6, last: true });
+    item.end = state.t + 0.5;
+    return false;
+  },
+  nCarpet(state, tools, item) {
+    const evo = evoSpec(state, 'grenade');
+    while (item.done < item.n && state.t >= item.at + item.done * item.gap && state.phase === 'playing') {
+      const k = item.n > 1 ? item.done / (item.n - 1) - 0.5 : 0;
+      const x = item.x + Math.cos(item.a) * item.len * k;
+      const y = item.y + Math.sin(item.a) * item.len * k;
+      const hits = castArea(state, x, y, item.r, item.r * 0.86, item.damage, 'grenade', { push: evo.push, toss: evo.toss, boss: evo.boss });
+      castHit(state, item, x, y, item.r, hits, { power: 1, n: item.done, a: item.a });
+      item.done += 1;
+    }
+    return item.done >= item.n && state.t > item.at + item.n * item.gap + 0.4;
+  },
+  nShear(state, tools, item) {
+    const evo = evoSpec(state, 'scissors');
+    if (state.t < item.from) return false;
+    if (!item.hit && state.phase === 'playing') {
+      // 닫히는 두 날이 사이의 적을 가운데로 쓸어 온다
+      const k = clamp((state.t - item.from) / (item.shut - item.from), 0, 1);
+      const open = item.wide * (1 - k * k);
+      const cos = Math.cos(item.a);
+      const sin = Math.sin(item.a);
+      for (const enemy of state.grid.query(item.x + cos * item.len * 0.5, item.y + sin * item.len * 0.5, item.len * 0.5 + 60, nwNear)) {
+        if (!tlLive(enemy)) continue;
+        const dx = enemy.x - item.x;
+        const dy = enemy.y - tlLift(enemy) - item.y;
+        const d = Math.hypot(dx, dy) || 1;
+        const off = wrapAngle(Math.atan2(dy, dx) - item.a);
+        if (d > item.len + enemy.radius || Math.abs(off) > item.wide + 0.06 || Math.abs(off) < open) continue;
+        if (tlAgain(state, enemy, `shear${item.id}`, 9)) damageEnemy(state, enemy, tlBig(enemy) ? item.damage * evo.boss : item.damage, 'scissors', 0, 0, 0);
+        if (enemy.dead || enemy.midboss || enemy.moored) continue;
+        const go = (off > 0 ? open - off : -open - off) * (enemy.elite || enemy.radius > 18 ? 0.4 : 1);
+        const to = Math.atan2(dy, dx) + go;
+        enemy.x = item.x + Math.cos(to) * d;
+        enemy.y = item.y + Math.sin(to) * d + tlLift(enemy);
+      }
+      if (k >= 1) {
+        item.hit = true;
+        const hits = castLine(state, item.x, item.y, item.a, item.len, item.half, item.damage2, 'scissors', { push: 260, stun: evo.stun, toss: evo.toss, boss: evo.boss });
+        castHit(state, item, item.x + Math.cos(item.a) * item.len * 0.55, item.y + Math.sin(item.a) * item.len * 0.55, item.len * 0.5, hits, { a: item.a, power: 1.4 });
+      }
+    }
+    return state.t > item.shut + 0.55;
+  },
+});
+
+// ── src/core/rigTools.js ──
+// v0.39 도담의 설치물(설계 docs/design/afterlight-v039-own-ways.md). 세워 두고 떠나면 서 있는 것이 알아서 싸운다.
+// 오너 테스트 #15 "탄막, 장판을비롯한 근거리, 설치형 세 컨셉이 나뉘어진건데 일반무기가 다 의미없어지는듯."
+// 투석기 → 태산 · 풍차 → 태풍(진화한 뒤의 움직임은 charTools.js · evoTools.js의 것 그대로) · 쇠뇌 → 천궁 · 벼락탑 → 뇌옥 · 목책 → 철옹성 · 화염통 → 용광로 · 탐조등 → 백야.
+// 포탑 · 토템 · 철갑병은 builder.js가 세운다. 여기 것은 저절로 세운다: 쿨타임이 차면 접힌 것을 던지고, 땅에 닿으면 펼쳐진다.
+// 한 대 = { id, x, y, x0, y0(던진 자리), t0, up(펼쳐진 때), until, cd, a(보는 쪽), shotAt }. state.tools[무기].list에 산다. 그림은 render/newArmsFx.js.
+// 사건: rigSet { id, x, y }(펼쳐졌다) · rigGone { id, x, y }(접혔다) · rigShot { id, x, y, a }(쐈다) · castHit(때렸다)
+
+
+
+
+
+
+
+
+
+
+const RIG_FLY = 0.3; // 던져서 펼쳐지기까지
+const RIG_NEAR = 54; // 이 안에 아직 쌩쌩한 것이 서 있으면 겹쳐 세우지 않는다
+const RIG_SPOTS = Object.freeze([[-56, -12], [56, -12], [0, 48], [0, -64]]); // 내 몸에 가려지지 않게 옆으로 던져 세운다
+const rigNear = [];
+const rigAt = { x: 0, y: 0 };
+
+// 세울 자리: toss가 있으면 떼 쪽으로 그만큼(떼가 가까우면 그 앞), 없으면 내 옆
+function rigSpot(state, id, n, toss) {
+  const { player, world } = state;
+  rigAt.a = -Math.PI / 2;
+  const spot = tlCrowd(state, player.x, player.y, 330, 80);
+  if (spot) rigAt.a = Math.atan2(spot.y - player.y, spot.x - player.x);
+  if (toss && spot) {
+    const far = clamp(Math.hypot(spot.x - player.x, spot.y - player.y) - (id === 'spikes' ? 30 : 10), 30, toss);
+    rigAt.x = player.x + Math.cos(rigAt.a) * far;
+    rigAt.y = player.y + Math.sin(rigAt.a) * far;
+  } else {
+    const [dx, dy] = RIG_SPOTS[n % RIG_SPOTS.length];
+    rigAt.x = player.x + dx;
+    rigAt.y = player.y + dy;
+  }
+  rigAt.x = clamp(rigAt.x, 24, world.width - 24);
+  rigAt.y = clamp(rigAt.y, 36, world.height - 20);
+  if (state.voyage) shellPush(rigAt, 26); // 거북 등에는 세우지 않는다
+  return rigAt;
+}
+// 쿨타임이 차면 하나 던진다. 칸이 다 찼으면 가장 오래된 것을 접고 새로 세운다(내가 옮겨 가면 설치물도 따라 옮겨 온다)
+function rigPlant(state, tools, fx, id, level, dt) {
+  const spec = TOOL_SPEC[id];
+  const { list } = fx;
+  for (let i = list.length - 1; i >= 0; i--) if (state.t >= list[i].until) rigFold(state, list, i, id);
+  if (!castReady(state, fx, dt)) return;
+  const { player } = state;
+  const at = rigSpot(state, id, fx.n || 0, spec.toss);
+  if (list.some(rig => dist2(rig.x, rig.y, at.x, at.y) < RIG_NEAR ** 2 && rig.until - state.t > spec.life * 0.3)) {
+    fx.cd = 0.3;
+    return;
+  }
+  const max = tlLevel(spec.max, level) + forgeMore(state, id);
+  while (list.length >= max) rigFold(state, list, 0, id);
+  fx.n = (fx.n || 0) + 1;
+  castFire(state, fx, tlLevel(spec.every, level) * metaMult(state, 'dodamReady'), id);
+  fx.cd = Math.max(fx.cd, 0.4);
+  if (list.length + 1 < max) fx.cd = Math.min(fx.cd, 1.2); // 빈칸이 있으면 얼른 채운다
+  list.push({ id: ++tools.seq, x: Math.round(at.x), y: Math.round(at.y), x0: player.x, y0: player.y - 18, t0: state.t, up: state.t + RIG_FLY, until: state.t + RIG_FLY + spec.life * gearMult(state, 'duration'), cd: 0.12, a: at.a, shotAt: -9, set: false });
+}
+function rigFold(state, list, i, id) {
+  const [rig] = list.splice(i, 1);
+  emit(state, 'rigGone', { id, x: rig.x, y: rig.y });
+}
+// 다 펼쳐져 일하는 중인가(펼쳐지는 순간 한 번 알린다)
+function rigLive(state, rig, id) {
+  if (state.t < rig.up) return false;
+  if (!rig.set) {
+    rig.set = true;
+    emit(state, 'rigSet', { id, x: rig.x, y: rig.y });
+  }
+  return state.phase === 'playing';
+}
+const rigTurn = (rig, to, rate, dt) => { rig.a = wrapAngle(rig.a + clamp(wrapAngle(to - rig.a), -rate * dt, rate * dt)); };
+const rigShot = (state, rig, id) => { rig.shotAt = state.t; emit(state, 'rigShot', { id, x: rig.x, y: rig.y, a: rig.a }); };
+const rigList = () => ({ cd: 0.3, list: [] });
+
+// ───────── 바탕 무기 ─────────
+const RIG_RUN = Object.freeze({
+  // 투석기: 떼 한가운데로 바위를 넘겨 던진다
+  anvil(state, tools, level, dt) {
+    const spec = TOOL_SPEC.anvil;
+    const fx = ctFx(tools, 'anvil', rigList);
+    rigPlant(state, tools, fx, 'anvil', level, dt);
+    const r = tlLevel(spec.r, level) * tlArea(state, 'anvil');
+    for (const rig of fx.list) {
+      if (!rigLive(state, rig, 'anvil')) continue;
+      rig.cd -= dt;
+      if (rig.cd > 0) continue;
+      const spot = tlCrowd(state, rig.x, rig.y, spec.look, r);
+      if (!spot) { rig.cd = 0.2; continue; }
+      rig.cd = tlLevel(spec.fire, level) * tlPace(state, 'anvil');
+      rig.a = Math.atan2(spot.y - rig.y, spot.x - rig.x);
+      rigShot(state, rig, 'anvil');
+      castAdd(state, tools, { kind: 'nRock', weapon: 'anvil', x0: rig.x, y0: rig.y - 34, x: Math.round(spot.x), y: Math.round(spot.y), at: state.t + spec.flight, r, hit: false, damage: ctHit(state, 'anvil', level) });
+    }
+  },
+  // 풍차: 둘레의 적을 끌어당겨 날개로 벤다
+  top(state, tools, level, dt) {
+    const spec = TOOL_SPEC.top;
+    const fx = tools.top;
+    rigPlant(state, tools, fx, 'top', level, dt);
+    const r = tlLevel(spec.r, level) * tlArea(state, 'top');
+    fx.r = r;
+    for (const rig of fx.list) {
+      if (!rigLive(state, rig, 'top')) continue;
+      rig.r = r;
+      const pull = r * spec.pull;
+      for (const enemy of state.grid.query(rig.x, rig.y, pull + 30, rigNear)) {
+        if (!tlLive(enemy) || enemy.midboss || enemy.moored) continue;
+        const dx = rig.x - enemy.x;
+        const dy = rig.y - enemy.y;
+        const d = Math.hypot(dx, dy) || 1;
+        if (d > pull || d < 16) continue;
+        const go = Math.min(d - 14, spec.force * (enemy.elite || enemy.radius > 18 ? 0.25 : 1) * dt);
+        enemy.x += (dx / d) * go - (dy / d) * go * 0.8;
+        enemy.y += (dy / d) * go + (dx / d) * go * 0.8;
+      }
+      rig.cd -= dt;
+      if (rig.cd > 0) continue;
+      rig.cd = spec.tick * tlPace(state, 'top');
+      const hits = tlBlast(state, rig.x, rig.y, r, ctHit(state, 'top', level), 'top', spec.push, rig.x, rig.y, null, spec.boss);
+      if (hits) { rig.shotAt = state.t; if (fx.list[0] === rig) emit(state, 'toolHit', { id: 'top', x: rig.x, y: rig.y }); }
+    }
+  },
+  // 쇠뇌: 가장 튼튼한 적을 겨눠 굵은 화살 한 대
+  ballista(state, tools, level, dt) {
+    const spec = TOOL_SPEC.ballista;
+    const fx = ctFx(tools, 'ballista', () => ({ cd: 0.3, list: [], bolts: [] }));
+    rigPlant(state, tools, fx, 'ballista', level, dt);
+    for (const rig of fx.list) {
+      if (!rigLive(state, rig, 'ballista')) continue;
+      const [target] = ctStrongest(state, rig.x, rig.y, spec.look, 1);
+      if (target) rigTurn(rig, ctAim(rig.x, rig.y - 16, target), 9, dt);
+      rig.cd -= dt;
+      if (rig.cd > 0 || !target || Math.abs(wrapAngle(ctAim(rig.x, rig.y - 16, target) - rig.a)) > 0.12) continue;
+      rig.cd = tlLevel(spec.fire, level) * tlPace(state, 'ballista');
+      rigShot(state, rig, 'ballista');
+      fx.bolts.push({ id: ++tools.seq, x: rig.x + Math.cos(rig.a) * 24, y: rig.y - 16 + Math.sin(rig.a) * 24, a: rig.a, left: spec.range, aim: target, hits: new Set(), damage: ctHit(state, 'ballista', level) });
+    }
+    rigBolts(state, fx.bolts, dt, spec);
+  },
+  // 벼락탑: 가까운 적부터 전기가 옮겨 다닌다. 탑과 탑 사이의 전깃줄에 닿은 적도 탄다
+  pylon(state, tools, level, dt) {
+    const spec = TOOL_SPEC.pylon;
+    const fx = ctFx(tools, 'pylon', () => ({ cd: 0.3, list: [], arcs: [], wires: [] }));
+    rigPlant(state, tools, fx, 'pylon', level, dt);
+    const reach = tlLevel(spec.reach, level) * Math.sqrt(tlArea(state, 'pylon'));
+    const damage = ctHit(state, 'pylon', level);
+    for (const rig of fx.list) {
+      if (!rigLive(state, rig, 'pylon')) continue;
+      rig.cd -= dt;
+      if (rig.cd > 0) continue;
+      const near = tlNearest(state, rig.x, rig.y, reach);
+      if (!near) { rig.cd = 0.15; continue; }
+      rig.cd = spec.fire * tlPace(state, 'pylon');
+      rigShot(state, rig, 'pylon');
+      rigChain(state, fx, rig, near, tlLevel(spec.links, level), spec, damage);
+    }
+    while (fx.arcs.length && state.t > fx.arcs[0].t + 0.2) fx.arcs.shift();
+    // 전깃줄: 이웃한 탑끼리
+    fx.wires.length = 0;
+    const live = fx.list.filter(rig => rig.set);
+    for (let i = 1; i < live.length; i++) {
+      let pair = null;
+      let best = spec.wire ** 2;
+      for (let j = 0; j < i; j++) { const d = dist2(live[i].x, live[i].y, live[j].x, live[j].y); if (d < best) { best = d; pair = live[j]; } }
+      if (!pair) continue;
+      fx.wires.push([live[i], pair]);
+      if (state.phase === 'playing') rigWire(state, live[i], pair, damage * spec.wireHit, spec);
+    }
+  },
+  // 목책: 떼가 오는 쪽을 활처럼 막아선다
+  spikes(state, tools, level, dt) {
+    const spec = TOOL_SPEC.spikes;
+    const fx = ctFx(tools, 'spikes', rigList);
+    rigPlant(state, tools, fx, 'spikes', level, dt);
+    const n = tlLevel(spec.stakes, level);
+    const r = spec.r * Math.sqrt(tlArea(state, 'spikes'));
+    const damage = ctHit(state, 'spikes', level);
+    for (const rig of fx.list) {
+      rig.n = n;
+      rig.r = r;
+      if (!rigLive(state, rig, 'spikes')) continue;
+      for (let i = 0; i < n; i++) {
+        const at = rigStake(rig, i, n, spec.step, r);
+        for (const enemy of state.grid.query(at.x, at.y, r + 50, rigNear)) {
+          if (!tlLive(enemy) || dist2(enemy.x, enemy.y - tlLift(enemy), at.x, at.y) > (r + enemy.radius) ** 2 || !tlAgain(state, enemy, rig.id, spec.again * tlPace(state, 'spikes'))) continue;
+          rig.shotAt = state.t;
+          rig.hitN = i;
+          if (!damageEnemy(state, enemy, tlBig(enemy) ? damage * spec.boss : damage, 'spikes', Math.cos(rig.a), Math.sin(rig.a), 0)) tlPush(enemy, Math.cos(rig.a), Math.sin(rig.a), spec.push);
+          emit(state, 'toolHit', { id: 'spikes', x: Math.round(enemy.x), y: Math.round(enemy.y) });
+        }
+        const boss = tlBoss(state);
+        if (boss && dist2(boss.x, boss.y - 20, at.x, at.y) < (r + boss.radius) ** 2 && tlAgain(state, boss, rig.id, spec.again)) damageBoss(state, damage * spec.boss, 'shot', 'spikes');
+      }
+    }
+  },
+  // 화염통: 가까운 적 쪽으로 돌며 불을 뿜는다
+  flamer(state, tools, level, dt) {
+    const spec = TOOL_SPEC.flamer;
+    const fx = ctFx(tools, 'flamer', rigList);
+    rigPlant(state, tools, fx, 'flamer', level, dt);
+    const range = tlLevel(spec.range, level) * Math.sqrt(tlArea(state, 'flamer'));
+    const half = tlLevel(spec.half, level);
+    for (const rig of fx.list) {
+      rig.range = range;
+      rig.half = half;
+      if (!rigLive(state, rig, 'flamer')) { rig.hot = 0; continue; }
+      const near = tlNearest(state, rig.x, rig.y, range + 30);
+      rig.hot = clamp((rig.hot || 0) + (near ? 5 : -3) * dt, 0, 1);
+      if (near) rigTurn(rig, ctAim(rig.x, rig.y - 14, near), spec.turn, dt);
+      rig.cd -= dt;
+      if (rig.cd > 0 || !near) continue;
+      rig.cd = spec.tick * tlPace(state, 'flamer');
+      rig.shotAt = state.t;
+      castSector(state, rig.x, rig.y - 14, range, rig.a, half, ctHit(state, 'flamer', level), 'flamer', { push: 24, boss: spec.boss });
+    }
+  },
+  // 탐조등: 빛줄기가 끊임없이 돈다
+  lamp(state, tools, level, dt) {
+    const spec = TOOL_SPEC.lamp;
+    const fx = ctFx(tools, 'lamp', rigList);
+    rigPlant(state, tools, fx, 'lamp', level, dt);
+    const len = tlLevel(spec.len, level) * Math.sqrt(tlArea(state, 'lamp'));
+    for (const rig of fx.list) {
+      rig.len = len;
+      if (!rigLive(state, rig, 'lamp')) continue;
+      rig.a = wrapAngle(rig.a + (tlLevel(spec.spin, level) / tlPace(state, 'lamp')) * dt);
+      rigSweep(state, rig.x, rig.y - 30, rig.a, len, spec.half, ctHit(state, 'lamp', level), 'lamp', rig.id, spec.again, spec.push, spec.boss);
+    }
+  },
+});
+
+// 목책 말뚝 하나의 자리: 떼 쪽(rig.a)을 보고 활처럼 휜 줄
+function rigStake(rig, i, n, step, r) {
+  const off = (i - (n - 1) / 2) * step;
+  const bow = 118; // 활의 반지름
+  rigAt.x = rig.x - Math.cos(rig.a) * bow + Math.cos(rig.a + off) * bow;
+  rigAt.y = rig.y - Math.sin(rig.a) * bow + Math.sin(rig.a + off) * bow;
+  rigAt.a = rig.a + off;
+  rigAt.r = r;
+  return rigAt;
+}
+function rigBolts(state, list, dt, spec) {
+  for (let i = list.length - 1; i >= 0; i--) {
+    const bolt = list[i];
+    const go = spec.speed * dt;
+    bolt.x += Math.cos(bolt.a) * go;
+    bolt.y += Math.sin(bolt.a) * go;
+    bolt.left -= go;
+    if (bolt.left <= 0) { list.splice(i, 1); continue; }
+    if (state.phase !== 'playing') continue;
+    const r = spec.r * Math.sqrt(tlArea(state, 'ballista'));
+    for (const enemy of state.grid.query(bolt.x, bolt.y, r + 60, rigNear)) {
+      if (!tlLive(enemy) || bolt.hits.has(enemy.id) || dist2(enemy.x, enemy.y - tlLift(enemy), bolt.x, bolt.y) > (enemy.radius + r) ** 2) continue;
+      bolt.hits.add(enemy.id);
+      const hx = Math.cos(bolt.a);
+      const hy = Math.sin(bolt.a);
+      const damage = bolt.damage * (enemy === bolt.aim ? 1 : spec.rest) * (tlBig(enemy) ? spec.boss : 1);
+      if (!damageEnemy(state, enemy, damage, 'ballista', hx, hy, 0)) tlPush(enemy, hx, hy, spec.push);
+      if (enemy === bolt.aim) castHit(state, { kind: 'nBolt', weapon: 'ballista' }, enemy.x, enemy.y, 34, 1, { a: bolt.a, power: 0.5 });
+    }
+    const boss = tlBoss(state);
+    if (boss && !bolt.boss && dist2(boss.x, boss.y - 30, bolt.x, bolt.y) < (boss.radius + r) ** 2) { bolt.boss = true; damageBoss(state, bolt.damage * spec.boss, 'shot', 'ballista'); }
+  }
+}
+function rigChain(state, fx, rig, first, links, spec, damage) {
+  let x = rig.x;
+  let y = rig.y - 62;
+  let target = first;
+  const seen = [];
+  for (let i = 0; i < links && target; i++) {
+    const ty = target.y - (target.kind === 'boss' ? 30 : tlLift(target)) - 6;
+    fx.arcs.push({ id: rig.id * 97 + i, x0: x, y0: y, x1: target.x, y1: ty, t: state.t, k: 1 - i / (links + 2) });
+    seen.push(target.id);
+    if (target.kind === 'boss') damageBoss(state, damage * spec.boss, 'shot', 'pylon');
+    else damageEnemy(state, target, damage * (tlBig(target) ? spec.boss : 1), 'pylon', 0, 0, 0);
+    x = target.x;
+    y = ty;
+    target = tlNearest(state, x, y, spec.hop, enemy => seen.includes(enemy.id));
+  }
+  if (fx.arcs.length > 60) fx.arcs.splice(0, fx.arcs.length - 60);
+}
+function rigWire(state, a, b, damage, spec) {
+  const key = `wire${Math.min(a.id, b.id)}`;
+  const reach = Math.hypot(a.x - b.x, a.y - b.y) / 2;
+  for (const enemy of state.grid.query((a.x + b.x) / 2, (a.y + b.y) / 2, reach + 50, rigNear)) {
+    if (!tlLive(enemy) || distToSegment(enemy.x, enemy.y - tlLift(enemy), a.x, a.y - 30, b.x, b.y - 30) > 16 + enemy.radius || !tlAgain(state, enemy, key, spec.tick)) continue;
+    damageEnemy(state, enemy, damage * (tlBig(enemy) ? spec.boss : 1), 'pylon', 0, 0, 0);
+  }
+  const boss = tlBoss(state);
+  if (boss && distToSegment(boss.x, boss.y - 30, a.x, a.y - 30, b.x, b.y - 30) < 16 + boss.radius && tlAgain(state, boss, key, spec.tick)) damageBoss(state, damage * spec.boss, 'shot', 'pylon');
+}
+// 도는 빛줄기에 닿은 적: again초에 한 번씩. 반환: 맞힌 수
+function rigSweep(state, x, y, a, len, half, damage, id, key, again, push, bossMul) {
+  const cos = Math.cos(a);
+  const sin = Math.sin(a);
+  let hits = 0;
+  for (const enemy of state.grid.query(x + cos * len * 0.5, y + sin * len * 0.5, len * 0.5 + half + 50, rigNear)) {
+    if (!tlLive(enemy)) continue;
+    const dx = enemy.x - x;
+    const dy = enemy.y - tlLift(enemy) - y;
+    const along = dx * cos + dy * sin;
+    if (along < 0 || along > len + enemy.radius || Math.abs(dy * cos - dx * sin) > half + enemy.radius * 0.7 || !tlAgain(state, enemy, key, again)) continue;
+    hits++;
+    if (!damageEnemy(state, enemy, tlBig(enemy) ? damage * bossMul : damage, id, cos, sin, 0)) tlPush(enemy, cos, sin, push);
+    if (hits < 3) emit(state, 'toolHit', { id, x: Math.round(enemy.x), y: Math.round(enemy.y) });
+  }
+  const boss = tlBoss(state);
+  if (boss) {
+    const along = (boss.x - x) * cos + (boss.y - 30 - y) * sin;
+    if (along > -boss.radius && along < len + boss.radius && Math.abs((boss.y - 30 - y) * cos - (boss.x - x) * sin) < half + boss.radius && tlAgain(state, boss, key, again)) { damageBoss(state, damage * bossMul, 'shot', id); hits++; }
+  }
+  return hits;
+}
+
+// ───────── 진화 ───────── 떼가 있는 곳에 저절로 나타난다
+const rigCast = (id, look, make) => (state, tools, level, dt) => {
+  const evo = evoSpec(state, id);
+  const fx = ctFx(tools, `${id}Evo`, () => ({ cd: 0.5 }));
+  if (!castReady(state, fx, dt)) return;
+  const { player } = state;
+  const area = Math.sqrt(tlArea(state, id));
+  const spot = tlCrowd(state, player.x, player.y, evo.look, look);
+  if (!spot) {
+    fx.cd = 0.15;
+    return;
+  }
+  if (!castTurn(state, tools)) return;
+  castFire(state, fx, evo.every, id);
+  make(state, tools, level, evo, area, spot);
+};
+const RIG_EVO = Object.freeze({
+  // 천궁: 내 자리에 큰 활이 나타나 당겨졌다가 나간다
+  ballista: rigCast('ballista', 90, (state, tools, level, evo, area, spot) => {
+    const { player } = state;
+    const a = Math.atan2(spot.y - player.y + 16, spot.x - player.x);
+    castAdd(state, tools, { kind: 'nBow', weapon: 'ballista', x: player.x, y: player.y - 16, a, at: state.t + evo.draw, arrows: evo.arrows, fan: evo.fan, len: evo.len, half: evo.half * area, hit: 0, damage: ctEvo(state, 'ballista', level, evo.hit), damage2: ctEvo(state, 'ballista', level, evo.hit2) });
+    castStart(state, 'nBow', player.x, player.y);
+  }),
+  // 뇌옥: 떼를 기둥으로 에워싼다
+  pylon: rigCast('pylon', 110, (state, tools, level, evo, area, spot) => {
+    castSpots(state, spot, evo.jails, evo.look, evo.r * area).forEach((to, i) => castAdd(state, tools, { kind: 'nJail', weapon: 'pylon', t0: state.t + i * 0.2, x: Math.round(to.x), y: Math.round(to.y), on: state.t + evo.drop + i * 0.2, at: state.t + evo.drop + evo.hold + i * 0.2, r: evo.r * area, poles: evo.poles, next: 0, end: 0,
+      damage: ctEvo(state, 'pylon', level, evo.tickHit), damage2: ctEvo(state, 'pylon', level, evo.hit) }));
+    castStart(state, 'nJail', spot.x, spot.y);
+  }),
+  // 철옹성: 내 둘레에 선다(나를 따라다닌다)
+  spikes: rigCast('spikes', 90, (state, tools, level, evo, area) => {
+    const { player } = state;
+    for (let i = 0; i < evo.walls; i++) castAdd(state, tools, { kind: 'nWall', weapon: 'spikes', x: player.x, y: player.y, on: state.t + evo.rise + i * 0.14, at: state.t + evo.rise + evo.hold + i * 0.14, r: (evo.r + evo.step * i) * area, thrust: evo.thrust * area, next: 0, end: 0, ring: i, last: i === evo.walls - 1,
+      damage: ctEvo(state, 'spikes', level, evo.tickHit), damage2: ctEvo(state, 'spikes', level, evo.hit / evo.walls ** 0.4) });
+    castStart(state, 'nWall', player.x, player.y);
+  }),
+  // 용광로: 떼 한가운데에 솟는다
+  flamer: rigCast('flamer', 110, (state, tools, level, evo, area, spot) => {
+    castAdd(state, tools, { kind: 'nPot', weapon: 'flamer', x: Math.round(spot.x), y: Math.round(spot.y), on: state.t + evo.rise, until: state.t + evo.rise + evo.time, a: state.rng.range(0, TL_TAU), dir: state.rng.sign(), jets: evo.jets, len: evo.len * area, half: evo.half * area, end: 0,
+      damage: ctEvo(state, 'flamer', level, evo.hit), damage2: ctEvo(state, 'flamer', level, evo.blobHit) });
+    castStart(state, 'nPot', spot.x, spot.y);
+  }),
+  // 백야: 내 머리 위에서 빛줄기가 뻗는다
+  lamp: rigCast('lamp', 110, (state, tools, level, evo, area, spot) => {
+    const { player } = state;
+    castAdd(state, tools, { kind: 'nBeams', weapon: 'lamp', x: player.x, y: player.y - 24, on: state.t + 0.24, until: state.t + 0.24 + evo.time, a: Math.atan2(spot.y - player.y, spot.x - player.x) - evo.turn * 0.5, dir: 1, beams: evo.beams, len: evo.len, half: evo.half * area, flash: evo.flash * area, end: 0,
+      damage: ctEvo(state, 'lamp', level, evo.hit), damage2: ctEvo(state, 'lamp', level, evo.flashHit) });
+    castStart(state, 'nBeams', player.x, player.y);
+  }),
+});
+
+// ───────── 잠깐 사는 것 ───────── true를 돌려주면 끝
+const RIG_STEP = Object.freeze({
+  nRock(state, tools, item) {
+    if (!item.hit && state.t >= item.at && state.phase === 'playing') {
+      const spec = TOOL_SPEC.anvil;
+      item.hit = true;
+      const hits = castArea(state, item.x, item.y, item.r, item.r * 0.86, item.damage, 'anvil', { push: spec.push, stun: spec.stun, boss: spec.boss });
+      castHit(state, item, item.x, item.y, item.r, hits, { power: 0.9 });
+    }
+    return state.t > item.at + 0.5;
+  },
+  nBow(state, tools, item) {
+    const evo = evoSpec(state, 'ballista');
+    const { player } = state;
+    if (!item.hit) {
+      item.x = player.x;
+      item.y = player.y - 16;
+      if (state.t < item.at || state.phase !== 'playing') return false;
+      item.hit = 1;
+      let hits = 0;
+      for (let i = 0; i < item.arrows; i++) hits += castLine(state, item.x, item.y, item.a + (i - (item.arrows - 1) / 2) * item.fan, item.len, item.half, item.damage, 'ballista', { push: evo.push, toss: evo.toss, stun: evo.stun, boss: evo.boss });
+      castHit(state, item, item.x + Math.cos(item.a) * 200, item.y + Math.sin(item.a) * 200, 200, hits, { a: item.a, power: 1.5 });
+      return false;
+    }
+    if (item.hit === 1 && state.t >= item.at + evo.after && state.phase === 'playing') {
+      item.hit = 2;
+      for (let i = 0; i < item.arrows; i++) castLine(state, item.x, item.y, item.a + (i - (item.arrows - 1) / 2) * item.fan, item.len, item.half * 1.5, item.damage2, 'ballista', { push: evo.push * 0.5, boss: evo.boss });
+    }
+    return state.t > item.at + 0.7;
+  },
+  nJail(state, tools, item) {
+    const evo = evoSpec(state, 'pylon');
+    if (item.end) return state.t >= item.end;
+    if (state.t < item.on || state.phase !== 'playing') return false;
+    if (!item.set) {
+      item.set = true;
+      item.next = state.t;
+      castHit(state, item, item.x, item.y, item.r, 0, { power: 0.7, set: true });
+    }
+    // 벽 안에 든 적은 나가지 못한다
+    for (const enemy of state.grid.query(item.x, item.y, item.r + 40, rigNear)) {
+      if (!tlLive(enemy) || enemy.midboss || enemy.moored) continue;
+      const dx = enemy.x - item.x;
+      const dy = enemy.y - item.y;
+      const d = Math.hypot(dx, dy) || 1;
+      if (d > item.r * 0.84 && d < item.r + enemy.radius) { enemy.x = item.x + (dx / d) * item.r * 0.82; enemy.y = item.y + (dy / d) * item.r * 0.82; }
+    }
+    if (state.t < item.at) {
+      if (state.t < item.next) return false;
+      item.next += evo.tick;
+      item.tickAt = state.t;
+      castArea(state, item.x, item.y, item.r, item.r * 0.9, item.damage, 'pylon', { boss: evo.boss });
+      return false;
+    }
+    const hits = castArea(state, item.x, item.y, item.r * 1.1, item.r, item.damage2, 'pylon', { push: evo.push, toss: evo.toss, stun: evo.stun, boss: evo.boss });
+    castHit(state, item, item.x, item.y, item.r * 1.1, hits, { power: 1.6, last: true });
+    item.end = state.t + 0.5;
+    return false;
+  },
+  nWall(state, tools, item) {
+    const evo = evoSpec(state, 'spikes');
+    const { player } = state;
+    if (item.end) return state.t >= item.end;
+    item.x = player.x;
+    item.y = player.y;
+    if (state.t < item.on || state.phase !== 'playing') return false;
+    const first = !item.set;
+    if (first) { item.set = true; item.next = state.t; castHit(state, item, item.x, item.y, item.r, 0, { power: 0.6, set: true }); }
+    // 벽은 안의 적을 밖으로 밀어낸다
+    for (const enemy of state.grid.query(item.x, item.y, item.r + 50, rigNear)) {
+      if (!tlLive(enemy) || enemy.midboss || enemy.moored) continue;
+      const dx = enemy.x - item.x;
+      const dy = enemy.y - item.y;
+      const d = Math.hypot(dx, dy) || 1;
+      if (d < item.r + enemy.radius * 0.6) { const go = Math.min(item.r + enemy.radius * 0.6 - d, 900 / 60); enemy.x += (dx / d) * go; enemy.y += (dy / d) * go; }
+    }
+    if (state.t < item.at) {
+      if (state.t < item.next) return false;
+      item.next += evo.tick;
+      castArea(state, item.x, item.y, item.r + 26, item.r + 22, item.damage, 'spikes', { boss: evo.boss });
+      return false;
+    }
+    const far = item.last ? item.thrust : item.r + 60;
+    const hits = castArea(state, item.x, item.y, far, far * 0.9, item.damage2, 'spikes', { push: evo.push, stun: evo.stun, toss: evo.toss, boss: evo.boss });
+    castHit(state, item, item.x, item.y, far, hits, { power: 1.3, last: true });
+    item.far = far;
+    item.end = state.t + 0.4;
+    return false;
+  },
+  nPot(state, tools, item, dt) {
+    const evo = evoSpec(state, 'flamer');
+    if (item.end) return state.t >= item.end;
+    if (state.t < item.on || state.phase !== 'playing') return false;
+    if (!item.set) { item.set = true; castHit(state, item, item.x, item.y, 90, castArea(state, item.x, item.y, 90, 80, item.damage, 'flamer', { push: 120, toss: 30, boss: evo.boss }), { power: 0.9, set: true }); }
+    if (state.t < item.until) {
+      item.a = wrapAngle(item.a + evo.spin * item.dir * dt);
+      for (let i = 0; i < item.jets; i++) rigSweep(state, item.x, item.y - 22, item.a + (i / item.jets) * TL_TAU, item.len, item.half, item.damage, 'flamer', `pot${item.id}`, evo.again, evo.push, evo.boss);
+      return false;
+    }
+    for (let i = 0; i < evo.blobs; i++) {
+      const a = item.a + (i / evo.blobs) * TL_TAU;
+      const far = state.rng.range(evo.from, evo.to);
+      castAdd(state, tools, { kind: 'nBlob', weapon: 'flamer', x0: item.x, y0: item.y - 40, x: item.x + Math.cos(a) * far, y: item.y + Math.sin(a) * far * 0.84, at: state.t + 0.34 + (i % 3) * 0.07, r: evo.blobR * Math.sqrt(tlArea(state, 'flamer')), damage: item.damage2 });
+    }
+    castHit(state, item, item.x, item.y, 120, castArea(state, item.x, item.y, 120, 104, item.damage2, 'flamer', { push: 260, toss: evo.toss, boss: evo.boss }), { power: 1.4, last: true });
+    item.end = state.t + 0.4;
+    return false;
+  },
+  nBlob(state, tools, item) {
+    if (state.t < item.at) return false;
+    const evo = evoSpec(state, 'flamer');
+    castHit(state, item, item.x, item.y, item.r, castArea(state, item.x, item.y, item.r, item.r * 0.86, item.damage, 'flamer', { push: evo.push, toss: evo.toss * 0.7, boss: evo.boss }), { power: 0.7 });
+    return true;
+  },
+  nBeams(state, tools, item, dt) {
+    const evo = evoSpec(state, 'lamp');
+    const { player } = state;
+    if (item.end) return state.t >= item.end;
+    item.x = player.x;
+    item.y = player.y - 24;
+    if (state.t < item.on || state.phase !== 'playing') return false;
+    if (state.t < item.until) {
+      item.a = wrapAngle(item.a + (evo.turn / (item.until - item.on)) * dt);
+      for (let i = 0; i < item.beams; i++) rigSweep(state, item.x, item.y, item.a + (i / item.beams) * TL_TAU, item.len, item.half, item.damage, 'lamp', `night${item.id}`, 0.5, evo.push * 0.4, evo.boss);
+      return false;
+    }
+    const hits = castArea(state, item.x, item.y, item.flash, item.flash * 0.9, item.damage2, 'lamp', { push: evo.push, stun: evo.stun, boss: evo.boss });
+    castHit(state, item, item.x, item.y, item.flash, hits, { power: 1.5, last: true });
+    item.end = state.t + 0.45;
+    return false;
+  },
+});
+
 // ── src/core/finisher.js ──
 // v0.36 대장간 ★5 필살: 그 무기로 every마리를 잡을 때마다 하늘에서 거대한 같은 무기가 떼 한가운데로 떨어진다
 // (오너 테스트 #13 "무기자체에대한 성능 외형 이펙트등도 무기강화 등을 통해 바꿀수 있게끔 하는게 좋겠고").
@@ -20869,10 +21940,10 @@ const FIN_STEP = Object.freeze({
 });
 
 // ── src/core/tools.js ──
-// v0.28 함께 쓰는 무기의 움직임(목록 · 수치 · 글은 kit.js, 그림은 render/toolFx.js · armoryArt.js). 설계 docs/design/afterlight-v036-arsenal.md
-// 대검 · 수호진 · 파동 · 톱날 · 수리검 · 칼바퀴 · 철퇴 · 포효 · 중력구 · 지뢰. (추적탄 · 위성 · 운석은 옛 weapons.js가 그대로 맡는다)
+// v0.28 무기의 움직임(목록 · 수치 · 글은 kit.js, 그림은 render/toolFx.js · armoryArt.js). 설계 docs/design/afterlight-v036-arsenal.md · v039-own-ways.md
+// 여기: 대검 · 수호진 · 파동 · 수리검 · 칼바퀴 · 철퇴 · 포효 · 중력구 · 지뢰. (추적탄 · 위성 · 운석은 옛 weapons.js가 그대로 맡는다)
 // 무기마다 "어떻게 걸어야 잘 맞나"가 다르다: 지뢰는 도망칠 때, 칼바퀴는 앞으로 갈 때, 철퇴는 크게 돌 때, 수호진은 떼 속을 지날 때.
-// 진화한 무기는 여기 코드를 쓰지 않는다(evoTools.js · armory.js). 캐릭터마다 따로 나오는 무기는 charTools.js. 상태는 모두 state.tools 아래(그림은 읽기만 한다). 난수는 판의 시드 난수(state.rng)만 쓴다.
+// 진화한 무기는 여기 코드를 쓰지 않는다(evoTools.js · armory.js). 나머지는 charTools.js · newTools.js · rigTools.js. 상태는 모두 state.tools 아래(그림은 읽기만 한다). 난수는 판의 시드 난수(state.rng)만 쓴다.
 // 사건: toolSwat · toolGong · toolMine { x, y, r, hits } · toolThrow { id, x, y } · toolHit { id, x, y } · toolPop { x, y, r, hits } · toolPulse { x, y, r }
 
 
@@ -20887,11 +21958,14 @@ const FIN_STEP = Object.freeze({
 
 
 
+
+
 const tlNear = [];
-const TL_FUSED = Object.freeze({ ...EVO_RUN, ...ARM_RUN, ...CHAR_EVO });
-const TL_STEP = Object.freeze({ ...EVO_STEP, ...ARM_STEP, ...CHAR_STEP, ...FIN_STEP });
+const TL_BARE = Object.freeze({ ...CHAR_RUN, ...NEW_RUN, ...RIG_RUN });
+const TL_FUSED = Object.freeze({ ...EVO_RUN, ...ARM_RUN, ...CHAR_EVO, ...NEW_EVO, ...RIG_EVO });
+const TL_STEP = Object.freeze({ ...EVO_STEP, ...ARM_STEP, ...CHAR_STEP, ...NEW_STEP, ...RIG_STEP, ...FIN_STEP });
 const TL_EVOLVED = KIT_WEAPONS.map(item => item.id).filter(id => TL_FUSED[id]);
-const TL_CHAR = Object.keys(CHAR_RUN);
+const TL_CHAR = Object.keys(TL_BARE);
 
 function setupTools() {
   return {
@@ -20901,7 +21975,7 @@ function setupTools() {
     swatter: { cd: 0.5, swings: [] }, // swings { a, flip, t0, at, x, y, r, hit }
     coil: { tick: 0.3, r: 0, pulseAt: -9, pulseK: 1, echoAt: 0 },
     spray: { cd: 0.6, list: [] }, // { id, x, y, a, at, vx, vy, half, half0, left, run, hits }
-    top: { list: [] }, // { id, x, y, vx, vy, r, bounceAt }
+    top: { cd: 0.3, list: [] }, // 풍차(rigTools.js)
     boomerang: { cd: 0.6, list: [] }, // { id, x, y, ox, oy, a, side, t, back, v, r, hits }
     hoop: { cd: 0.7, list: [], a: null }, // { id, x, y, vx, vy, r, until, hits }
     flail: { cd: 0.4, balls: [] }, // { id, x, y, vx, vy, r, speed }
@@ -20920,14 +21994,13 @@ function updateTools(state, dt) {
   if (bare('swatter')) tlSwatter(state, tools.swatter, owned.swatter, dt);
   if (bare('coil')) tlCoil(state, tools.coil, owned.coil, dt);
   if (bare('spray') || tools.spray.list.length) tlSpray(state, tools, owned.spray || 1, dt);
-  if (bare('top')) tlTop(state, tools, owned.top, dt);
   if (bare('boomerang') || tools.boomerang.list.length) tlBoomerang(state, tools, owned.boomerang || 1, dt);
   if (bare('hoop') || tools.hoop.list.length) tlHoop(state, tools, owned.hoop || 1, dt);
   if (bare('flail')) tlFlail(state, tools, owned.flail, dt);
   if (bare('gong') || tools.gong.rings.length) tlGong(state, tools, owned.gong || 1, dt);
   if (bare('bubble') || tools.bubble.list.length) tlBubble(state, tools, owned.bubble || 1, dt);
   if (bare('landmine') || tools.landmine.list.length) tlLandmine(state, tools, owned.landmine || 1, dt);
-  for (const id of TL_CHAR) if (bare(id)) CHAR_RUN[id](state, tools, owned[id], dt);
+  for (const id of TL_CHAR) if (bare(id)) TL_BARE[id](state, tools, owned[id], dt);
   for (const id of TL_EVOLVED) if (owned[id] && fusedEl(state, id)) TL_FUSED[id](state, tools, owned[id], dt);
   updateFinish(state, tools); // 대장간 ★5 필살
   const { casts } = tools;
@@ -21048,83 +22121,6 @@ function tlSpray(state, tools, level, dt) {
     fx.list.push({ id: ++tools.seq, x: player.x, y: player.y - 12, a, at: state.t + i * spec.gap, vx: Math.cos(a) * spec.speed, vy: Math.sin(a) * spec.speed, half, half0: half, left: run, run, hits: new Set(), boss: false, damage: tlDamage(state, 'spray', tlLevel(spec.damage, level)) });
   }
   emit(state, 'toolThrow', { id: 'spray', x: Math.round(player.x), y: Math.round(player.y - 12), a: aim });
-}
-
-// ── 톱날 ── 화면 상자 안을 늘 돌아다닌다. 벽에 맞거나 seek초 동안 아무도 못 맞히면 가까운 적 쪽으로 방향을 튼다
-function tlTop(state, tools, level, dt) {
-  const spec = TOOL_SPEC.top;
-  const { player } = state;
-  const list = tools.top.list;
-  const count = tlLevel(spec.count, level) + forgeMore(state, 'top');
-  const speed = tlLevel(spec.speed, level);
-  while (list.length < count) {
-    const a = state.rng.range(0, TL_TAU);
-    list.push({ id: ++tools.seq, x: player.x, y: player.y, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, r: spec.r, bounceAt: -9, hitAt: state.t });
-    emit(state, 'toolThrow', { id: 'top', x: Math.round(player.x), y: Math.round(player.y) });
-  }
-  if (list.length > count) list.length = count;
-  const r = spec.r * tlArea(state, 'top');
-  const damage = tlDamage(state, 'top', tlLevel(spec.damage, level));
-  const again = spec.again * tlPace(state, 'top');
-  for (const top of list) {
-    top.r = r;
-    const v = Math.hypot(top.vx, top.vy) || 1;
-    top.vx *= speed / v;
-    top.vy *= speed / v;
-    top.x += top.vx * dt;
-    top.y += top.vy * dt;
-    const bx = clamp(top.x, Math.max(r, player.x - spec.halfW), Math.min(state.world.width - r, player.x + spec.halfW));
-    const by = clamp(top.y, Math.max(r, player.y - spec.halfH), Math.min(state.world.height - r, player.y + spec.halfH));
-    const wall = bx !== top.x || by !== top.y;
-    if (wall || state.t - top.hitAt > spec.seek) {
-      top.hitAt = state.t;
-      if (bx !== top.x) top.vx = (top.x < bx ? 1 : -1) * Math.abs(top.vx);
-      if (by !== top.y) top.vy = (top.y < by ? 1 : -1) * Math.abs(top.vy);
-      top.x = bx;
-      top.y = by;
-      // 상자 안의 적만 노린다. 화면 밖의 적을 노리면 벽에 붙어 떨기만 한다
-      const near = tlNearest(state, top.x, top.y, 300);
-      if (near && Math.abs(near.x - player.x) < spec.halfW && Math.abs(near.y - player.y) < spec.halfH) {
-        const a = Math.atan2(near.y - top.y, near.x - top.x) + state.rng.range(-0.25, 0.25);
-        top.vx = Math.cos(a) * speed;
-        top.vy = Math.sin(a) * speed;
-      }
-    }
-    if (state.phase !== 'playing') continue;
-    let bounced = false;
-    for (const enemy of state.grid.query(top.x, top.y, r + 60, tlNear)) {
-      if (!tlLive(enemy)) continue;
-      const dx = top.x - enemy.x;
-      const dy = top.y - (enemy.y - tlLift(enemy));
-      const reach = r + enemy.radius;
-      if (dx * dx + dy * dy > reach * reach) continue;
-      if (!tlAgain(state, enemy, top.id, again)) continue;
-      const d = Math.hypot(dx, dy) || 1;
-      damageEnemy(state, enemy, enemy.midboss || enemy.radius >= 40 ? damage * spec.bossScale : damage, 'top', -dx / d, -dy / d, enemy.midboss || enemy.elite ? 0 : spec.knock); // 큰 보스 곁에서는 쉬지 않고 튕겨 다른 무기보다 몇 배 셌다
-      top.hitAt = state.t;
-      tlSpark(state, 'top', enemy.x, enemy.y);
-      if (bounced) continue;
-      // 맞은 적의 반대쪽으로 튕긴다. 방금 튕겼으면(plough초) 뚫고 지나가 떼 속을 헤집는다
-      const dot = (top.vx * dx + top.vy * dy) / d;
-      if (dot < 0 && state.t - top.bounceAt > spec.plough) {
-        top.vx -= (2 * dot * dx) / d;
-        top.vy -= (2 * dot * dy) / d;
-        top.bounceAt = state.t;
-        bounced = true;
-      }
-    }
-    const boss = tlBoss(state);
-    if (boss && dist2(boss.x, boss.y - 30, top.x, top.y) < (r + boss.radius) ** 2 && tlAgain(state, boss, top.id, again)) {
-      damageBoss(state, damage * spec.bossScale, 'shot', 'top');
-      top.hitAt = state.t;
-      const dx = top.x - boss.x;
-      const dy = top.y - boss.y + 30;
-      const d = Math.hypot(dx, dy) || 1;
-      top.vx = (dx / d) * speed;
-      top.vy = (dy / d) * speed;
-      top.bounceAt = state.t;
-    }
-  }
 }
 
 // ── 수리검 ── 던진 자리에서 far까지 갔다가 지금 내 자리로 돌아온다. 갈 때 한 번, 올 때 한 번
@@ -22217,6 +23213,7 @@ function elBombs(state, fx) {
 
 
 
+
 const VOY_CARD_HOLD = 1.7; // 거북이 자라는 모습을 본 다음 장비 창을 연다
 const VOY_JOIN = 46; // 떠 있는 사람이 줄에 붙는 거리
 
@@ -22232,7 +23229,8 @@ function setupVoyage(state) {
   state.lost = [];
   const a = Math.atan2(rest.y, rest.x);
   state.voyage = {
-    cam: { x: home.x + rest.x * VOYAGE.cam.x, y: home.y - 40 + rest.y * VOYAGE.cam.y },
+    cam: { x: home.x + rest.x * VOYAGE.cam.x, y: home.y - 40 + rest.y * VOYAGE.cam.y, zoom: VOYAGE.zoom },
+    view: { ...VOYAGE.view }, // 지금 보이는 화면의 반(voyageHelm.voyLook)
     flowX: 0, // 바다가 흘러오는 빠르기(초당). 거북이 갈림길에서 비켜 가면 옆으로도 흐른다
     flowY: VOYAGE.scroll,
     seaX: 0, // 흘러온 거리(그림: 물결)
@@ -22280,18 +23278,21 @@ const voyUnit = state => toughUnit(state);
 // 센 적 하나 띄우기: 체력은 "깨무는 벌레 몇 마리 몫"으로 정한다(과수원의 센 적과 같은 자)
 function voySpawn(state, kind, x, y, extra = {}) {
   const spec = VOYAGE_FOES[kind];
-  const hp = spec.units * toughUnit(state) * (extra.tough || 1);
+  const hp = spec.units * toughUnit(state) * VOYAGE_PRESS.tough[state.step - 1] * (extra.tough || 1);
   return spawnEnemy(state, kind, x, y, { hp, maxHp: hp, voy: kind, scripted: true, lightMul: extra.elite ? 1 : spec.light, soft: Boolean(spec.soft), born: state.t, phase: 'swim', ph: state.rng.range(0, 6.28), at: state.t, turn: 0, ...extra });
 }
 
 // ── 사람 ── 바다에 떠서 흘러온다. 줄 · 되찾기는 과수원의 규칙 그대로다(line.js). 떠 있는 사람은 state.lost에 산다
+// 셋이 넘으면 한 무리(crowd)다: 화면 밖에 있으면 가장자리에서 몇 명인지 가리킨다
 function voyPeople(state, x, y, count, spread = 34) {
   const out = [];
+  const crowd = count > 2 ? newId(state) : 0;
   for (let i = 0; i < count; i++) {
     const a = i * 2.39996 + 0.7;
     const r = count === 1 ? 0 : spread * Math.sqrt((i + 0.35) / count);
     const villager = makeVillager(state, x + Math.cos(a) * r, y + Math.sin(a) * r * 0.8);
     villager.afloat = true;
+    villager.crowd = crowd;
     villager.child = state.rng.chance(0.16);
     villager.bob = state.rng.range(0, 6.28);
     state.lost.push(villager);
@@ -22365,8 +23366,9 @@ function voyBurnBeam(state) {
   beam.tickAt = state.t + VOYAGE_BEAM.tick;
   const shape = beamShape(state);
   const mirror = voyage.parts.mirror ? SHIP_GEAR.mirror : null;
-  const fry = VOYAGE_BEAM.burn[voyage.stage] * mothUnit(state) * VOYAGE_BEAM.tick * shape.burn;
-  const tough = VOYAGE_BEAM.tough[voyage.stage] * toughUnit(state) * VOYAGE_BEAM.tick * shape.burn;
+  const grown = VOYAGE_BEAM.tick * shape.burn * metaMult(state, 'damage'); // 훈련 「힘」은 등대 불빛에도 든다
+  const fry = VOYAGE_BEAM.burn[voyage.stage] * mothUnit(state) * grown;
+  const tough = VOYAGE_BEAM.tough[voyage.stage] * toughUnit(state) * grown;
   let hits = 0;
   for (const foe of state.enemies) {
     if (foe.dead || foe.airborne || foe.practice) continue;
@@ -22467,20 +23469,21 @@ function voyGrow(state) {
 // 뒤로 떠내려간 것은 거둔다(보상 없음)
 function voySweep(state) {
   const { home, lost } = VOYAGE;
+  const gone = (x, y, pad = 0) => y > home.y + lost.down + pad || y < home.y - lost.up - pad || Math.abs(x - home.x) > lost.x + pad;
   for (const foe of state.enemies) {
     if (foe.dead || foe.midboss || foe.bossPart) continue;
-    if (foe.y > home.y + lost + foe.radius || Math.abs(foe.x - home.x) > 660 || foe.y < home.y - 960) { foe.dead = true; foe.dissolved = true; }
+    if (gone(foe.x, foe.y, foe.radius)) { foe.dead = true; foe.dissolved = true; }
   }
   const { rocks } = state.voyage;
-  for (let i = rocks.length - 1; i >= 0; i--) if (rocks[i].y - rocks[i].r > home.y + lost + 60 || Math.abs(rocks[i].x - home.x) > 720) rocks.splice(i, 1);
+  for (let i = rocks.length - 1; i >= 0; i--) if (gone(rocks[i].x, rocks[i].y, rocks[i].r + 60)) rocks.splice(i, 1);
   for (let i = state.lost.length - 1; i >= 0; i--) {
     const villager = state.lost[i];
-    if (villager.y < home.y + lost && Math.abs(villager.x - home.x) < 620) continue;
+    if (!gone(villager.x, villager.y)) continue;
     state.lost.splice(i, 1);
     state.voyage.swept = (state.voyage.swept || 0) + 1;
   }
   const { pickups } = state;
-  for (let i = pickups.length - 1; i >= 0; i--) if (pickups[i].kind !== 'mote' && pickups[i].y > home.y + lost) pickups.splice(i, 1);
+  for (let i = pickups.length - 1; i >= 0; i--) if (pickups[i].kind !== 'mote' && gone(pickups[i].x, pickups[i].y)) pickups.splice(i, 1);
 }
 
 // 주먹밥 · 상자는 가까이 가면 배로 끌려온다
@@ -22704,11 +23707,14 @@ SEA_STEER.shark = (state, foe, dt) => {
   const { home } = VOYAGE;
   const pace = vfPace(state, foe);
   if (foe.phase === 'swim') {
-    // 등대에서 near쯤 떨어진 원을 따라 돈다
-    const a = Math.atan2(foe.y - home.y, foe.x - home.x) + (foe.side || 1) * 0.7;
-    vfSwim(state, foe, home.x + Math.cos(a) * near * 0.72, home.y + Math.sin(a) * near * 0.95, foe.speed * pace, dt, 3.6, 0.18, 3);
-    if (state.t < foe.at + rest / pace || Math.abs(foe.x - state.voyage.cam.x) > VOYAGE.view.w + 6 || Math.abs(foe.y - state.voyage.cam.y) > VOYAGE.view.h - 30) return;
-    foe.goal = state.rng.chance(0.5) ? 'home' : 'me';
+    // 등대에서 near쯤 떨어진 원을 따라 돈다. 배가 멀리 나가 있으면 셋에 둘은 배를 쫓아가 그 둘레를 돈다
+    if (foe.hunt === undefined || (foe.hunt && seaFar(state) < 0.1)) foe.hunt = seaFar(state) > 0.3 && state.rng.chance(0.66);
+    const mid = foe.hunt ? player : home;
+    const a = Math.atan2(foe.y - mid.y, foe.x - mid.x) + (foe.side || 1) * 0.7;
+    vfSwim(state, foe, mid.x + Math.cos(a) * near * 0.72, mid.y + Math.sin(a) * near * 0.95, foe.speed * pace * (foe.hunt ? 1.5 : 1), dt, 3.6, 0.18, 3);
+    if (state.t < foe.at + rest / pace || Math.abs(foe.x - state.voyage.cam.x) > state.voyage.view.w + 6 || Math.abs(foe.y - state.voyage.cam.y) > state.voyage.view.h - 30) return;
+    foe.goal = !foe.hunt && state.rng.chance(0.5) ? 'home' : 'me';
+    foe.hunt = undefined;
     const tx = foe.goal === 'home' ? SHELL_X : player.x + player.vx * 0.4;
     const ty = foe.goal === 'home' ? SHELL_Y : player.y + player.vy * 0.4;
     foe.aim = Math.atan2(ty - foe.y, tx - foe.x);
@@ -22772,8 +23778,11 @@ SEA_STEER.puffer = (state, foe, dt) => {
     if (state.t - foe.at >= boom.fuse) vfBoom(state, foe);
     return;
   }
-  const to = vfMark(foe, 10);
-  vfSwim(state, foe, to.x, to.y, foe.speed * vfPace(state, foe), dt, 2, 0.4, 2);
+  if (foe.guard) foe.turn = Math.sin(state.t * 0.9 + foe.ph) * 0.4; // 먼바다를 지키는 것은 그 자리에 떠 있는다
+  else {
+    const to = vfMark(foe, 10);
+    vfSwim(state, foe, to.x, to.y, foe.speed * vfPace(state, foe), dt, 2, 0.4, 2);
+  }
   if (shellGap(foe.x, foe.y) > 24 && Math.hypot(state.player.x - foe.x, state.player.y - foe.y) > 58) return;
   foe.phase = 'fuse';
   foe.at = state.t;
@@ -22787,7 +23796,7 @@ SEA_STEER.jelly = (state, foe) => {
   foe.turn = Math.sin(state.t * 0.8 + foe.ph) * 0.25;
   foe.warn = beat > zap.every - zap.warn ? (beat - (zap.every - zap.warn)) / zap.warn : 0;
   if (foe.warn > 0) { foe.zapped = false; return; }
-  if (beat < 0.16 && !foe.zapped && foe.y > state.voyage.cam.y - VOYAGE.view.h - 20) {
+  if (beat < 0.16 && !foe.zapped && foe.y > state.voyage.cam.y - state.voyage.view.h - 20) {
     foe.zapped = true;
     foe.zapAt = state.t;
     emit(state, 'voyZap', { x: foe.x, y: foe.y, r: zap.r, id: foe.id });
@@ -22931,6 +23940,9 @@ SEA_STEER.angler = (state, foe, dt) => {
   emit(state, 'voyKnock', { x: to.x, y: to.y, id: foe.id, kind: 'angler' });
 };
 
+// 쓰러진 것이 남기는 것을 다른 파일이 꽂는 자리(voyageNight.js 별복어)
+const SEA_SPILL = {};
+
 // 한 틱의 끝에 부른다: 갉힌 몫을 등대에서 깎고, 쓰러진 것이 남기는 것을 놓는다
 function settleFoes(state, dt) {
   const { voyage } = state;
@@ -22950,7 +23962,8 @@ function settleFoes(state, dt) {
   for (const foe of state.enemies) {
     if (!foe.dead || foe.spilled || foe.dissolved) continue;
     foe.spilled = true;
-    if (foe.kind === 'angler') {
+    if (SEA_SPILL[foe.kind]) SEA_SPILL[foe.kind](state, foe);
+    else if (foe.kind === 'angler') {
       const n = (foe.belly || 0) + VOYAGE_FOES.angler.belly;
       voyPeople(state, foe.x, foe.y, n, 46);
       emit(state, 'voyFreed', { x: foe.x, y: foe.y, n });
@@ -22966,15 +23979,23 @@ function settleFoes(state, dt) {
 }
 
 // ── 부르는 법 ──
-// 등대에서 본 각도 a(0 = 동쪽, 시계 방향) 쪽의 화면 바로 밖 한 자리
+// 배가 거북에게서 얼마나 멀리 나가 있나: 0(곁) ~ 1(바다 끝)
+const seaFar = ({ player }) => clamp((Math.hypot(player.x - VOYAGE.home.x, player.y - VOYAGE.home.y) - 300) / 420, 0, 1);
+// 등대에서 본 각도 a(0 = 동쪽, 시계 방향) 쪽의 화면 바로 밖 한 자리. 배가 반대쪽 멀리 있으면 그쪽 화면 끝은 등대 코앞이고 배가 있는 쪽 끝은 한참 멀다:
+// 그래서 등대에서 VF_NEAR보다 가깝지도 VF_FAR보다 멀지도 않게 둔다. 그 자리가 화면 안이면 물 밑에서 떠오른다(rise)
+const VF_NEAR = Object.freeze({ w: 236, h: 440 });
+const VF_FAR = Object.freeze({ w: 420, h: 660 });
 function voyEdge(state, a, out = 64) {
-  const { cam } = state.voyage;
-  const w = VOYAGE.view.w + out;
-  const h = VOYAGE.view.h + out;
+  const { cam, view } = state.voyage;
+  const { home } = VOYAGE;
   const cos = Math.cos(a);
   const sin = Math.sin(a);
+  const w = clamp((cam.x - home.x) * Math.sign(cos) + view.w, VF_NEAR.w, VF_FAR.w) + out;
+  const h = clamp((cam.y - home.y) * Math.sign(sin) + view.h, VF_NEAR.h, VF_FAR.h) + out;
   const r = Math.min(w / Math.max(1e-6, Math.abs(cos)), h / Math.max(1e-6, Math.abs(sin)));
-  return { x: cam.x + cos * r, y: cam.y + sin * r };
+  const at = { x: home.x + cos * r, y: home.y + sin * r, rise: false };
+  at.rise = Math.abs(at.x - cam.x) < view.w - 10 && Math.abs(at.y - cam.y) < view.h - 10;
+  return at;
 }
 const vfFryOne = (state, x, y, a, extra) => spawnEnemy(state, 'moth', x, y, {
   voy: 'fry', look: 'fish', speed: VOYAGE_FRY.speed * deepScale(state, 'enemySpeed') * actSpeedScale(state), aim: 'home', mark: a, ph: state.rng.range(0, 6.28), turn: Math.atan2(VOYAGE.home.x - x, -(VOYAGE.home.y - y)), born: state.t, ...extra,
@@ -22984,6 +24005,12 @@ const vfFryOne = (state, x, y, a, extra) => spawnEnemy(state, 'moth', x, y, {
 //   ball 둥글게 · vee 쐐기 · snake 굽은 줄 · line 가로 줄
 function voySchool(state, { n = 9, a = 0, shape = 'ball', aim = 'home', out = 64 } = {}) {
   const at = voyEdge(state, a, out);
+  if (aim === 'me' && seaFar(state) > 0.3) { // 멀리 나간 배를 쫓는 떼는 배 둘레에서 떠오른다
+    at.x = state.player.x + Math.cos(a) * 270;
+    at.y = state.player.y + Math.sin(a) * 300;
+    at.rise = true;
+  }
+  const up = at.rise ? { riseAt: state.t + 0.9, airborne: true } : null;
   const fx = Math.cos(a);
   const fy = Math.sin(a);
   const list = [];
@@ -22996,7 +24023,7 @@ function voySchool(state, { n = 9, a = 0, shape = 'ball', aim = 'home', out = 64
     else if (shape === 'snake') { along = i * 15; side = Math.sin(i * 0.62) * 34; }
     else if (shape === 'line') { const row = i % 2; along = row * 20; side = (i - (n - 1) / 2) * 13; }
     else { const r = 17 * Math.sqrt(i); const t = i * 2.39996; along = r + Math.cos(t) * r; side = Math.sin(t) * r; }
-    const fish = vfFryOne(state, at.x + fx * along - fy * side, at.y + fy * along + fx * side, a + clamp(side / 95, -0.95, 0.95) + state.rng.range(-0.16, 0.16), ring ? { aim, ...ring, orbit: ring.orbit + (i % 3) * 13 } : { aim });
+    const fish = vfFryOne(state, at.x + fx * along - fy * side, at.y + fy * along + fx * side, a + clamp(side / 95, -0.95, 0.95) + state.rng.range(-0.16, 0.16), ring ? { aim, ...up, ...ring, orbit: ring.orbit + (i % 3) * 13 } : { aim, ...up });
     if (fish) list.push(fish);
   }
   if (list.length) emit(state, 'voySchool', { x: at.x, y: at.y, n: list.length, shape, a });
@@ -23036,9 +24063,10 @@ function voyLure(state, n, a) {
 
 // 센 적 하나가 a 쪽에서 들어온다. rise = 화면 안에서 떠오른다(등대에서 rise.r만큼 떨어진 자리)
 function voyEnter(state, kind, a, { out = 70, shift = 0, rise = null, ...extra } = {}) {
-  let { x, y } = voyEdge(state, a, out);
-  x += -Math.sin(a) * shift;
-  y += Math.cos(a) * shift;
+  const edge = voyEdge(state, a, out);
+  let x = edge.x - Math.sin(a) * shift;
+  let y = edge.y + Math.cos(a) * shift;
+  if (edge.rise && !rise) Object.assign(extra, { riseAt: state.t + 1.1, airborne: true });
   if (rise) {
     x = VOYAGE.home.x + Math.cos(a) * rise.r - Math.sin(a) * shift;
     y = VOYAGE.home.y + Math.sin(a) * rise.r * 1.2 + Math.cos(a) * shift;
@@ -23057,6 +24085,306 @@ function voyBall(state, x, y, angle, speed, extra = {}) {
   const shots = state.enemyShots;
   shots.push({ id: newId(state), x, y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, life: 5, r: 6, kind: 'ball', from: 'boss', sea: true, ...extra });
   if (shots.length > VOYAGE.shotCap) shots.splice(0, shots.length - VOYAGE.shotCap);
+}
+
+// ── src/core/voyageNight.js ──
+// v0.39 바다의 밤: 단계마다 다른 것(오너 테스트 #15 "1단계 2단계 차이도 거의 없는것같고" · "단계별차이도 명확해야하고"). 숫자는 voyageTable.js VOYAGE_NIGHT.
+//   2 폭풍우 · 큰 파도가 위에서 아래로 바다를 휩쓴다. 빈틈으로 들거나 거북 뒤에 숨는다. 청새치 떼가 줄지어 가로지른다
+//   3 별똥별 · 떨어진 별이 물에 떠 있다. 주우면 터져 둘레의 적이 다치고, 물고기가 먹으면 별복어가 되어 별을 부른다
+//   4 깜깜한 밤 · 물에 빠진 사람인 척하는 꼬마아귀가 떠 있다. 등대 불빛을 비추면 드러난다
+//   5 붉은 달 · 막마다 앞 단계의 것이 차례로, 마지막 막에는 모두 온다
+// 내 배는 파도에 밀리지 않는다(다치기만 한다). 물고기와 상어는 파도에 실려 간다.
+// 상태: voyage.wave { id, y, go, holes[{ x, half }], hit } · voyage.waveAt · voyage.pods[{ angle, x, y, len, from, go, pass, goal, rest }] · stepRun.pieces(뭍의 별 조각과 같은 모양)
+// 사건: voyWaveWarn { y, dur, holes } · voyWaveGo { y } · voyPodAim { x, y, angle, len, dur } · voyPodGo { x, y } · voyUnmask { x, y, id, lit } · starPick · starEat(stepRules.js와 같은 모양)
+
+
+
+
+
+
+
+
+
+
+
+// 지금 밤의 규칙에 그것이 있나('wave' · 'star' · 'dark')
+function seaRule(state, rule) {
+  const rules = VOYAGE_NIGHT.rules[stepInfo(state).id] || VOYAGE_NIGHT.rules.calm;
+  const now = Array.isArray(rules[0]) ? rules[state.act - 1] || rules[0] : rules;
+  return now.includes(rule);
+}
+const vnRow = (row, act) => row[Math.max(0, Math.min(row.length - 1, act - 1))];
+
+// ── 큰 파도 ──
+// 거북 뒤는 파도가 닿지 않는다: 등대 옆에서 가장 넓고 아래로 갈수록 좁아진다
+const waveLee = y => (y < SEA_HOME.y - 16 ? 0 : VOYAGE_NIGHT.wave.lee * (1 - Math.max(0, y - SEA_HOME.y) / VOYAGE_NIGHT.wave.leeLong));
+const waveSafe = (wave, x, y, pad = 0) => Math.abs(x - SEA_HOME.x) < waveLee(y) - pad || wave.holes.some(hole => Math.abs(x - hole.x) < hole.half - pad);
+function vnWaveHoles(state) {
+  const { rng, player } = state;
+  const spec = VOYAGE_NIGHT.wave;
+  const half = vnRow(spec.hole, state.act);
+  const side = Math.abs(player.x - SEA_HOME.x) > 150 ? Math.sign(player.x - SEA_HOME.x) : rng.sign();
+  // 하나는 내 배가 갈 수 있는 데에, 나머지는 넓은 바다 여기저기에. 거북 위에는 나지 않는다
+  let near = player.x + rng.sign() * rng.range(...spec.near);
+  if (Math.abs(near - SEA_HOME.x) < spec.off) near = SEA_HOME.x + side * rng.range(spec.off, spec.off + 70);
+  const holes = [{ x: near, half }];
+  for (const s of [-1, 1]) for (let x = near + s * rng.range(...spec.apart); Math.abs(x - SEA_HOME.x) < VOYAGE.room.side + 260; x += s * rng.range(...spec.apart)) if (Math.abs(x - SEA_HOME.x) > spec.off) holes.push({ x, half });
+  return holes;
+}
+function vnWaves(state, dt) {
+  const { voyage, rng, player } = state;
+  const spec = VOYAGE_NIGHT.wave;
+  const { wave } = voyage;
+  if (!wave) {
+    if (!seaRule(state, 'wave')) { voyage.waveAt = 0; return; }
+    if (!voyage.waveAt) voyage.waveAt = state.t + (state.act > 1 && stepInfo(state).id !== 'moon' ? spec.gap[0] : spec.first);
+    if (state.t < voyage.waveAt || state.phase !== 'playing') return;
+    if (voyage.route.phase === 'fork' || voyage.route.phase === 'end') { voyage.waveAt = state.t + 1; return; }
+    const y = Math.min(voyage.cam.y - voyage.view.h, SEA_HOME.y - 420) - 46;
+    voyage.wave = { id: newId(state), y, go: state.t + spec.warn, holes: vnWaveHoles(state), hit: false, on: false };
+    emit(state, 'voyWaveWarn', { y, dur: spec.warn, holes: voyage.wave.holes });
+    showRuleTip(state, 'bigWave', '하얀 물길로 피하거나 거북 뒤에 숨으세요', 3.2); // 처음 한 번만
+    return;
+  }
+  if (state.t < wave.go) { wave.y = Math.min(voyage.cam.y - voyage.view.h, SEA_HOME.y - 420) - 46; return; }
+  if (!wave.on) { wave.on = true; emit(state, 'voyWaveGo', { x: player.x, y: wave.y }); }
+  const step = vnRow(spec.speed, state.act) * dt;
+  wave.y += step;
+  // 파도에 실려 가는 것들
+  for (const foe of state.enemies) {
+    if (foe.dead || foe.airborne || foe.midboss || foe.bossPart || foe.moored || foe.pod || foe.grip !== undefined || foe.cling || foe.phase === 'climb' || foe.phase === 'knock' || foe.phase === 'ram' || foe.phase === 'dash') continue;
+    if (Math.abs(foe.y - wave.y) > spec.thick + 8 || waveSafe(wave, foe.x, foe.y)) continue;
+    if (foe.surf !== wave.id) { foe.surf = wave.id; foe.surfed = 0; }
+    if (foe.surfed > spec.carry) continue;
+    foe.surfed += step;
+    foe.y += step * 0.96;
+  }
+  if (!wave.hit && Math.abs(player.y - wave.y) < spec.thick + VOYAGE.boat.r * 0.5 && !waveSafe(wave, player.x, player.y, 5)) wave.hit = hurtPlayer(state, 'bigWave');
+  if (wave.y < Math.max(voyage.cam.y + voyage.view.h, SEA_HOME.y + VOYAGE.room.down) + 70) return;
+  voyage.wave = null;
+  voyage.waveAt = state.t + rng.range(...(voyage.boss ? spec.bossGap : spec.gap));
+}
+
+// ── 청새치 ── 한 떼가 빨간 길을 보이고 줄지어 뛰어 지나간다. 길에 등대가 걸리면 등대를 들이받는다
+function vnPodLane(state, pod, warn) {
+  const { voyage, rng, player } = state;
+  const spec = VOYAGE_FOES.marlin.lane;
+  const { cam, view } = voyage;
+  pod.goal = pod.goal === 'me' || rng.chance(1 - spec.me) ? 'home' : 'me';
+  const at = pod.goal === 'home' ? { x: SEA_HOME.x + rng.range(-46, 46), y: SEA_HOME.y + VOYAGE.shell.dy + rng.range(-30, 30) } : voyLead(state, warn, 0.6);
+  const a = pod.angle = pod.pass ? pod.angle + Math.PI + rng.range(-0.7, 0.7) : rng.range(0, Math.PI * 2);
+  const dx = Math.cos(a);
+  const dy = Math.sin(a);
+  // 창 끝에서 창 끝까지
+  const out = (sx, sy) => Math.min(((sx > 0 ? cam.x + view.w : cam.x - view.w) - at.x) / (Math.abs(sx) < 1e-6 ? 1e-6 : sx), ((sy > 0 ? cam.y + view.h : cam.y - view.h) - at.y) / (Math.abs(sy) < 1e-6 ? 1e-6 : sy));
+  const back = clamp(out(-dx, -dy), 120, 900) + 70;
+  const ahead = clamp(out(dx, dy), 120, 900) + 90;
+  Object.assign(pod, { x: at.x - dx * back, y: at.y - dy * back, len: back + ahead, from: state.t, go: state.t + warn, rest: 0 });
+  emit(state, 'voyPodAim', { x: pod.x, y: pod.y, angle: a, len: pod.len, dur: warn, home: pod.goal === 'home' });
+}
+function callMarlins(state, more = 0) {
+  const spec = VOYAGE_FOES.marlin.lane;
+  const n = vnRow(spec.n, state.act) + more;
+  const pod = { id: newId(state), pass: 0, angle: 0, goal: state.rng.chance(0.5) ? 'me' : 'home' };
+  vnPodLane(state, pod, spec.warn);
+  (state.voyage.pods ||= []).push(pod);
+  for (let i = 0; i < n; i++) voySpawn(state, 'marlin', pod.x, pod.y, { pod, row: i, airborne: true, phase: 'wait', turn: pod.angle + Math.PI / 2 });
+}
+SEA_STEER.marlin = (state, foe, dt) => {
+  const spec = VOYAGE_FOES.marlin;
+  const { lane } = spec;
+  const { pod } = foe;
+  const side = ((foe.row % 3) - 1) * lane.side;
+  const dx = Math.cos(pod.angle);
+  const dy = Math.sin(pod.angle);
+  foe.turn = pod.angle + Math.PI / 2;
+  if (foe.phase === 'wait') {
+    foe.x = pod.x - dy * side;
+    foe.y = pod.y + dx * side;
+    foe.airborne = true;
+    if (pod.rest || state.t < pod.go + foe.row * lane.gap) return;
+    Object.assign(foe, { phase: 'dash', airborne: false, gone: 0, dive: false });
+    if (!foe.row) emit(state, 'voyPodGo', { x: foe.x, y: foe.y });
+    return;
+  }
+  const step = foe.speed * vfPace(state, foe) * dt;
+  foe.gone += step;
+  foe.x = pod.x + dx * foe.gone - dy * side;
+  foe.y = pod.y + dy * foe.gone + dx * side;
+  foe.z = foe.dive ? 0 : Math.abs(Math.sin((foe.gone / lane.leap + foe.row * 0.37) * Math.PI)) * 24;
+  foe.facing = dx > 0 ? 1 : -1;
+  if (!foe.dive && shellGap(foe.x, foe.y) < 2) { // 들이받고 거북 밑으로 잠긴다
+    foe.dive = foe.airborne = true;
+    damageLighthouse(state, spec.bite * voyHurt(state), 'marlin');
+    emit(state, 'voyKnock', { x: foe.x, y: foe.y, id: foe.id, kind: 'marlin' });
+  }
+  if (foe.gone < pod.len) return;
+  foe.phase = 'wait';
+  foe.airborne = true;
+  foe.z = 0;
+  pod.rest = pod.rest || state.t + lane.rest;
+};
+// 다 지나간 떼는 숨을 고르고 다시 온다. 정한 만큼 지나갔으면 떠난다
+function vnPods(state) {
+  const { voyage } = state;
+  if (!voyage.pods || !voyage.pods.length) return;
+  const { lane } = VOYAGE_FOES.marlin;
+  voyage.pods = voyage.pods.filter(pod => {
+    const fish = state.enemies.filter(foe => foe.pod === pod && !foe.dead);
+    if (!fish.length) return false;
+    if (!pod.rest || state.t < pod.rest || fish.some(foe => foe.phase !== 'wait')) return true;
+    pod.pass += 1;
+    if (pod.pass >= lane.passes || state.phase !== 'playing') {
+      for (const foe of fish) foe.dead = foe.dissolved = true;
+      return false;
+    }
+    vnPodLane(state, pod, lane.again);
+    fish.forEach((foe, i) => { foe.row = i; });
+    return true;
+  });
+}
+
+// ── 떨어진 별 ── 물에 떠서 흘러간다. 주우면 터지고, 물고기가 먹으면 별복어가 된다
+function dropStarPiece(state, x, y) {
+  const spec = VOYAGE_NIGHT.piece;
+  const pieces = (state.stepRun.pieces ||= []);
+  if (pieces.length >= spec.max) pieces.shift();
+  pieces.push({ x, y, at: state.t, until: state.t + spec.life });
+}
+function vnPieces(state, dt) {
+  const pieces = state.stepRun && state.stepRun.pieces;
+  if (!pieces || !pieces.length) return;
+  const spec = VOYAGE_NIGHT.piece;
+  const { player, voyage } = state;
+  for (let i = pieces.length - 1; i >= 0; i--) {
+    const piece = pieces[i];
+    piece.x += voyage.flowX * dt;
+    piece.y += voyage.flowY * dt;
+    if (state.t >= piece.until) { pieces.splice(i, 1); continue; }
+    if (state.phase === 'playing' && Math.hypot(player.x - piece.x, player.y - piece.y) < spec.reach) {
+      pieces.splice(i, 1);
+      const kills = voyShock(state, piece.x, piece.y, spec.r, spec.hit, 190, 'skyStar');
+      voyLight(state, piece.x, piece.y, spec.light);
+      state.stats.starPicks = (state.stats.starPicks || 0) + 1;
+      emit(state, 'starPick', { x: piece.x, y: piece.y, r: spec.r, kills });
+      continue;
+    }
+    if (state.t < piece.at + spec.arm) continue;
+    let eater = null;
+    let best = spec.pull;
+    let novas = 0;
+    for (const foe of state.enemies) {
+      if (foe.dead) continue;
+      if (foe.kind === 'nova') novas += 1;
+      if (foe.voy !== 'fry' || foe.airborne || foe.elite || foe.grip !== undefined) continue;
+      const d = Math.hypot(foe.x - piece.x, foe.y - piece.y);
+      if (d < best) { best = d; eater = foe; }
+    }
+    if (!eater || novas >= vnRow(spec.novas, state.act)) continue;
+    if (best > spec.eat) { // 가장 가까운 물고기 하나가 별로 곧장 헤엄친다
+      const go = Math.min(best, eater.speed * 2.1 * dt) / best;
+      eater.x += (piece.x - eater.x) * go;
+      eater.y += (piece.y - eater.y) * go;
+      eater.turn = vfFace(eater, piece.x, piece.y);
+      continue;
+    }
+    pieces.splice(i, 1);
+    eater.dead = eater.dissolved = true;
+    const nova = voySpawn(state, 'nova', piece.x, piece.y, { born: state.t, callAt: state.t + 1.8 });
+    emit(state, 'starEat', { x: piece.x, y: piece.y, id: nova ? nova.id : null });
+  }
+}
+// 별복어: 느리게 등대로 가며 별을 부른다. 등대에 닿으면 크게 터진다
+SEA_STEER.nova = (state, foe, dt) => {
+  const spec = VOYAGE_FOES.nova;
+  if (foe.phase === 'fuse') {
+    if (state.t - foe.at < spec.boom.fuse) return;
+    foe.dead = foe.dissolved = true;
+    emit(state, 'voyBurst', { x: foe.x, y: foe.y, r: spec.boom.r });
+    if (shellGap(foe.x, foe.y) < spec.boom.r * 0.7) damageLighthouse(state, spec.bite * voyHurt(state), 'nova');
+    if (Math.hypot(state.player.x - foe.x, state.player.y - foe.y) < spec.boom.r + 6) hurtPlayer(state, 'nova');
+    return;
+  }
+  const to = vfMark(foe, 10);
+  vfSwim(state, foe, to.x, to.y, foe.speed * vfPace(state, foe), dt, 2, 0.3, 2);
+  if (shellGap(foe.x, foe.y) < 26) {
+    foe.phase = 'fuse';
+    foe.at = state.t;
+    emit(state, 'voyPuff', { x: foe.x, y: foe.y, r: spec.boom.r, dur: spec.boom.fuse, id: foe.id });
+    return;
+  }
+  if (state.t < foe.callAt || state.phase !== 'playing') return;
+  foe.callAt = state.t + spec.call.every;
+  foe.calledAt = state.t;
+  const at = voyLead(state, spec.call.warn, 0.5);
+  addHazard(state, 'skyStar', at.x, at.y, spec.call.r, spec.call.warn);
+  emit(state, 'starFall', { x: at.x, y: at.y, r: spec.call.r, dur: spec.call.warn });
+};
+
+// ── 꼬마아귀 ── 물에 빠진 사람인 척 떠 있다. 불빛이 닿거나 가까이 가면 드러난다
+function vnUnmask(state, foe, lit) {
+  const { player } = state;
+  const { snap } = VOYAGE_FOES.lurker;
+  Object.assign(foe, { phase: lit ? 'daze' : 'snap', at: state.t, airborne: false, moored: false, fake: false });
+  emit(state, 'voyUnmask', { x: foe.x, y: foe.y, id: foe.id, lit });
+  if (lit) return;
+  foe.biteX = player.x + player.vx * 0.3;
+  foe.biteY = player.y + player.vy * 0.3;
+  foe.turn = vfFace(foe, foe.biteX, foe.biteY);
+  foe.facing = foe.biteX > foe.x ? 1 : -1;
+  addHazard(state, 'chomp', foe.biteX, foe.biteY, snap.r, snap.warn);
+}
+function callLurkers(state, x, y, n) {
+  const list = [];
+  for (let i = 0; i < n; i++) {
+    const a = i * 2.39996 + 0.4;
+    const r = n === 1 ? 0 : 26 + 16 * i;
+    const foe = voySpawn(state, 'lurker', x + Math.cos(a) * r, y + Math.sin(a) * r * 0.8, { airborne: true, moored: true, fake: true, phase: 'fake', child: state.rng.chance(0.2), bob: state.rng.range(0, 6.28), seen: 0 });
+    if (foe) list.push(foe);
+  }
+  return list;
+}
+SEA_STEER.lurker = (state, foe, dt) => {
+  const spec = VOYAGE_FOES.lurker;
+  const { snap } = spec;
+  if (foe.phase === 'fake') {
+    if (shellGap(foe.x, foe.y) < 30) { vnUnmask(state, foe, true); return; }
+    if (Math.hypot(state.player.x - foe.x, state.player.y - foe.y) < snap.near) { vnUnmask(state, foe, false); return; }
+    foe.seen = beamHits(beamShape(state), foe.x, foe.y, 4) && state.voyage.beam.on > 0.5 ? foe.seen + dt : Math.max(0, foe.seen - dt);
+    if (foe.seen > snap.light) vnUnmask(state, foe, true);
+    return;
+  }
+  if (foe.phase === 'snap') { if (state.t - foe.at > snap.warn + 0.25) foe.phase = 'swim'; return; }
+  if (foe.phase === 'daze') { if (state.t - foe.at > snap.daze) foe.phase = 'swim'; return; } // 불빛에 들킨 것은 눈이 부셔 잠깐 멈춘다
+  if (foe.grip !== undefined) {
+    const at = voyLatch(state, foe, 0);
+    foe.x = damp(foe.x, at.x, 9, dt);
+    foe.y = damp(foe.y, at.y, 9, dt);
+    foe.turn = vfFace(foe, SEA_HOME.x, SEA_HOME.y);
+    if (state.t < foe.knockAt) return;
+    foe.knockAt = state.t + spec.every / vfPace(state, foe);
+    foe.snapAt = state.t;
+    damageLighthouse(state, spec.bite * voyHurt(state), 'lurker');
+    emit(state, 'voyKnock', { x: foe.x, y: foe.y, id: foe.id, kind: 'lurker' });
+    return;
+  }
+  const to = vfMark(foe, -2);
+  vfSwim(state, foe, to.x, to.y, foe.speed * vfPace(state, foe), dt, 4, 0.3, 3);
+  if (shellGap(foe.x, foe.y) < 8) { voyLatch(state, foe, 0); foe.knockAt = state.t + 0.8; foe.soft = true; }
+};
+
+// 등대에 닿기 전에 잡으면 그 자리에서 터져 둘레의 적이 다친다
+SEA_SPILL.nova = (state, foe) => {
+  const { boom } = VOYAGE_FOES.nova;
+  emit(state, 'voyBurst', { x: foe.x, y: foe.y, r: boom.r, good: true });
+  voyShock(state, foe.x, foe.y, boom.r, boom.hurt, 150, 'skyStar', foe);
+};
+
+// 한 틱(바다가 흐른 다음). 별똥별과 어둠이 떨어지고 새는 것은 voyageWater.js
+function updateNight(state, dt) {
+  vnWaves(state, dt);
+  vnPods(state);
+  vnPieces(state, dt);
 }
 
 // ── src/core/voyageBoss.js ──
@@ -23806,7 +25134,8 @@ function vbHold(boss) {
 // v0.38 바닷길: 바다(leg) → 갈림길(fork) → 바다 → 보스를 막 셋만큼 잇는다. 과수원의 막 · 떼 · 사건표(director.js) 자리를 이 파일이 맡는다.
 //   떼는 한쪽에서 몰려오고(front) 그쪽이 자꾸 바뀐다: 물결이 먼저 일고 1.6초 뒤에 온다. 그래서 등대 불빛을 그리로 돌려 두어야 한다.
 //   가끔 사방에서 한꺼번에 떠오른다(siege): 불빛 하나로는 모자라니 사람을 올려 터뜨릴 때다.
-//   갈림길에서는 거북이 내 배가 있는 쪽으로 따라온다.
+//   거북은 언제나 내 배가 있는 쪽으로 비스듬히 따라온다(v0.39 vrSteer): 옆으로 나가면 그쪽 바다가 흘러온다. 갈림길에서도 내 배가 있는 쪽으로 비켜 간다.
+//   거북이 가는 길에서 멀리 떨어진 먼바다에는 사람이 많이 모여 있다(vrFar): 등대를 비우고 다녀올 값이 있다.
 // state.voyage.route = { phase: 'leg'|'fork'|'boss'|'calm'|'end', act, step(막 안의 몇째 칸), leg, t, beat, groupAt, fryAt, fronts[], frontAt, next, cells, taken, fork }
 // 사건: voyLeg { id, name, act } · voyFront { a, x, y, dur } · voyFork { x, y, of } · voyTurn { side, id }
 
@@ -23823,15 +25152,19 @@ function vbHold(boss) {
 
 
 
+
+
 const VR_CELLS = VOYAGE_ROUTE.reduce((sum, act) => sum + act.legs.length + 1, 0);
 // 주인공마다 떼의 수와 센 적의 세기에 곱하는 몫. 다올은 거북 둘레를 돌아 실로 등대를 감싸고, 도담의 포탑은 혼자서도 등대를 지킨다
-const VR_WHO = Object.freeze({ weaver: Object.freeze([1, 1.1]), builder: Object.freeze([1.2, 1.9]) });
-const vrWho = (state, i = 0) => (VR_WHO[state.experiment] ? VR_WHO[state.experiment][i] : 1);
+// fry = 떼의 수 · hold = 한꺼번에 떠 있는 센 적 · pace = 센 적이 오는 빠르기(단계마다)
+const vrHero = (fry, hold, pace) => Object.freeze({ fry, hold, pace: Object.freeze(pace) });
+const VR_WHO = Object.freeze({ pio: vrHero(1, 0.95, [1, 0.85, 0.8, 0.8, 0.78]), weaver: vrHero(1, 1, [1.1, 0.8, 0.8, 0.8, 0.8]), builder: vrHero(1.2, 1.9, [1.4, 1.15, 1.15, 1.15, 1.15]) });
+const vrWho = state => VR_WHO[state.experiment] || VR_WHO.pio;
 const VR_PASS = 104; // 갈림길에서 바다가 옆으로 흐르는 빠르기
 
 function setupRoute(state) {
   const { director, stats } = state;
-  state.voyage.route = { phase: 'calm', act: 1, step: 0, leg: null, t: 0, beat: 0, groupAt: 0, fryAt: 0, fronts: [], frontAt: 0, next: null, cells: 0, until: 0.6, then: null, fork: null, taken: [], rock: 0 };
+  state.voyage.route = { phase: 'calm', act: 1, step: 0, leg: null, t: 0, beat: 0, groupAt: 0, fryAt: 0, fronts: [], frontAt: 0, next: null, cells: 0, until: 0.6, then: null, fork: null, taken: [], rock: 0, farAt: VOYAGE_FAR.first, farN: 0 };
   Object.assign(director, { waves: [], actStarts: [null, 0, null, null], bossKilledAt: [null, null, null, null], actBossRef: null, shellOwners: [], beat: null, midboss: null, marks: [], quiet: true });
   Object.assign(state, { actBoss: null, infusion: null, act: 1, actAt: 0, actBreak: null, webs: [] });
   Object.assign(state.wave, { kind: null, mult: 1, current: 0 });
@@ -23882,20 +25215,22 @@ function vrFry(state, want) {
   const { rng } = state;
   if (route.t < route.fryAt) return;
   route.fryAt = route.t + rng.range(...VOYAGE_FRY.every);
-  const room = want - vrFryNear(state);
+  const { view } = state.voyage;
+  const wide = (view.w * view.h) / (VOYAGE.view.w * VOYAGE.view.h);
+  const room = want * clamp(1 + (wide - 1) * VOYAGE_FRY.wide, 1, 1.5) - vrFryNear(state);
   if (room < 3) return;
   const pack = swarmAt(VOYAGE_FRY.pack, state.t);
   const n = Math.max(4, Math.round(Math.min(pack * rng.range(0.8, 1.2), room + pack * 0.35)));
   const rush = route.rush > 0;
   if (rush) route.rush -= 1;
   const a = rush || route.phase === 'boss' || rng.chance(VOYAGE_FRY.gather) ? vrFrontAngle(state) : rng.range(0, Math.PI * 2);
-  voySchool(state, { n, a, shape: VR_SHAPES[rng.int(0, VR_SHAPES.length - 1)], aim: !rush && rng.chance(VOYAGE_FRY.mine) ? 'me' : 'home' });
+  voySchool(state, { n, a, shape: VR_SHAPES[rng.int(0, VR_SHAPES.length - 1)], aim: !rush && rng.chance(VOYAGE_FRY.mine + (VOYAGE_FRY.mineFar - VOYAGE_FRY.mine) * seaFar(state)) ? 'me' : 'home' });
 }
 // 화면 안의 물고기를 센다. 아직 화면 밖에서 오는 것은 조금만 친다: 화면이 비지 않아야 한다
 function vrFryNear(state) {
-  const { cam } = state.voyage;
+  const { cam, view } = state.voyage;
   let n = 0;
-  for (const foe of state.enemies) if (!foe.dead && foe.voy === 'fry') n += Math.abs(foe.x - cam.x) < VOYAGE.view.w + 10 && Math.abs(foe.y - cam.y) < VOYAGE.view.h ? 1 : VOYAGE_FRY.far;
+  for (const foe of state.enemies) if (!foe.dead && foe.voy === 'fry') n += Math.abs(foe.x - cam.x) < view.w + 10 && Math.abs(foe.y - cam.y) < view.h ? 1 : VOYAGE_FRY.far;
   return n;
 }
 
@@ -23912,7 +25247,7 @@ function vrHome(state) {
   if (d < lure.near[0] || d > lure.near[1] || (player.vx * dx + player.vy * dy) / d < VOYAGE.boat.speed * lure.toward) return;
   route.lureAt = t + lure.every;
   const grow = lure.grow[0] + (lure.grow[1] - lure.grow[0]) * Math.min(1, t / 440);
-  voyLure(state, Math.round(Math.min(lure.max, (lure.base + lure.per * n) * grow) * vrWho(state)), Math.atan2(-dy, -dx));
+  voyLure(state, Math.round(Math.min(lure.max, (lure.base + lure.per * n) * grow) * vrWho(state).fry), Math.atan2(-dy, -dx));
 }
 
 // ── 센 적을 부르는 법 ── cost만큼 자리가 비면 저절로 부른다
@@ -23933,7 +25268,7 @@ const VR_CALLS = {
   sharks: state => { const a = state.rng.range(0, Math.PI * 2); for (const s of [0, 1]) voyEnter(state, 'shark', a + s * Math.PI, { side: s ? 1 : -1, at: state.t + s * 0.6 }); },
   octos: state => { const a = state.rng.range(0, Math.PI * 2); for (const s of [0, 1]) voyEnter(state, 'octo', a + s * 2.4, { rise: { r: 262, t: 1.1 }, side: s ? 1 : -1 }); },
   eels: (state, n = 3) => { const a = vrFrontAngle(state, 0.3); for (let i = 0; i < n; i++) voyEnter(state, 'eel', a, { shift: (i - (n - 1) / 2) * 58, out: 80 + i * 26 }); },
-  puffers: (state, n = 3) => { for (let i = 0; i < n; i++) voySpawn(state, 'puffer', SEA_HOME.x + state.rng.sign() * state.rng.range(20, 235), SEA_HOME.y - VOYAGE.ahead + 30 - i * 44); },
+  puffers: (state, n = 3) => { for (let i = 0; i < n; i++) { const at = vrSpot(state, 20, 300); voySpawn(state, 'puffer', at.x, at.y - i * 30); } },
   hermit: state => voyEnter(state, 'hermit', vrFrontAngle(state, 0.5)),
 };
 
@@ -23947,36 +25282,111 @@ function vrElite(state, kind, extra = {}) {
 }
 
 const vrSide = (state, near, far) => SEA_HOME.x + state.rng.sign() * state.rng.range(near, far);
+// 떠내려올 것이 놓이는 자리: 거북이 가는 쪽의 창 밖. near · far = 거북이 갈 길에서 옆으로 벗어난 만큼
+function vrSpot(state, near, far) {
+  const { cam, view, flowX, flowY } = state.voyage;
+  const go = Math.hypot(flowX, flowY) || 1;
+  const tx = -flowX / go;
+  const ty = -flowY / go;
+  const side = state.rng.sign() * state.rng.range(near, far);
+  for (let d = VOYAGE.ahead - 20; ; d += 40) {
+    const x = SEA_HOME.x + tx * d - ty * side;
+    const y = SEA_HOME.y + ty * d + tx * side;
+    if (d > 1650 || Math.abs(x - cam.x) > view.w + 60 || Math.abs(y - cam.y) > view.h + 60) return { x, y };
+  }
+}
+const vrTop = ({ voyage: { cam, view } }) => Math.min(SEA_HOME.y - VOYAGE.ahead, cam.y - view.h - 60); // 위쪽 창 밖
+function vrWreck(state, x, y, n) {
+  state.voyage.rocks.push({ id: newId(state), kind: 'wreck', soft: true, x, y, r: 44, seed: state.rng.int(0, 99), turn: state.rng.range(-0.7, 0.7) });
+  voyPeople(state, x, y - 4, n, 44);
+}
 const VR_BEATS = {
   ...Object.fromEntries(Object.entries(VR_CALLS).map(([id, call]) => [id, (state, arg) => call(state, arg)])),
   elite: (state, kind) => vrElite(state, kind, { tough: 5 }),
   angler: state => vrElite(state, 'angler', { rise: { r: 252, t: 1.4 } }),
-  ring: (state, n) => voyRing(state, Math.round(n * VOYAGE_FRY.step[state.step - 1] * vrWho(state))),
+  ring: (state, n) => voyRing(state, Math.round(n * VOYAGE_FRY.step[state.step - 1] * vrWho(state).fry)),
   // 떠내려온 사람. near = 판을 열 때 내 배 바로 옆
   swim: (state, n, near) => {
     if (near) { voyPeople(state, SEA_HOME.x + 172, SEA_HOME.y + 62, n, 30); return; }
-    voyPeople(state, vrSide(state, 138, 240), SEA_HOME.y - VOYAGE.ahead + 20, n, 20 + n * 5);
+    const at = vrSpot(state, 138, 330);
+    voyPeople(state, at.x, at.y, n, 20 + n * 5);
+    if (seaRule(state, 'dark') && state.rng.chance(0.6)) callLurkers(state, at.x + state.rng.sign() * (34 + n * 5), at.y + state.rng.range(-24, 24), 1); // 사람들 사이에 사람이 아닌 것이 섞여 있다
   },
-  cargo: (state, item) => { const box = addPickup(state, item, vrSide(state, 130, 235), SEA_HOME.y - VOYAGE.ahead + 20, item === 'heal' ? 1 : item === 'pouch' ? 12 : 0); box.afloat = true; if (item === 'chest') box.el = null; },
+  cargo: (state, item) => { const at = vrSpot(state, 150, 420); const box = addPickup(state, item, at.x, at.y, item === 'heal' ? 1 : item === 'pouch' ? 12 : 0); box.afloat = true; if (item === 'chest') box.el = null; },
   // 뒤집힌 배에 여럿이 매달려 온다
   wreck: (state, n) => {
-    const x = vrSide(state, 170, 232);
-    const y = SEA_HOME.y - VOYAGE.ahead - 20;
-    state.voyage.rocks.push({ id: newId(state), kind: 'wreck', soft: true, x, y, r: 44, seed: state.rng.int(0, 99), turn: state.rng.range(-0.7, 0.7) });
-    voyPeople(state, x, y - 4, n, 44);
+    const { x, y } = vrSpot(state, 180, 420);
+    vrWreck(state, x, y, n);
   },
   // 해파리 밭: 빈틈이 하나 있다. 가운데는 거북이 헤치고 간다
   jellies: (state, n) => {
-    const gap = vrSide(state, 130, 240);
-    for (let i = 0; i < n; i++) {
-      const row = Math.floor(i / 4);
-      const x = SEA_HOME.x + [-226, -132, 132, 226][i % 4] + (row % 2 ? 40 : 0) * (i % 4 < 2 ? 1 : -1);
+    const gap = vrSide(state, 130, 330);
+    const top = vrTop(state);
+    for (let i = 0; i < n * 2; i++) {
+      const row = Math.floor(i / 8);
+      const x = SEA_HOME.x + [-226, -132, 132, 226, -420, -324, 324, 420][i % 8] + (row % 2 ? 40 : 0) * (i % 4 < 2 ? 1 : -1);
       if (Math.abs(x - gap) < 50) continue;
-      voySpawn(state, 'jelly', x, SEA_HOME.y - VOYAGE.ahead - row * 128, { moored: true });
+      voySpawn(state, 'jelly', x, top - row * 128, { moored: true });
     }
   },
-  whirl: state => { const x = vrSide(state, 165, 250); state.voyage.rocks.push({ id: newId(state), kind: 'whirl', soft: true, x, y: SEA_HOME.y - VOYAGE.ahead - 60, r: 170, seed: state.rng.int(0, 99) }); },
+  whirl: state => { const { x, y } = vrSpot(state, 190, 380); state.voyage.rocks.push({ id: newId(state), kind: 'whirl', soft: true, x, y: y - 60, r: 170, seed: state.rng.int(0, 99) }); },
 };
+
+// ── 단계의 밤에만 오는 것 ── 구간의 적에 더해서 온다(voyageTable.js VOYAGE_NIGHT.calls)
+const VR_NIGHT = {
+  marlins: state => callMarlins(state),
+  lurkers: state => {
+    const at = vrSpot(state, 120, 330);
+    callLurkers(state, at.x, at.y, VOYAGE_NIGHT.lurkers[state.act - 1]);
+    voyPeople(state, at.x + state.rng.sign() * 46, at.y + 30, state.rng.int(1, 2), 18); // 곁에 진짜 사람도 떠 있다
+  },
+};
+function vrNight(state) {
+  const { route } = state.voyage;
+  if (route.phase !== 'leg' && route.phase !== 'boss') return;
+  const calls = VOYAGE_NIGHT.calls[stepInfo(state).id] || [];
+  route.nightAt ||= calls.map(([, first]) => state.t + first);
+  calls.forEach(([who, , gap], i) => {
+    if (state.t < route.nightAt[i]) return;
+    route.nightAt[i] = state.t + state.rng.range(...gap) * (route.phase === 'boss' ? VOYAGE_NIGHT.bossCalls : 1);
+    VR_NIGHT[who](state);
+  });
+}
+
+// ── 먼바다 ── 거북이 갈 길에서 멀리 떨어진 자리에 사람이 많이 모여 있다. 곁을 지키는 것도 있다
+const VR_GUARDS = Object.freeze([Object.freeze(['jelly', 'jelly', 'puffer']), Object.freeze(['jelly', 'puffer', 'jelly']), Object.freeze(['jelly', 'jelly', 'jelly'])]);
+function vrFarAway(state) {
+  const { route, rocks } = state.voyage;
+  const { rng } = state;
+  if (route.phase !== 'leg' || state.t < route.farAt) return;
+  route.farAt = state.t + rng.range(...VOYAGE_FAR.every);
+  const { x, y } = vrSpot(state, ...VOYAGE_FAR.side);
+  if (rocks.some(rock => Math.hypot(rock.x - x, rock.y - y) < rock.r + 150)) return; // 다른 것과 겹친다
+  let roll = rng.next() * VOYAGE_FAR.kinds.reduce((sum, item) => sum + item[1], 0);
+  const kind = route.farN ? (VOYAGE_FAR.kinds.find(item => (roll -= item[1]) < 0) || VOYAGE_FAR.kinds[0])[0] : 'isle'; // 첫 먼바다는 섬: 피어오르는 연기를 보고 가 볼 마음이 든다
+  route.farN += 1;
+  const n = Math.round(swarmAt(VOYAGE_FAR.n, state.t));
+  if (kind === 'isle') {
+    rocks.push({ id: newId(state), kind: 'rock', isle: true, x, y, r: rng.range(62, 76), seed: 2 });
+    for (const s of [-1, 1]) if (rng.chance(0.7)) rocks.push({ id: newId(state), kind: 'rock', x: x + s * rng.range(84, 104), y: y + rng.range(-46, 18), r: rng.range(24, 36), seed: rng.int(0, 99) });
+    voyPeople(state, x, y + 104, n, 46);
+  } else if (kind === 'wreck') vrWreck(state, x, y, n);
+  else if (kind === 'raft') voyPeople(state, x, y, n + 1, 62);
+  else {
+    const gift = rng.chance(0.5) ? 'chest' : rng.chance(0.5) ? 'pouch' : 'bomb';
+    const box = addPickup(state, gift, x, y, gift === 'pouch' ? 18 : 0);
+    box.afloat = true;
+    if (gift === 'chest') box.el = null;
+    voyPeople(state, x + 54, y + 20, 2, 20);
+  }
+  const guards = Math.min(3, Math.round(swarmAt(VOYAGE_FAR.guard, state.t)));
+  const set = VR_GUARDS[rng.int(0, VR_GUARDS.length - 1)];
+  const turn = rng.range(0, Math.PI * 2);
+  for (let i = 0; i < guards; i++) {
+    const a = turn + (i / guards) * Math.PI * 2;
+    voySpawn(state, set[i], x + Math.cos(a) * 128, y + 40 + Math.sin(a) * 112, set[i] === 'jelly' ? { moored: true } : { moored: true, guard: true });
+  }
+}
 
 // 암초: 양옆에 늘어선다. 가운데 물길은 언제나 넓다
 function vrRocks(state, dt) {
@@ -23985,10 +25395,11 @@ function vrRocks(state, dt) {
   route.rock -= state.voyage.flowY * dt;
   if (route.rock > 0) return;
   route.rock += 96;
-  const y = SEA_HOME.y - VOYAGE.ahead - 70;
+  const y = vrTop(state) - 70;
   for (const s of [-1, 1]) {
-    if (rng.chance(0.72)) rocks.push({ id: newId(state), kind: 'rock', x: SEA_HOME.x + s * rng.range(246, 330), y: y + rng.range(-30, 30), r: rng.range(30, 48), seed: rng.int(0, 99) });
-    if (rng.chance(0.4)) rocks.push({ id: newId(state), kind: 'rock', x: SEA_HOME.x + s * rng.range(400, 470), y: y + rng.range(-30, 30), r: rng.range(40, 66), seed: rng.int(0, 99) });
+    for (const [near, far, r0, r1, share] of [[246, 330, 30, 48, 0.66], [410, 500, 40, 66, 0.36], [590, 700, 36, 60, 0.32], [790, 920, 40, 66, 0.3]]) {
+      if (rng.chance(share)) rocks.push({ id: newId(state), kind: 'rock', x: SEA_HOME.x + s * rng.range(near, far), y: y + rng.range(-30, 30), r: rng.range(r0, r1), seed: rng.int(0, 99) });
+    }
   }
   if (rng.chance(0.24)) rocks.push({ id: newId(state), kind: 'rock', small: true, soft: true, breakable: true, light: 4, x: vrSide(state, 130, 215), y: y + 40, r: rng.range(16, 21), seed: rng.int(0, 99) });
 }
@@ -24007,9 +25418,11 @@ function vrStartLeg(state, id) {
 function vrCallGroup(state, spec, room) {
   const { route } = state.voyage;
   const fits = spec.groups.filter(([, , cost, from]) => route.t >= from && cost <= room + 0.5);
-  if (!fits.length) return;
+  if (!fits.length) return 0;
   let roll = state.rng.next() * fits.reduce((sum, item) => sum + item[1], 0);
-  VR_CALLS[(fits.find(item => (roll -= item[1]) < 0) || fits[0])[0]](state);
+  const pick = fits.find(item => (roll -= item[1]) < 0) || fits[0];
+  VR_CALLS[pick[0]](state);
+  return pick[2];
 }
 
 function vrStepLeg(state, dt) {
@@ -24025,12 +25438,12 @@ function vrStepLeg(state, dt) {
   }
   if (!ending) {
     vrFronts(state, spec, dt);
-    vrFry(state, swarmAt(spec.fry, route.t) * VOYAGE_FRY.step[state.step - 1] * vrWho(state));
+    vrFry(state, swarmAt(spec.fry, route.t) * VOYAGE_FRY.step[state.step - 1] * vrWho(state).fry);
     if (route.t < route.groupAt) return;
-    const room = swarmAt(spec.threat, route.t) * VOYAGE_PRESS.acts[route.act - 1] * VOYAGE_PRESS.threat[state.step - 1] * vrWho(state, 1) - voyThreat(state);
+    const room = swarmAt(spec.threat, route.t) * VOYAGE_PRESS.acts[route.act - 1] * VOYAGE_PRESS.threat[state.step - 1] * vrWho(state).hold - voyThreat(state);
     if (room > 0.45) {
-      vrCallGroup(state, spec, room);
-      route.groupAt = route.t + rng.range(0.6, 1.3);
+      const cost = vrCallGroup(state, spec, room);
+      route.groupAt = route.t + (cost ? (cost * VOYAGE_PRESS.rest[route.act - 1] * rng.range(0.8, 1.2)) / vrWho(state).pace[state.step - 1] : 0.4);
     } else route.groupAt = route.t + 0.4;
     return;
   }
@@ -24056,9 +25469,10 @@ function vrOpen(state) {
   const of = cell.map(id => (route.taken.includes(id) ? (id === 'reef' ? 'graves' : 'glow') : id));
   if (state.rng.chance(0.5)) of.reverse();
   const { x } = SEA_HOME;
-  const y = SEA_HOME.y - VOYAGE.ahead - 230;
+  const y = vrTop(state) - 230;
   Object.assign(route, { phase: 'fork', t: 0, fork: { x, y, of, side: -1, turned: 0 } });
-  voyPeople(state, vrSide(state, 140, 230), SEA_HOME.y - VOYAGE.ahead + 60, 4, 34);
+  const aside = vrSpot(state, 140, 300);
+  voyPeople(state, aside.x, aside.y, 4, 34);
   // seed % 5 = 봉우리의 짜임(render/voyageSea.js seaPeaks): 낮은 바위에서 시작해 솔이 선 섬, 두 뿔, 바위산으로 이어진다
   for (const [dx, dy, r, seed] of [[4, 104, 32, 1], [-14, 52, 47, 4], [10, -22, 66, 2], [-12, -104, 62, 3], [12, -184, 72, 0]]) rocks.push({ id: newId(state), kind: 'rock', fork: true, x: x + dx, y: y + dy, r, seed });
   emit(state, 'voyFork', { x, y, of: [...of] });
@@ -24086,7 +25500,7 @@ function vrBossFry(state) {
     route.fronts = [state.rng.range(-0.1, 0.45) * Math.PI, state.rng.range(0.55, 1.1) * Math.PI];
     route.frontAt = state.t + 9;
   }
-  vrFry(state, VOYAGE_FRY.boss[route.act - 1] * VOYAGE_FRY.step[state.step - 1] * vrWho(state));
+  vrFry(state, VOYAGE_FRY.boss[route.act - 1] * VOYAGE_FRY.step[state.step - 1] * vrWho(state).fry);
 }
 function vrStartBoss(state) {
   const { route } = state.voyage;
@@ -24135,17 +25549,36 @@ function vrStepBoss(state) {
   route.then = 'cell';
 }
 
+// 거북은 내 배를 따라 헤엄친다: 옆으로 나가면 그쪽으로 비스듬히, 앞서 가면 빨리, 뒤에 처지면 천천히. 배는 화면의 그 자리에 있고 바다가 흘러온다.
+// 보스와 싸우는 동안에는 제 길로만 간다
+const vrStill = Object.freeze({ x: 0, y: 1 });
+const vrWay = { x: 0, y: 1 };
+function vrSteer(state) {
+  const { phase } = state.voyage.route;
+  if (phase === 'boss' || phase === 'end' || phase === 'fork') return vrStill;
+  const { steer } = VOYAGE;
+  const dx = state.player.x - SEA_HOME.x;
+  const dy = state.player.y - SEA_HOME.y;
+  vrWay.x = -Math.sign(dx) * steer.side * clamp((Math.abs(dx) - steer.from) / (steer.full - steer.from), 0, 1);
+  vrWay.y = 1 + steer.up * clamp((-dy - steer.upFrom) / (steer.upFull - steer.upFrom), 0, 1) - steer.down * clamp((dy - steer.downFrom) / (steer.downFull - steer.downFrom), 0, 1);
+  return vrWay;
+}
+
 function updateRoute(state, dt) {
   const { voyage } = state;
   const { route } = voyage;
   // 바다가 흘러오는 빠르기. 싸움이 없는 물길은 바람을 타고 빨리 지난다. 갈림길에서는 옆으로도 흐른다(왼쪽으로 가면 바다가 오른쪽으로)
   const swift = route.phase === 'fork' || (route.phase === 'calm' && route.cells > 0 && route.then !== 'boss');
   const bend = route.phase === 'fork' && route.fork.side >= 0 && Math.abs(route.fork.x - SEA_HOME.x) < 236 ? (route.fork.side ? -1 : 1) : 0;
-  voyage.flowY = damp(voyage.flowY, VOYAGE.scroll * (swift ? 1.75 : 1), 1.6, dt);
-  voyage.flowX = damp(voyage.flowX, bend * VR_PASS, 2.6, dt);
+  const follow = vrSteer(state);
+  const late = route.phase === 'fork' ? Math.max(0, SEA_HOME.y - route.fork.y - 800) / 500 : 0; // 멀리 나가 있을 때 솟은 섬은 더 빨리 다가온다
+  voyage.flowY = damp(voyage.flowY, VOYAGE.scroll * (swift ? 1.75 : 1) * follow.y * (1 + late), 1.6, dt);
+  voyage.flowX = damp(voyage.flowX, route.phase === 'fork' ? bend * VR_PASS : follow.x, 2.6, dt);
   if (state.phase !== 'playing') return;
   if (state.swarm) state.swarm.light = Math.min(SWARM.lightBank, state.swarm.light + mothRate(state) * SWARM.light * dt); // 물고기가 주는 빛은 과수원의 떼와 같은 셈이다
   vrHome(state);
+  vrFarAway(state);
+  vrNight(state);
   if (route.phase === 'leg') vrStepLeg(state, dt);
   else if (route.phase === 'fork') { route.t += dt; vrStepFork(state); }
   else if (route.phase === 'boss') { route.t += dt; vrStepBoss(state); }
@@ -24187,7 +25620,7 @@ function seaHud(state) {
 }
 
 // ── src/core/voyageWater.js ──
-// v0.38 바다의 물과 하늘(갯마을): 흘러오는 바다 · 소용돌이 · 폭풍 바다의 벼락 · 단계마다의 돌풍과 별똥별과 어둠.
+// v0.38 바다의 물과 하늘(갯마을): 흘러오는 바다 · 소용돌이 · 폭풍 바다의 벼락과 돌풍 · 별똥별과 어둠. 단계마다의 규칙은 voyageNight.js.
 // 좌표가 거북과 함께 가므로 물에 떠 있는 것(사람 · 물건 · 바위 · 해파리 · 지나온 물길)이 voyage.flowX · flowY만큼 흘러간다.
 // 내 배는 무엇에도 끌려가지 않는다(오너 테스트 #14 "배가 제멋대로 움직여"). 소용돌이와 바람은 사람과 적만 움직인다.
 // 돌풍과 별의 상태(state.stepRun)와 사건은 뭍의 밤(stepRules.js)과 같은 모양이라 그림(render/stepFx.js)과 소리를 함께 쓴다.
@@ -24217,6 +25650,16 @@ function vwMoor(box, dt) {
   shellPush(box, 16);
 }
 
+// 거북은 바위를 비켜 간다: 거북이 갈 길에 든 바위는 가까워질수록 옆으로 벌어진다(거북이 내 배를 따라 비스듬히 갈 때도 바위를 들이받지 않는다)
+function vwSkirt(rock, dt) {
+  const dx = rock.x - SEA_HOME.x;
+  const dy = rock.y - SEA_HOME.y;
+  const near = VOYAGE.shell.rx + rock.r + 26;
+  if (Math.abs(dx) >= near || dy < -380 || dy > 130) return;
+  const step = Math.min(near - Math.abs(dx), 150 * dt);
+  rock.x += (dx < 0 ? -1 : 1) * step;
+}
+
 // ── 바다가 흘러온다 ──
 function vwFlow(state, dt) {
   const { voyage } = state;
@@ -24225,7 +25668,7 @@ function vwFlow(state, dt) {
   voyage.seaX += dx;
   voyage.seaY += dy;
   voyage.trip += Math.hypot(dx, dy);
-  for (const rock of voyage.rocks) { rock.x += dx; rock.y += dy; }
+  for (const rock of voyage.rocks) { rock.x += dx; rock.y += dy; if (!rock.soft && !rock.fork) vwSkirt(rock, dt); }
   for (const villager of state.lost) {
     if (villager.seal) { vwMoor(villager, dt); continue; }
     if (!villager.afloat && villager.status !== 'dropped' && villager.status !== 'hiding') continue;
@@ -24283,7 +25726,7 @@ function vwWhirls(state, dt) {
   const { voyage, player } = state;
   const spec = VOYAGE_WATER.whirl;
   for (const pit of voyage.rocks) {
-    if (pit.kind !== 'whirl' || pit.y < SEA_HOME.y - VOYAGE.view.h - 200) continue;
+    if (pit.kind !== 'whirl' || pit.y < voyage.cam.y - voyage.view.h - 200) continue;
     if (Math.hypot(pit.x - player.x, (pit.y - player.y) / 0.8) < spec.eye + 10) hurtPlayer(state, 'whirl');
     for (const villager of state.lost) {
       if (villager.seal) continue;
@@ -24317,6 +25760,7 @@ function vwLand(state) {
     if (drop.kind === 'star') {
       voyLight(state, drop.x, drop.y, spec.light);
       emit(state, 'starHit', { x: drop.x, y: drop.y, r: spec.r, kills });
+      dropStarPiece(state, drop.x, drop.y); // 떨어진 별이 물에 뜬다
     }
   }
 }
@@ -24344,13 +25788,13 @@ function vwStorm(state) {
 }
 
 // ── 돌풍 ── 내 배는 밀리지 않는다. 적이 바람을 타고 빨라지고(voyageFoes.vfPace) 등대 불빛이 가늘어진다
-function vwWind(state, run, storm) {
+function vwWind(state, run) {
   const spec = VOYAGE_WATER.wind;
   const { voyage, rng } = state;
   const { wind } = run;
   if (!wind) {
     voyage.beam.wind = 1;
-    if (!run.next) run.next = state.t + (storm ? spec.stormFirst : spec.first);
+    if (!run.next) run.next = state.t + spec.first;
     if (state.t < run.next || state.phase !== 'playing') return;
     const side = run.side = -(run.side || (rng.chance(0.5) ? 1 : -1));
     const a = (side > 0 ? 0 : Math.PI) + rng.range(-0.34, 0.34);
@@ -24364,9 +25808,8 @@ function vwWind(state, run, storm) {
     emit(state, 'windStart', { dx: wind.dx, dy: wind.dy, dur: spec.dur });
   }
   if (state.t >= wind.until) {
-    const gap = storm ? spec.stormGap : spec.gap;
     run.wind = null;
-    run.next = state.t + rng.range(gap[0], gap[1]);
+    run.next = state.t + rng.range(...spec.gap);
     voyage.beam.wind = 1;
     emit(state, 'windEnd', {});
     return;
@@ -24404,20 +25847,19 @@ function vwDim(state, dt) {
   damageLighthouse(state, VOYAGE_WATER.dim.leak * dt, 'dim');
 }
 
-// 한 틱(적이 움직인 다음). 단계의 규칙: 2 돌풍 · 3 별똥별 · 4 꺼져 가는 밤 · 5 모두
+// 한 틱(적이 움직인 다음)
 function updateWater(state, dt) {
   const { voyage } = state;
   vwFlow(state, dt);
   if (state.phase === 'dawn') return;
   const run = state.stepRun ||= { next: 0, wind: null, stars: [] };
-  const { id } = stepInfo(state);
   const storm = voyage.route.leg === 'storm';
   vwRocks(state);
   vwWhirls(state, dt);
   if (storm) vwStorm(state);
-  if (storm || run.wind || id === 'wind' || id === 'moon') vwWind(state, run, storm);
-  if (id === 'star' || id === 'moon') vwStars(state);
-  if (id === 'dim' || id === 'moon') vwDim(state, dt);
+  if (storm || run.wind) vwWind(state, run);
+  if (seaRule(state, 'star')) vwStars(state);
+  if (seaRule(state, 'dark')) vwDim(state, dt);
   vwLand(state);
 }
 
@@ -24438,7 +25880,7 @@ function updateWater(state, dt) {
 
 
 const vpOpen = foe => !foe.dead && !foe.airborne && !foe.practice;
-const vpSeen = (state, foe) => Math.abs(foe.x - state.voyage.cam.x) < VOYAGE.view.w + 20 && Math.abs(foe.y - state.voyage.cam.y) < VOYAGE.view.h + 10;
+const vpSeen = ({ voyage: { cam, view } }, foe) => Math.abs(foe.x - cam.x) < view.w + 20 && Math.abs(foe.y - cam.y) < view.h + 10;
 // 장비가 때리는 피해: 작은 물고기는 한 방, 나머지는 units만큼
 const vpHit = (state, foe, units, boss = 1) => (foe.kind === 'moth' && !foe.elite ? mothUnit(state) * 2.2 : units * voyUnit(state) * (foe.midboss ? boss : 1));
 
@@ -24670,8 +26112,9 @@ function updateParts(state, dt) {
 
 // ── src/core/voyageStep.js ──
 // v0.38 갯마을 한 틱. 과수원(sim.stepNight)과 같은 규칙 파일을 쓰되 다섯이 다르다: 막 · 떼 · 사건표 자리에 바닷길(voyageRoute.js),
-// 단계 규칙 자리에 물과 하늘(voyageWater.js)이 돌고, 등대 불빛과 거북(voyage.js) · 거북의 장비(voyageParts.js) · 바다의 보스(voyageBoss.js)가 더 있다.
+// 단계 규칙 자리에 물과 하늘(voyageWater.js)과 바다의 밤(voyageNight.js)이 돌고, 등대 불빛과 거북(voyage.js) · 거북의 장비(voyageParts.js) · 바다의 보스(voyageBoss.js)가 더 있다.
 // 줄 · 맡기기 · 대폭발 · 등대 체력 · 무기와 카드는 과수원의 것을 그대로 부른다.
+
 
 
 
@@ -24728,6 +26171,7 @@ function stepVoyage(state, dt, scaled, input) {
   updateRoute(state, scaled);
   updateEnemies(state, scaled);
   updateWater(state, scaled);
+  updateNight(state, scaled);
   updateVoyage(state, scaled);
   updateParts(state, scaled);
   updateVoyBoss(state, scaled);
@@ -25274,9 +26718,10 @@ function interpLists(state) {
 }
 // v0.31 용의 마디 · 해와 달 · 나타났다 사라지는 공격(casts) · 캐릭터 무기까지
 function interpTools(tools) {
-  const { scatter, snipe, pong, twin, needle, kite } = tools;
+  const { scatter, snipe, pong, twin, needle, kite, gatling, gatlingEvo, ringshot, ballista } = tools;
   return [tools.top.list, tools.boomerang.list, tools.hoop.list, tools.flail.balls, tools.bubble.list, tools.spray.list, tools.casts, tools.coil.dragon && tools.coil.dragon.seg, tools.sky && tools.sky.list,
-    scatter && scatter.list, snipe && snipe.spears, pong && pong.list, pong && pong.table && pong.table.posts, twin && twin.list, twin && twin.shots, needle && needle.list, kite && kite.list];
+    scatter && scatter.list, snipe && snipe.spears, pong && pong.list, pong && pong.table && pong.table.posts, twin && twin.list, twin && twin.shots, needle && needle.list, kite && kite.list,
+    gatling && gatling.list, gatlingEvo && gatlingEvo.list, ringshot && ringshot.list, ballista && ballista.bolts]; // v0.39 빛탄 · 쇠뇌의 화살(세워 둔 것은 움직이지 않는다)
 }
 
 function interpSingles(state) {
@@ -25346,10 +26791,11 @@ function restoreInterpolation() {
 
 
 
+
 const BV_DIRS = Array.from({ length: 16 }, (_, i) => ({ x: Math.cos((i / 16) * Math.PI * 2), y: Math.sin((i / 16) * Math.PI * 2) }));
 const BV_AHEAD = 1.1;
 const BV_SAMPLES = 9;
-const { room } = VOYAGE;
+const bvRoom = state => (state.voyage.boss ? VOYAGE.duel : VOYAGE.room);
 
 function createVoyageBot({ lag = 12, every = 6, care = 1 } = {}) {
   let tick = 0;
@@ -25392,6 +26838,19 @@ function createVoyageBot({ lag = 12, every = 6, care = 1 } = {}) {
     const gripped = boss && boss.part.some(part => !part.dead);
     const full = line.length >= lineMax(state);
     const hot = hotSide(state);
+    // 큰 파도가 오면 가장 가까운 빈틈이나 거북 뒤로 간다
+    const { wave } = voyage;
+    if (wave) {
+      const eta = Math.max(0, wave.go - state.t) + (player.y - wave.y) / VOYAGE_NIGHT.wave.speed[state.act - 1];
+      if (eta > -0.1 && eta < 2.4) {
+        if (waveSafe(wave, player.x, player.y, 16)) { if (eta < 1.1) return { x: player.x, y: player.y, id: 'hold', must: true }; } else {
+          const spots = wave.holes.map(hole => ({ x: hole.x, y: player.y }));
+          spots.push({ x: SEA_HOME.x, y: Math.max(SEA_HOME.y + 112, Math.min(SEA_HOME.y + 240, player.y)) });
+          spots.sort((p, q) => Math.hypot(p.x - player.x, p.y - player.y) - Math.hypot(q.x - player.x, q.y - player.y));
+          return { ...spots[0], id: 'lee', must: true };
+        }
+      }
+    }
     // 태우러 간다
     if (line.length && ((ready && (people >= 5 || gripped || (dim && people >= 2))) || (full && ready) || line.some(v => v.seal) || (dim && people >= 6))) {
       const a = hot ? hot.a : Math.atan2(player.y - SEA_HOME.y, player.x - SEA_HOME.x);
@@ -25405,13 +26864,17 @@ function createVoyageBot({ lag = 12, every = 6, care = 1 } = {}) {
     } else side = 0;
     let best = null;
     let score = -Infinity;
+    const room = bvRoom(state);
     const put = (x, y, worth, id) => {
-      if (Math.abs(x - SEA_HOME.x) > room.side - 4 || y > SEA_HOME.y + room.down - 6 || y < SEA_HOME.y - 345) return;
+      if (Math.abs(x - SEA_HOME.x) > room.side - 4 || y > SEA_HOME.y + room.down - 6 || y < SEA_HOME.y - (boss ? 345 : room.up - 10)) return;
       const d = Math.hypot(x - player.x, y - player.y);
       const s = worth * 300 - d + (target === id ? 40 : 0);
       if (s > score) { score = s; best = { x, y, id }; }
     };
-    if (!full) for (const v of state.lost) if (v.afloat && v.status !== 'hiding') put(v.x + voyage.flowX * 0.4, v.y + voyage.flowY * 0.4, 1, v.id);
+    // 여럿이 모여 있으면 멀어도 간다
+    if (!full) for (const v of state.lost) if (v.afloat && v.status !== 'hiding') put(v.x + voyage.flowX * 0.4, v.y + voyage.flowY * 0.4, 1 + 0.2 * Math.min(6, state.lost.reduce((n, o) => n + (o !== v && Math.abs(o.x - v.x) + Math.abs(o.y - v.y) < 110 ? 1 : 0), 0)), v.id);
+    for (const piece of (state.stepRun && state.stepRun.pieces) || []) put(piece.x, piece.y + voyage.flowY * 0.3, 1.15, `star${piece.at}`);
+    for (const foe of state.enemies) if (foe.phase === 'fake' && foe.id % 5 < 2) put(foe.x, foe.y, 1.1, foe.id); // 다섯에 둘은 속는다
     for (const item of state.pickups) if (item.kind !== 'mote') put(item.x, item.y + voyage.flowY * 0.4, item.kind === 'heal' ? (low ? 2.4 : player.hearts < player.maxHearts ? 1.2 : 0.2) : 1.1, item.id);
     // 보스와 싸울 때: 무기가 닿게 보스 옆구리에 붙는다(다올은 실을 두르려고 조금씩 오간다)
     if (boss && !boss.airborne && boss.state !== 'enter' && !low) {
@@ -25433,7 +26896,13 @@ function createVoyageBot({ lag = 12, every = 6, care = 1 } = {}) {
 
   function threats(state) {
     const { voyage, player } = state;
-    const T = { shots: [], discs: [], foes: [], bands: [], cones: [], spins: [], rings: [] };
+    const T = { shots: [], discs: [], foes: [], bands: [], cones: [], spins: [], rings: [], wave: null };
+    if (voyage.wave) T.wave = { at: voyage.wave, y: voyage.wave.y, go: Math.max(0, voyage.wave.go - state.t), speed: VOYAGE_NIGHT.wave.speed[state.act - 1] };
+    for (const pod of voyage.pods || []) {
+      if (pod.rest) continue;
+      const { lane, speed: dash, radius } = VOYAGE_FOES.marlin;
+      T.bands.push({ x: pod.x, y: pod.y, dx: Math.cos(pod.angle), dy: Math.sin(pod.angle), len: pod.len, w: lane.side + radius + 14, from: Math.max(0, pod.go - state.t - 0.05), to: pod.go - state.t + 9 * lane.gap + pod.len / dash, k: 2.2 });
+    }
     for (const s of state.enemyShots) if (Math.abs(s.x - player.x) < 330 && Math.abs(s.y - player.y) < 420) T.shots.push({ x: s.x, y: s.y, vx: s.vx, vy: s.vy, r: s.r + 9 });
     for (const h of state.hazards) if (!h.resolved) T.discs.push({ x: h.x, y: h.y, r: h.r + 16, from: h.dur - h.t - 0.08, to: h.dur - h.t + 0.1 });
     const track = foe => {
@@ -25450,6 +26919,8 @@ function createVoyageBot({ lag = 12, every = 6, care = 1 } = {}) {
         T.bands.push({ x: foe.x, y: foe.y, dx: Math.cos(foe.aim), dy: Math.sin(foe.aim), len: foe.len, w: foe.radius + 18, from: Math.max(0, left - 0.05), to: left + foe.len / 480 + 0.1, k: 2.4 });
         continue;
       }
+      if (foe.pod) continue;
+      if (foe.kind === 'nova') { T.foes.push({ x: foe.x, y: foe.y, ...track(foe), r: 106, w: foe.phase === 'fuse' ? 2.4 : 0.7 }); continue; }
       if (foe.kind === 'puffer') { T.foes.push({ x: foe.x, y: foe.y, ...track(foe), r: 92, w: foe.phase === 'fuse' ? 2.4 : 0.9 }); continue; }
       if (foe.kind === 'jelly') { const { zap } = VOYAGE_FOES.jelly; const beat = (state.t + foe.ph * 0.5) % zap.every; T.discs.push({ x: foe.x, y: foe.y, vy: voyage.flowY, r: zap.r + 16, from: zap.every - beat - 0.1, to: zap.every - beat + 0.2 }); continue; }
       if (foe.soft || foe.grip !== undefined) continue;
@@ -25479,6 +26950,7 @@ function createVoyageBot({ lag = 12, every = 6, care = 1 } = {}) {
     let { x, y, vx, vy } = player;
     let sum = 0;
     const dt = BV_AHEAD / BV_SAMPLES;
+    const room = bvRoom(state);
     const gone = new Set();
     for (let i = 1; i <= BV_SAMPLES; i++) {
       const t = i * dt;
@@ -25493,6 +26965,7 @@ function createVoyageBot({ lag = 12, every = 6, care = 1 } = {}) {
       shellPush(at, VOYAGE.boat.r);
       ({ x, y } = at);
       const soon = 1.35 - t * 0.8;
+      if (T.wave && Math.abs(y - T.wave.y - T.wave.speed * Math.max(0, t - T.wave.go)) < 40 && !waveSafe(T.wave.at, x, y, 14)) sum += 3.4 * soon;
       for (let j = 0; j < T.shots.length; j++) {
         if (gone.has(j)) continue;
         const s = T.shots[j];
@@ -25584,6 +27057,7 @@ function createVoyageBot({ lag = 12, every = 6, care = 1 } = {}) {
 // 전략 매개변수: bankAt(몇 명 모이면 맡기나), lure(적을 끌고 갈 때까지 기다리나), useStones(보스를 돌등에 박게 하나),
 // weapons(false면 v0.18 무기 카드를 고르지 않는 대조군), noWeapons(['iceField', …] 그 무기만 고르지 않는 탐침).
 // 봇 결과는 완주 가능성과 균형의 근거일 뿐 재미의 증거가 아니다.
+
 
 
 
@@ -26011,6 +27485,11 @@ function botBeastDanger(state, side) {
     if (band) { ax += band.x; ay += band.y; }
   }
   for (const fire of state.fires || []) push(fire.x, fire.y, fire.r + PLAYER.hurtRadius + 14, 2.4);
+  // v0.39 회오리바람: 곧 지나갈 길(1.3초 몫)을 비킨다
+  for (const tw of (state.stepRun && state.stepRun.twisters) || []) for (let k = 0; k < 5; k++) {
+    twisterAt(tw, tw.s + (STEP_TWISTER.speed * 1.3 * k) / 4, botSpot);
+    push(botSpot.x, botSpot.y, STEP_TWISTER.r + PLAYER.hurtRadius + 26, 2.2);
+  }
   const mb = state.director && state.director.midboss;
   if (mb && !mb.dead && mb.kind === 'queenSpider') {
     const spec = MIDBOSS.queenSpider;
@@ -29500,9 +30979,9 @@ function chLook(look) {
 // f = 그림 안의 자리 [x, y, 폭, 키, 놓을 x, 놓을 y](놓을 자리는 발밑이 원점인 그림 단위), k = 점 하나가 차지하는 그림 단위, odd = 배율이 다른 장,
 // pin = 세 사람은 물건을 쥔 자리 [x, y, 기울기, 머리 x, 머리 y, 돋보기 x, y, 기울기, 자석 x, y, 모래시계 x, y], 주민은 등불 불꽃 [x, y]
 const HERO_SHEETS = {
-  "pio":{"play":{"src":"assets/figures/pio-play.webp","k":0.30303,"f":{"w0":[319,234,153,218,-21.03,-66.0],"w0+C":[0,1026,147,108,-20.12,-47.21],"w0+G":[120,1337,119,45,-21.03,-48.73],"w0+V":[149,1026,147,108,-20.12,-47.21],"w0+B":[764,1241,89,67,-15.27,-20.85],"w1":[474,234,150,215,-20.12,-64.48],"w1+C":[1252,1136,144,95,-19.21,-46.0],"w1+G":[512,1337,119,43,-21.94,-47.21],"w1+V":[296,1241,144,94,-19.21,-45.7],"w1+B":[651,1241,53,71,-10.73,-21.15],"w2":[692,458,152,209,-22.55,-63.27],"w2+C":[0,1241,146,94,-21.33,-45.39],"w2+G":[1116,1337,118,41,-22.85,-47.52],"w2+V":[148,1241,146,94,-21.33,-45.39],"w2+B":[1398,1136,34,27,-11.94,-8.42],"w3":[145,670,142,208,-21.33,-63.27],"w3+C":[138,1136,137,100,-20.12,-44.79],"w3+G":[633,1337,119,43,-21.33,-49.33],"w3+V":[277,1136,137,100,-20.12,-44.79],"w3+B":[1352,617,74,48,-17.09,-15.09],"w4":[431,670,158,203,-22.85,-59.33],"w4+C":[1111,1026,124,105,-15.88,-39.33],"w4+G":[1277,820,118,50,-18.61,-46.3],"w4+V":[1237,1026,124,105,-15.88,-39.33],"w4+B":[875,1337,119,42,-21.94,-10.85],"w5":[1140,458,172,208,-26.18,-64.79],"w5+C":[298,1026,127,108,-16.18,-44.48],"w5+G":[1314,458,118,54,-17.39,-52.06],"w5+V":[427,1026,127,108,-16.18,-44.48],"w5+B":[855,1241,142,64,-25.27,-21.45],"w6":[159,234,158,218,-23.15,-66.3],"w6+C":[973,1026,136,105,-19.52,-46.61],"w6+G":[754,820,119,52,-18.61,-52.97],"w6+V":[0,1136,136,103,-19.52,-46.0],"w6+B":[442,1241,120,82,-21.94,-25.7],"w7":[626,234,143,214,-20.12,-65.39],"w7+C":[972,1136,138,97,-18.91,-46.3],"w7+G":[0,1337,118,46,-19.52,-51.45],"w7+V":[1112,1136,138,96,-18.91,-46.0],"w7+B":[564,1241,85,81,-17.09,-25.7],"w8":[0,670,143,208,-22.24,-63.88],"w8+C":[694,1136,137,98,-21.03,-45.7],"w8+G":[996,1337,118,42,-21.64,-50.24],"w8+V":[833,1136,137,98,-21.03,-45.7],"w8+B":[706,1241,56,69,-14.36,-22.36],"w9":[995,458,143,209,-21.33,-64.18],"w9+C":[416,1136,137,100,-20.12,-45.7],"w9+G":[754,1337,119,43,-21.33,-50.24],"w9+V":[555,1136,137,100,-20.12,-45.7],"w9+B":[1314,617,36,49,-11.33,-16.3],"w10":[289,670,140,205,-17.7,-61.76],"w10+C":[699,1026,135,106,-16.48,-42.36],"w10+G":[241,1337,119,45,-19.82,-46.91],"w10+V":[836,1026,135,106,-16.48,-42.36],"w10+B":[1321,1337,82,37,-14.97,-11.15],"w11":[846,458,147,209,-18.91,-66.91],"w11+C":[1229,880,141,110,-18.0,-47.82],"w11+G":[391,1337,119,44,-19.82,-50.55],"w11+V":[556,1026,141,106,-18.0,-46.61],"w11+B":[591,820,106,53,-18.0,-19.94],"i0":[861,0,143,228,-20.73,-66.0],"i0+C":[995,880,115,137,-12.55,-48.12],"i0+G":[1314,514,114,50,-28.61,-44.48],"i0+V":[1112,880,115,137,-12.55,-48.12],"i0+B":[1347,1241,82,33,-12.55,-7.52],"i1":[563,0,146,231,-20.73,-66.91],"i1+C":[276,880,118,144,-12.55,-50.24],"i1+G":[992,820,114,51,-28.61,-45.09],"i1+V":[638,880,117,143,-12.55,-49.94],"i1+B":[1363,1026,82,33,-12.55,-7.52],"i2":[711,0,148,229,-20.73,-66.3],"i2+C":[396,880,119,143,-12.55,-49.64],"i2+G":[1108,820,114,51,-28.61,-44.79],"i2+V":[517,880,119,143,-12.55,-49.64],"i2+B":[1363,1061,82,33,-12.55,-7.52],"b5":[1347,1276,38,19,-4.67,-52.67],"i3":[1006,0,145,226,-20.73,-65.39],"i3+C":[757,880,117,137,-12.55,-47.52],"i3+G":[1314,566,114,49,-28.61,-43.88],"i3+V":[876,880,117,137,-12.55,-47.52],"i3+B":[1363,1096,82,33,-12.55,-7.52],"h0":[429,0,132,232,-16.48,-67.21],"h0+C":[1114,670,123,145,-14.06,-50.85],"h0+G":[1115,1241,114,56,-28.61,-46.91],"h0+V":[1239,670,123,145,-14.06,-50.85],"h0+B":[1364,670,82,33,-12.55,-7.52],"h1":[148,0,142,232,-17.39,-67.21],"h1+C":[981,670,131,145,-14.36,-51.45],"h1+G":[999,1241,114,60,-29.21,-47.52],"h1+V":[847,670,132,145,-14.67,-51.45],"h1+B":[1364,705,82,33,-12.55,-7.52],"h2":[0,0,146,232,-16.48,-67.21],"h2+C":[0,880,136,144,-14.06,-50.85],"h2+G":[1231,1241,114,56,-28.61,-46.91],"h2+V":[138,880,136,144,-14.06,-50.85],"h2+B":[1364,740,82,33,-12.55,-7.52],"h3":[292,0,135,232,-16.18,-67.21],"h3+C":[591,670,126,148,-13.76,-50.55],"h3+G":[875,820,115,52,-28.0,-46.3],"h3+V":[719,670,126,148,-13.76,-50.55],"h3+B":[1364,775,82,33,-12.55,-7.52],"d0":[1153,0,157,222,-24.97,-66.91],"d1":[0,234,157,222,-24.97,-66.91],"hand":[1397,820,27,32,-3.58,-5.03],"staff0":[125,458,79,210,-16.3,-34.12],"staffe0":[771,234,123,210,-22.06,-34.12],"staff1":[206,458,79,210,-16.3,-34.12],"staffe1":[896,234,123,210,-22.06,-34.12],"staff2":[287,458,79,210,-16.3,-34.12],"staffe2":[1021,234,123,210,-22.06,-34.12],"staff3":[368,458,79,210,-16.3,-34.12],"staffe3":[1146,234,123,210,-22.06,-34.12],"staff4":[449,458,79,210,-16.3,-34.12],"staffe4":[1271,234,123,210,-22.06,-34.12],"staff5":[530,458,79,210,-16.3,-34.12],"staffe5":[1312,0,123,210,-22.06,-34.12],"staff6":[611,458,79,210,-16.3,-34.12],"staffe6":[0,458,123,210,-22.06,-34.12],"star":[1405,1337,38,37,-5.82,-5.82],"stare":[699,820,53,53,-7.94,-7.94],"lens":[1273,1337,46,39,-6.73,-5.82],"cog":[1224,820,51,51,-7.64,-7.64],"sand":[362,1337,27,45,-4.0,-0.97],"magnet":[1236,1337,35,41,-5.21,-6.12]},"pin":{"w0":[-8.22,-39.44,-0.399,9.78,-64.92,12.66,-56.33,0.056,-8.75,-20.31,9.58,-21.31],"w1":[-8.96,-38.42,-0.4365,8.65,-63.33,11.57,-55.02,0.049,-8.27,-20.85,10.06,-21.68],"w2":[-10.2,-38.09,-0.3969,8.69,-62.12,11.11,-53.87,0.107,-9.38,-21.87,8.97,-22.24],"w3":[-8.88,-38.09,-0.3171,12.05,-61.83,13.78,-53.3,0.188,-9.31,-22.11,9.04,-21.83],"w4":[-6.67,-33.39,-0.2507,15.95,-57.74,17.22,-48.83,0.242,-8.94,-17.06,9.39,-16.14],"w5":[-5.96,-38.19,-0.2343,16.99,-63.53,18.3,-54.46,0.239,-9.26,-21.82,9.04,-20.43],"w6":[-6.57,-39.26,-0.255,15.26,-65.03,16.92,-56.12,0.198,-9.29,-23.43,9.0,-21.88],"w7":[-7.13,-38.9,-0.2645,13.53,-64.05,15.43,-55.46,0.168,-8.39,-23.92,9.91,-22.54],"w8":[-9.1,-38.54,-0.2401,11.44,-62.63,13.28,-54.23,0.174,-9.39,-23.74,8.94,-22.82],"w9":[-8.86,-39.15,-0.2145,12.07,-62.88,13.8,-54.35,0.188,-9.29,-23.16,9.06,-22.88],"w10":[-7.45,-36.1,-0.2332,13.31,-60.45,15.2,-51.65,0.171,-8.68,-18.14,9.67,-18.5],"w11":[-7.3,-40.64,-0.3086,12.24,-65.86,14.63,-57.01,0.115,-8.79,-21.28,9.54,-22.11],"i0":[-14.27,-33.56,0.0141,0.78,-65.16,4.03,-56.88,0.011,-9.01,-20.46,9.16,-23.05],"i1":[-14.27,-33.99,-0.0103,0.25,-65.91,3.68,-57.65,-0.011,-9.01,-20.46,9.16,-23.05],"i2":[-14.27,-33.62,-0.0141,0.27,-65.34,3.69,-57.12,-0.011,-9.01,-20.46,9.16,-23.05],"i3":[-14.27,-33.19,0.0103,0.8,-64.59,4.04,-56.35,0.011,-9.01,-20.46,9.16,-23.05],"h0":[-9.26,-43.18,-0.1047,-2.8,-66.65,1.65,-58.79,-0.14,-9.01,-20.46,9.16,-23.05],"h1":[-9.28,-43.42,-0.1578,-5.18,-66.62,-0.19,-59.09,-0.21,-9.01,-20.46,9.16,-23.05],"h2":[-9.26,-43.18,-0.1047,-2.8,-66.65,1.65,-58.79,-0.14,-9.01,-20.46,9.16,-23.05],"h3":[-9.21,-42.91,-0.0517,-0.41,-66.55,3.49,-58.4,-0.069,-9.01,-20.46,9.16,-23.05]}},"big":{"src":"assets/figures/pio-big.webp","k":0.15152,"f":{"i0":[348,0,343,458,-29.82,-67.06],"i1":[0,0,346,461,-29.67,-67.52],"i2":[0,463,350,457,-29.67,-66.91],"b5":[0,922,66,30,-4.06,-51.15],"i3":[352,463,345,454,-29.82,-66.45],"d0":[699,463,305,434,-24.21,-66.15],"d1":[693,0,305,434,-24.21,-66.15]}}},
-  "daol":{"play":{"src":"assets/figures/daol-play.webp","k":0.30303,"f":{"w0":[0,237,158,231,-22.24,-70.55],"w0+G":[473,924,106,42,-19.21,-47.52],"w0+V":[594,775,98,57,-9.21,-41.45],"w0+B":[687,924,86,42,-14.67,-13.88],"w1":[556,237,152,227,-20.42,-68.73],"w1+G":[106,973,105,39,-19.21,-46.0],"w1+V":[694,775,96,56,-8.61,-40.85],"w1+B":[330,775,58,60,-7.7,-18.42],"w2":[415,470,142,223,-20.73,-67.52],"w2+G":[368,973,105,38,-20.12,-45.7],"w2+V":[390,775,88,59,-9.21,-40.55],"w2+B":[343,840,61,21,-8.61,-6.91],"w3":[280,470,133,224,-22.24,-67.82],"w3+G":[812,924,104,40,-19.21,-46.91],"w3+V":[828,698,76,65,-8.91,-40.55],"w3+B":[747,973,85,28,-13.15,-8.73],"w4":[0,470,143,226,-23.15,-66.0],"w4+G":[259,924,104,44,-17.7,-45.09],"w4+V":[530,698,68,69,-8.0,-37.52],"w4+B":[475,973,101,34,-17.09,-8.42],"w5":[275,237,145,230,-23.15,-70.85],"w5+G":[956,868,104,47,-17.39,-49.33],"w5+V":[600,698,68,68,-7.7,-41.45],"w5+B":[105,924,123,45,-21.33,-15.39],"w6":[476,0,141,233,-22.85,-70.85],"w6+G":[967,188,105,44,-18.0,-49.33],"w6+V":[758,698,68,66,-8.0,-42.06],"w6+B":[480,775,112,58,-21.03,-18.12],"w7":[422,237,132,229,-20.73,-69.33],"w7+G":[918,924,104,40,-18.0,-47.82],"w7+V":[984,698,68,64,-8.0,-41.45],"w7+B":[82,868,83,53,-17.09,-16.3],"w8":[559,470,129,223,-21.03,-67.52],"w8+G":[213,973,105,39,-19.52,-46.61],"w8+V":[260,775,68,63,-8.91,-40.55],"w8+B":[675,973,70,31,-12.24,-9.94],"w9":[145,470,133,225,-22.24,-68.12],"w9+G":[0,973,104,40,-19.21,-46.91],"w9+V":[906,698,76,65,-8.91,-40.55],"w9+B":[164,840,70,25,-8.61,-7.82],"w10":[869,237,149,226,-22.85,-66.91],"w10+G":[581,924,104,42,-18.3,-45.09],"w10+V":[670,698,86,67,-8.3,-38.42],"w10+B":[236,840,84,24,-11.33,-6.0],"w11":[710,237,157,226,-22.85,-71.45],"w11+G":[365,924,106,43,-18.61,-48.73],"w11+V":[164,775,94,63,-8.91,-42.06],"w11+B":[578,973,95,32,-14.97,-12.97],"i0":[736,0,114,233,-18.0,-68.73],"i0+G":[431,868,103,48,-23.15,-43.27],"i0+V":[959,775,80,54,-11.03,-39.64],"i0+B":[992,973,49,27,-7.7,-6.61],"i1":[121,0,115,235,-17.7,-69.33],"i1+G":[326,868,103,49,-23.15,-43.88],"i1+V":[792,775,82,54,-11.33,-39.94],"i1+B":[1043,973,49,27,-7.7,-6.61],"i2":[619,0,115,233,-17.7,-68.73],"i2+G":[536,868,103,48,-23.15,-43.27],"i2+V":[876,775,81,54,-11.03,-39.64],"i2+B":[888,973,50,27,-7.7,-6.61],"b5":[690,677,36,15,-2.24,-49.03],"i3":[852,0,113,232,-17.7,-68.42],"i3+G":[641,868,103,48,-23.15,-42.97],"i3+V":[0,868,80,54,-11.03,-39.33],"i3+B":[1020,425,49,27,-7.7,-6.61],"h0":[238,0,118,234,-18.61,-69.03],"h0+G":[746,868,103,48,-23.15,-43.58],"h0+V":[253,698,90,73,-11.33,-49.03],"h0+B":[940,973,50,27,-8.0,-6.61],"h1":[160,237,113,231,-18.0,-68.12],"h1+G":[220,868,104,50,-23.76,-43.88],"h1+V":[164,698,87,75,-11.33,-49.64],"h1+B":[1024,924,49,27,-7.7,-6.61],"h2":[358,0,116,234,-18.0,-69.03],"h2+G":[851,868,103,48,-23.15,-43.58],"h2+V":[345,698,90,73,-11.33,-49.03],"h2+B":[834,973,52,27,-7.7,-6.61],"h3":[0,0,119,235,-18.3,-69.33],"h3+G":[0,924,103,47,-22.85,-43.88],"h3+V":[437,698,91,71,-11.03,-48.42],"h3+B":[1041,775,49,27,-7.7,-6.61],"d0":[690,470,146,205,-18.91,-56.3],"d1":[838,470,146,205,-18.91,-56.3],"hand":[322,840,19,22,-2.97,-3.82],"staff0":[986,470,38,186,-4.48,-33.52],"staff1":[1026,470,38,186,-4.48,-33.52],"staff2":[1020,237,38,186,-4.48,-33.52],"staff3":[1060,237,38,186,-4.48,-33.52],"staff4":[967,0,38,186,-4.48,-33.52],"staff5":[1007,0,38,186,-4.48,-33.52],"staff6":[1047,0,38,186,-4.48,-33.52],"halo":[0,698,162,168,-24.61,-25.52],"lens":[320,973,46,39,-6.73,-5.82],"cog":[167,868,51,51,-7.64,-7.64],"sand":[230,924,27,45,-4.0,-0.97],"magnet":[775,924,35,41,-5.21,-6.12]},"pin":{"w0":[22.09,-25.97,0.5659,6.35,-51.29,9.92,-55.97,0.035,-15.15,-30.84,8.41,-24.11],"w1":[21.96,-25.68,0.5364,6.0,-49.97,9.56,-54.34,0.036,-14.06,-27.26,8.96,-24.04],"w2":[18.8,-23.51,0.5452,5.46,-48.89,9.26,-52.87,0.091,-14.66,-26.24,8.05,-24.04],"w3":[14.29,-20.29,0.5941,6.74,-48.56,10.81,-52.37,0.157,-15.56,-28.28,7.83,-23.53],"w4":[9.14,-15.13,0.6723,8.66,-45.8,12.89,-49.78,0.191,-15.24,-28.66,7.95,-19.59],"w5":[5.07,-19.03,0.746,9.2,-50.25,13.41,-54.49,0.179,-14.85,-34.17,7.66,-22.97],"w6":[4.08,-20.37,0.7824,8.39,-50.89,12.43,-55.17,0.142,-15.13,-32.81,7.6,-23.64],"w7":[6.67,-20.44,0.7794,7.83,-49.84,11.78,-53.87,0.125,-14.19,-29.03,8.43,-23.75],"w8":[9.8,-20.09,0.7521,6.52,-48.58,10.52,-52.36,0.141,-14.75,-27.02,7.81,-23.63],"w9":[14.29,-20.32,0.7118,6.74,-48.59,10.81,-52.4,0.157,-15.56,-28.31,7.83,-23.56],"w10":[18.69,-18.92,0.6666,7.67,-47.03,11.69,-51.23,0.138,-15.29,-28.67,8.34,-20.82],"w11":[21.22,-24.52,0.6165,7.43,-51.59,11.24,-56.2,0.085,-15.07,-33.4,8.36,-24.28],"i0":[13.0,-22.31,0.001,1.12,-50.04,4.57,-54.6,0.011,-13.21,-20.64,8.44,-24.44],"i1":[13.43,-22.66,-0.0087,0.91,-50.6,4.26,-55.26,-0.011,-12.98,-20.56,8.44,-24.44],"i2":[13.37,-22.44,-0.001,0.91,-50.18,4.27,-54.82,-0.011,-12.86,-20.25,8.44,-24.44],"i3":[12.94,-22.09,0.0087,1.12,-49.62,4.58,-54.16,0.011,-13.09,-20.33,8.44,-24.44],"h0":[13.68,-51.51,0.0349,-0.13,-51.0,2.7,-56.08,-0.122,-13.74,-21.45,8.44,-24.44],"h1":[12.84,-52.12,-0.1054,-1.26,-51.06,1.21,-56.33,-0.193,-12.53,-20.04,8.44,-24.44],"h2":[13.68,-51.51,0.0349,-0.13,-51.0,2.7,-56.08,-0.122,-12.27,-19.82,8.44,-24.44],"h3":[14.5,-50.87,0.1752,1.01,-50.87,4.18,-55.74,-0.052,-13.5,-21.19,8.44,-24.44]}},"big":{"src":"assets/figures/daol-big.webp","k":0.15152,"f":{"i0":[244,0,241,434,-17.24,-64.64],"i1":[0,0,242,437,-17.09,-65.09],"i2":[487,0,241,434,-16.94,-64.64],"b5":[242,817,64,24,-1.79,-47.82],"i3":[0,439,240,431,-17.09,-64.18],"d0":[242,439,282,376,-18.15,-51.91],"d1":[526,439,282,376,-18.15,-51.91]}}},
-  "dodam":{"play":{"src":"assets/figures/dodam-play.webp","k":0.30303,"f":{"w0":[1380,0,152,216,-17.7,-64.79],"w0+A":[0,808,145,135,-16.48,-41.45],"w0+V":[1103,1071,91,59,-7.09,-41.45],"w0+B":[1462,651,96,70,-16.48,-21.76],"w1":[277,228,135,214,-12.85,-63.27],"w1+A":[983,651,129,137,-11.64,-40.85],"w1+V":[78,1143,87,55,-6.18,-40.85],"w1+B":[1478,945,60,75,-11.64,-22.06],"w2":[676,228,124,209,-12.24,-62.06],"w2+A":[147,808,118,135,-11.33,-40.55],"w2+V":[1473,808,81,56,-6.79,-40.55],"w2+B":[365,1143,36,54,-11.33,-16.0],"w3":[1211,228,134,207,-17.39,-61.76],"w3+A":[687,808,127,133,-16.48,-39.94],"w3+V":[870,1071,76,61,-6.48,-39.94],"w3+B":[778,1143,75,49,-16.48,-14.48],"w4":[0,446,163,203,-24.06,-56.91],"w4+A":[1101,808,130,126,-22.55,-34.79],"w4+V":[789,1071,79,62,-6.48,-34.48],"w4+B":[855,1143,124,46,-22.55,-10.24],"w5":[913,228,178,208,-27.39,-62.67],"w5+A":[816,808,147,127,-26.18,-39.33],"w5+V":[1196,1071,80,59,-6.48,-39.33],"w5+B":[310,1071,147,65,-26.18,-20.55],"w6":[1050,0,163,217,-24.06,-64.18],"w6+A":[1114,651,128,137,-23.15,-41.15],"w6+V":[1429,1071,82,56,-6.48,-41.15],"w6+B":[840,945,125,84,-23.15,-25.09],"w7":[132,228,143,214,-18.91,-63.27],"w7+A":[1244,651,111,137,-17.7,-41.15],"w7+V":[0,1143,76,56,-5.58,-41.15],"w7+B":[749,945,89,86,-17.7,-25.7],"w8":[414,228,129,209,-16.18,-62.06],"w8+A":[377,808,107,135,-14.97,-40.55],"w8+V":[1356,1071,71,58,-6.48,-40.55],"w8+B":[98,1071,62,69,-14.97,-20.55],"w9":[1093,228,116,208,-11.94,-62.06],"w9+A":[577,808,108,134,-10.73,-40.24],"w9+V":[948,1071,76,61,-6.48,-40.24],"w9+B":[738,1143,38,51,-10.73,-15.09],"w10":[330,446,141,203,-17.09,-59.33],"w10+A":[965,808,134,126,-15.58,-36.61],"w10+V":[1462,723,83,63,-6.79,-36.61],"w10+B":[1136,1143,88,41,-15.58,-10.55],"w11":[1347,228,158,205,-20.12,-64.79],"w11+A":[0,945,152,124,-18.91,-41.15],"w11+V":[700,1071,87,62,-6.79,-41.15],"w11+B":[249,1143,114,54,-19.21,-19.94],"i0":[744,0,102,221,-14.36,-64.18],"i0+A":[578,651,91,144,-11.33,-41.15],"i0+V":[523,1143,79,53,-7.7,-41.45],"i0+B":[1332,603,81,33,-11.33,-7.52],"i1":[532,0,104,224,-14.67,-65.09],"i1+A":[390,651,92,146,-11.33,-41.76],"i1+V":[167,1143,80,55,-7.7,-42.06],"i1+B":[1415,603,81,33,-11.33,-7.52],"i2":[638,0,104,222,-14.67,-64.48],"i2+A":[484,651,92,145,-11.33,-41.45],"i2+V":[441,1143,80,53,-7.7,-41.45],"i2+B":[777,1033,81,33,-11.33,-7.52],"b5":[1498,603,38,16,-4.06,-48.73],"i3":[946,0,102,220,-14.36,-63.88],"i3+A":[757,651,91,143,-11.33,-40.85],"i3+V":[604,1143,79,51,-7.7,-40.85],"i3+B":[860,1033,81,33,-11.33,-7.52],"h0":[0,0,130,226,-16.48,-65.7],"h0+A":[731,446,122,200,-14.67,-58.12],"h0+V":[1188,945,94,80,-11.64,-49.64],"h0+B":[943,1033,81,33,-11.33,-7.52],"h1":[264,0,129,226,-16.79,-65.7],"h1+A":[610,446,119,202,-14.36,-58.73],"h1+V":[1094,945,92,82,-11.64,-50.24],"h1+B":[1026,1033,81,33,-11.33,-7.52],"h2":[132,0,130,226,-16.48,-65.7],"h2+A":[855,446,122,200,-14.67,-58.12],"h2+V":[1284,945,94,80,-11.64,-49.64],"h2+B":[1109,1033,81,33,-11.33,-7.52],"h3":[395,0,135,225,-17.09,-65.39],"h3+A":[979,446,129,197,-15.88,-57.21],"h3+V":[1380,945,96,78,-11.64,-49.03],"h3+B":[1192,1033,81,33,-11.33,-7.52],"s0":[0,228,130,216,-17.7,-64.79],"s0+A":[267,808,108,135,-16.48,-41.45],"s0+V":[540,1071,78,65,-7.09,-41.45],"s0+B":[0,1071,96,70,-16.48,-21.76],"s1":[802,228,109,209,-12.24,-62.06],"s1+A":[486,808,89,135,-11.33,-40.55],"s1+V":[1278,1071,76,58,-7.39,-40.55],"s1+B":[403,1143,36,54,-11.33,-16.0],"s2":[165,446,163,203,-24.06,-56.91],"s2+A":[1233,808,130,126,-22.55,-34.79],"s2+V":[459,1071,79,65,-6.48,-34.79],"s2+B":[981,1143,124,46,-22.55,-10.24],"s3":[1215,0,163,217,-24.06,-64.18],"s3+A":[850,651,131,138,-23.15,-41.45],"s3+V":[226,1071,82,66,-6.48,-41.45],"s3+B":[967,945,125,84,-23.15,-25.09],"s4":[545,228,129,209,-16.18,-62.06],"s4+A":[1357,651,103,136,-14.97,-40.85],"s4+V":[1026,1071,75,61,-6.48,-40.85],"s4+B":[162,1071,62,69,-14.97,-20.55],"s5":[473,446,135,203,-17.09,-59.33],"s5+A":[1365,808,106,126,-15.58,-36.61],"s5+V":[620,1071,78,63,-6.79,-36.61],"s5+B":[1226,1143,88,41,-15.58,-10.55],"t0":[848,0,96,221,-14.36,-64.18],"t0+A":[671,651,84,144,-11.33,-41.15],"t0+V":[1473,866,79,56,-9.82,-41.45],"t0+B":[1275,1033,81,33,-11.33,-7.52],"d0":[1110,446,109,190,-11.33,-56.61],"d1":[1221,446,109,190,-11.33,-56.61],"hand":[749,1033,26,35,-5.09,-5.33],"staff0":[154,945,83,123,-15.7,-19.88],"swing0":[1332,446,76,155,-11.45,-38.97],"staff1":[239,945,83,123,-15.7,-19.88],"swing1":[1410,446,76,155,-11.45,-38.97],"staff2":[324,945,83,123,-15.7,-19.88],"swing2":[0,651,76,155,-11.45,-38.97],"staff3":[409,945,83,123,-15.7,-19.88],"swing3":[78,651,76,155,-11.45,-38.97],"staff4":[494,945,83,123,-15.7,-19.88],"swing4":[156,651,76,155,-11.45,-38.97],"staff5":[579,945,83,123,-15.7,-19.88],"swing5":[234,651,76,155,-11.45,-38.97],"staff6":[664,945,83,123,-15.7,-19.88],"swing6":[312,651,76,155,-11.45,-38.97],"lens":[1353,1143,46,39,-6.73,-5.82],"cog":[685,1143,51,51,-7.64,-7.64],"sand":[1107,1143,27,45,-4.0,-0.97],"magnet":[1316,1143,35,41,-5.21,-6.12]},"pin":{"w0":[-4.75,-37.23,-0.2033,9.59,-63.96,11.78,-54.91,0.073,-9.67,-22.82,9.41,-23.04],"w1":[-4.82,-36.48,-0.2433,9.09,-62.51,11.34,-53.78,0.066,-8.91,-23.27,10.17,-23.31],"w2":[-5.7,-36.07,-0.1899,9.45,-61.13,11.18,-52.52,0.124,-9.77,-23.97,9.3,-23.53],"w3":[-4.52,-35.73,-0.094,12.59,-60.26,13.6,-51.42,0.205,-9.61,-23.73,9.44,-22.62],"w4":[-2.96,-30.93,-0.0252,15.53,-55.54,16.05,-46.32,0.259,-9.69,-18.27,9.3,-16.5],"w5":[-2.1,-36.33,-0.0227,16.28,-61.21,16.82,-51.82,0.257,-10.02,-23.06,8.93,-20.81],"w6":[-2.41,-38.11,-0.0594,14.76,-63.02,15.68,-53.76,0.216,-10.03,-24.96,8.89,-22.53],"w7":[-2.56,-37.6,-0.0712,13.71,-62.09,14.89,-53.16,0.186,-8.9,-25.31,10.05,-23.05],"w8":[-4.34,-36.46,-0.0331,12.13,-60.58,13.25,-51.87,0.191,-9.64,-24.85,9.35,-23.08],"w9":[-4.52,-36.01,0.0086,12.59,-60.55,13.6,-51.71,0.205,-9.61,-24.02,9.44,-22.91],"w10":[-4.1,-32.51,-0.0076,13.02,-58.15,14.18,-49.0,0.189,-9.54,-19.22,9.53,-18.77],"w11":[-4.13,-37.38,-0.0968,11.8,-63.98,13.47,-54.72,0.133,-9.7,-22.94,9.38,-22.98],"i0":[-9.13,-32.29,0.0169,1.71,-63.41,4.45,-54.72,0.011,-10.0,-21.59,8.99,-23.48],"i1":[-9.13,-32.69,-0.0123,1.17,-64.06,4.1,-55.38,-0.011,-10.0,-21.59,8.99,-23.48],"i2":[-9.13,-32.35,-0.0169,1.19,-63.55,4.11,-54.92,-0.011,-10.0,-21.59,8.99,-23.48],"i3":[-9.13,-31.95,0.0123,1.73,-62.91,4.46,-54.26,0.011,-10.0,-21.59,8.99,-23.48],"h0":[-9.4,-55.76,0.4189,-1.11,-64.64,2.61,-56.15,-0.105,-10.0,-21.59,8.99,-23.48],"h1":[-8.7,-56.06,0.3049,-3.0,-64.69,1.23,-56.44,-0.166,-10.0,-21.59,8.99,-23.48],"h2":[-9.4,-55.76,0.4189,-1.11,-64.64,2.61,-56.15,-0.105,-10.0,-21.59,8.99,-23.48],"h3":[-10.08,-55.38,0.5328,0.79,-64.49,3.99,-55.79,-0.043,-10.0,-21.59,8.99,-23.48],"s0":[-4.75,-37.23,-0.2033,9.59,-63.96,11.78,-54.91,0.073,-9.67,-22.82,9.41,-23.04],"s1":[-5.7,-36.07,-0.1899,9.45,-61.13,11.18,-52.52,0.124,-9.77,-23.97,9.3,-23.53],"s2":[-2.96,-30.93,-0.0252,15.53,-55.54,16.05,-46.32,0.259,-9.69,-18.27,9.3,-16.5],"s3":[-2.41,-38.11,-0.0594,14.76,-63.02,15.68,-53.76,0.216,-10.03,-24.96,8.89,-22.53],"s4":[-4.34,-36.46,-0.0331,12.13,-60.58,13.25,-51.87,0.191,-9.64,-24.85,9.35,-23.08],"s5":[-4.1,-32.51,-0.0076,13.02,-58.15,14.18,-49.0,0.189,-9.54,-19.22,9.53,-18.77],"t0":[-9.13,-32.29,0.0169,1.71,-63.41,4.45,-54.72,0.011,-10.0,-21.59,8.99,-23.48]}},"big":{"src":"assets/figures/dodam-big.webp","k":0.15152,"f":{"i0":[0,419,263,412,-23.91,-60.39],"i1":[0,0,268,417,-24.36,-61.15],"i2":[270,0,268,413,-24.36,-60.55],"b5":[530,770,67,27,-3.45,-47.52],"i3":[265,419,263,409,-24.06,-59.94],"d0":[530,419,194,349,-10.58,-52.67],"d1":[540,0,194,349,-10.58,-52.67]}}},
+  "pio":{"play":{"src":"assets/figures/pio-play.webp","k":0.30303,"f":{"w0":[319,234,153,218,-21.03,-66.0],"w0+C":[0,1026,147,108,-20.12,-47.21],"w0+G":[120,1337,119,45,-21.03,-48.73],"w0+V":[149,1026,147,108,-20.12,-47.21],"w0+B":[764,1241,89,67,-15.27,-20.85],"w1":[474,234,150,215,-20.12,-64.48],"w1+C":[1252,1136,144,95,-19.21,-46.0],"w1+G":[512,1337,119,43,-21.94,-47.21],"w1+V":[296,1241,144,94,-19.21,-45.7],"w1+B":[651,1241,53,71,-10.73,-21.15],"w2":[692,458,152,209,-22.55,-63.27],"w2+C":[0,1241,146,94,-21.33,-45.39],"w2+G":[1116,1337,118,41,-22.85,-47.52],"w2+V":[148,1241,146,94,-21.33,-45.39],"w2+B":[1398,1136,34,27,-11.94,-8.42],"w3":[145,670,142,208,-21.33,-63.27],"w3+C":[138,1136,137,100,-20.12,-44.79],"w3+G":[633,1337,119,43,-21.33,-49.33],"w3+V":[277,1136,137,100,-20.12,-44.79],"w3+B":[1352,617,74,48,-17.09,-15.09],"w4":[431,670,158,203,-22.85,-59.33],"w4+C":[1111,1026,124,105,-15.88,-39.33],"w4+G":[1277,820,118,50,-18.61,-46.3],"w4+V":[1237,1026,124,105,-15.88,-39.33],"w4+B":[875,1337,119,42,-21.94,-10.85],"w5":[1140,458,172,208,-26.18,-64.79],"w5+C":[298,1026,127,108,-16.18,-44.48],"w5+G":[1314,458,118,54,-17.39,-52.06],"w5+V":[427,1026,127,108,-16.18,-44.48],"w5+B":[855,1241,142,64,-25.27,-21.45],"w6":[159,234,158,218,-23.15,-66.3],"w6+C":[973,1026,136,105,-19.52,-46.61],"w6+G":[754,820,119,52,-18.61,-52.97],"w6+V":[0,1136,136,103,-19.52,-46.0],"w6+B":[442,1241,120,82,-21.94,-25.7],"w7":[626,234,143,214,-20.12,-65.39],"w7+C":[972,1136,138,97,-18.91,-46.3],"w7+G":[0,1337,118,46,-19.52,-51.45],"w7+V":[1112,1136,138,96,-18.91,-46.0],"w7+B":[564,1241,85,81,-17.09,-25.7],"w8":[0,670,143,208,-22.24,-63.88],"w8+C":[694,1136,137,98,-21.03,-45.7],"w8+G":[996,1337,118,42,-21.64,-50.24],"w8+V":[833,1136,137,98,-21.03,-45.7],"w8+B":[706,1241,56,69,-14.36,-22.36],"w9":[995,458,143,209,-21.33,-64.18],"w9+C":[416,1136,137,100,-20.12,-45.7],"w9+G":[754,1337,119,43,-21.33,-50.24],"w9+V":[555,1136,137,100,-20.12,-45.7],"w9+B":[1314,617,36,49,-11.33,-16.3],"w10":[289,670,140,205,-17.7,-61.76],"w10+C":[699,1026,135,106,-16.48,-42.36],"w10+G":[241,1337,119,45,-19.82,-46.91],"w10+V":[836,1026,135,106,-16.48,-42.36],"w10+B":[1321,1337,82,37,-14.97,-11.15],"w11":[846,458,147,209,-18.91,-66.91],"w11+C":[1229,880,141,110,-18.0,-47.82],"w11+G":[391,1337,119,44,-19.82,-50.55],"w11+V":[556,1026,141,106,-18.0,-46.61],"w11+B":[591,820,106,53,-18.0,-19.94],"i0":[861,0,143,228,-20.73,-66.0],"i0+C":[995,880,115,137,-12.55,-48.12],"i0+G":[1314,514,114,50,-28.61,-44.48],"i0+V":[1112,880,115,137,-12.55,-48.12],"i0+B":[1347,1241,82,33,-12.55,-7.52],"i1":[563,0,146,231,-20.73,-66.91],"i1+C":[276,880,118,144,-12.55,-50.24],"i1+G":[992,820,114,51,-28.61,-45.09],"i1+V":[638,880,117,143,-12.55,-49.94],"i1+B":[1363,1026,82,33,-12.55,-7.52],"i2":[711,0,148,229,-20.73,-66.3],"i2+C":[396,880,119,143,-12.55,-49.64],"i2+G":[1108,820,114,51,-28.61,-44.79],"i2+V":[517,880,119,143,-12.55,-49.64],"i2+B":[1363,1061,82,33,-12.55,-7.52],"b5":[1347,1276,38,19,-4.67,-52.67],"i3":[1006,0,145,226,-20.73,-65.39],"i3+C":[757,880,117,137,-12.55,-47.52],"i3+G":[1314,566,114,49,-28.61,-43.88],"i3+V":[876,880,117,137,-12.55,-47.52],"i3+B":[1363,1096,82,33,-12.55,-7.52],"h0":[429,0,132,232,-16.48,-67.21],"h0+C":[1114,670,123,145,-14.06,-50.85],"h0+G":[1115,1241,114,56,-28.61,-46.91],"h0+V":[1239,670,123,145,-14.06,-50.85],"h0+B":[1364,670,82,33,-12.55,-7.52],"h1":[148,0,142,232,-17.39,-67.21],"h1+C":[981,670,131,145,-14.36,-51.45],"h1+G":[999,1241,114,60,-29.21,-47.52],"h1+V":[847,670,132,145,-14.67,-51.45],"h1+B":[1364,705,82,33,-12.55,-7.52],"h2":[0,0,146,232,-16.48,-67.21],"h2+C":[0,880,136,144,-14.06,-50.85],"h2+G":[1231,1241,114,56,-28.61,-46.91],"h2+V":[138,880,136,144,-14.06,-50.85],"h2+B":[1364,740,82,33,-12.55,-7.52],"h3":[292,0,135,232,-16.18,-67.21],"h3+C":[591,670,126,148,-13.76,-50.55],"h3+G":[875,820,115,52,-28.0,-46.3],"h3+V":[719,670,126,148,-13.76,-50.55],"h3+B":[1364,775,82,33,-12.55,-7.52],"d0":[1153,0,157,222,-24.97,-66.91],"d1":[0,234,157,222,-24.97,-66.91],"hand":[1397,820,27,32,-3.58,-5.03],"staff0":[125,458,79,210,-16.3,-34.12],"staffe0":[771,234,123,210,-22.06,-34.12],"staff1":[206,458,79,210,-16.3,-34.12],"staffe1":[896,234,123,210,-22.06,-34.12],"staff2":[287,458,79,210,-16.3,-34.12],"staffe2":[1021,234,123,210,-22.06,-34.12],"staff3":[368,458,79,210,-16.3,-34.12],"staffe3":[1146,234,123,210,-22.06,-34.12],"staff4":[449,458,79,210,-16.3,-34.12],"staffe4":[1271,234,123,210,-22.06,-34.12],"staff5":[530,458,79,210,-16.3,-34.12],"staffe5":[1312,0,123,210,-22.06,-34.12],"staff6":[611,458,79,210,-16.3,-34.12],"staffe6":[0,458,123,210,-22.06,-34.12],"star":[1405,1337,38,37,-5.82,-5.82],"stare":[699,820,53,53,-7.94,-7.94],"lens":[1273,1337,46,39,-6.73,-5.82],"cog":[1224,820,51,51,-7.64,-7.64],"sand":[362,1337,27,45,-4.0,-0.97],"magnet":[1236,1337,35,41,-5.21,-6.12]},"pin":{"w0":[-8.22,-39.44,-0.399,9.78,-64.92,12.66,-56.33,0.056,-8.75,-20.31,9.58,-21.31],"w1":[-8.96,-38.42,-0.4365,8.65,-63.33,11.57,-55.02,0.049,-8.27,-20.85,10.06,-21.68],"w2":[-10.2,-38.09,-0.3969,8.69,-62.12,11.11,-53.87,0.107,-9.38,-21.87,8.97,-22.24],"w3":[-8.88,-38.09,-0.3171,12.05,-61.83,13.78,-53.3,0.188,-9.31,-22.11,9.04,-21.83],"w4":[-6.67,-33.39,-0.2507,15.95,-57.74,17.22,-48.83,0.242,-8.94,-17.06,9.39,-16.14],"w5":[-5.96,-38.19,-0.2343,16.99,-63.53,18.3,-54.46,0.239,-9.26,-21.82,9.04,-20.43],"w6":[-6.57,-39.26,-0.255,15.26,-65.03,16.92,-56.12,0.198,-9.29,-23.43,9.0,-21.88],"w7":[-7.13,-38.9,-0.2645,13.53,-64.05,15.43,-55.46,0.168,-8.39,-23.92,9.91,-22.54],"w8":[-9.1,-38.54,-0.2401,11.44,-62.63,13.28,-54.23,0.174,-9.39,-23.74,8.94,-22.82],"w9":[-8.86,-39.15,-0.2145,12.07,-62.88,13.8,-54.35,0.188,-9.29,-23.16,9.06,-22.88],"w10":[-7.45,-36.1,-0.2332,13.31,-60.45,15.2,-51.65,0.171,-8.68,-18.14,9.67,-18.5],"w11":[-7.3,-40.64,-0.3086,12.24,-65.86,14.63,-57.01,0.115,-8.79,-21.28,9.54,-22.11],"i0":[-14.27,-33.56,0.0141,0.78,-65.16,4.03,-56.88,0.011,-9.01,-20.46,9.16,-23.05],"i1":[-14.27,-33.99,-0.0103,0.25,-65.91,3.68,-57.65,-0.011,-9.01,-20.46,9.16,-23.05],"i2":[-14.27,-33.62,-0.0141,0.27,-65.34,3.69,-57.12,-0.011,-9.01,-20.46,9.16,-23.05],"i3":[-14.27,-33.19,0.0103,0.8,-64.59,4.04,-56.35,0.011,-9.01,-20.46,9.16,-23.05],"h0":[-9.26,-43.18,-0.1047,-2.8,-66.65,1.65,-58.79,-0.14,-9.01,-20.46,9.16,-23.05],"h1":[-9.28,-43.42,-0.1578,-5.18,-66.62,-0.19,-59.09,-0.21,-9.01,-20.46,9.16,-23.05],"h2":[-9.26,-43.18,-0.1047,-2.8,-66.65,1.65,-58.79,-0.14,-9.01,-20.46,9.16,-23.05],"h3":[-9.21,-42.91,-0.0517,-0.41,-66.55,3.49,-58.4,-0.069,-9.01,-20.46,9.16,-23.05]}},"big":{"src":"assets/figures/pio-big.webp","k":0.15152,"f":{"i0":[348,0,343,458,-29.82,-67.06],"i1":[0,0,346,461,-29.67,-67.52],"i2":[0,463,350,457,-29.67,-66.91],"b5":[0,922,66,30,-4.06,-51.15],"i3":[352,463,345,454,-29.82,-66.45],"d0":[699,463,305,434,-24.21,-66.15],"d1":[693,0,305,434,-24.21,-66.15]}},"act":{"src":"assets/figures/pio-act.webp","k":0.35714,"f":{"r0":[137,0,123,185,-21.21,-66.0],"r0+C":[638,647,119,88,-20.14,-47.07],"r0+G":[710,977,101,38,-21.21,-48.5],"r0+V":[794,740,119,85,-20.14,-46.0],"r0+B":[89,916,76,58,-15.5,-21.0],"r1":[481,0,122,182,-20.14,-64.21],"r1+C":[0,740,118,87,-19.07,-46.0],"r1+G":[103,1022,100,36,-21.93,-47.07],"r1+V":[120,740,118,86,-19.07,-45.64],"r1+B":[1035,740,46,60,-10.86,-21.0],"r2":[951,0,122,178,-22.64,-63.5],"r2+C":[915,740,118,85,-21.57,-45.64],"r2+G":[205,1022,99,36,-23.0,-47.79],"r2+V":[0,829,118,85,-21.57,-45.64],"r2+B":[611,510,29,24,-11.93,-8.5],"r3":[512,187,120,177,-21.57,-63.14],"r3+C":[468,740,111,86,-20.14,-44.93],"r3+G":[508,1022,98,36,-21.21,-49.21],"r3+V":[581,740,111,86,-20.14,-44.93],"r3+B":[247,977,63,41,-17.29,-14.93],"r4":[0,367,134,172,-23.0,-59.21],"r4+C":[210,647,105,90,-15.86,-39.57],"r4+G":[0,977,101,43,-18.71,-46.36],"r4+V":[317,647,105,90,-15.86,-39.57],"r4+B":[899,977,102,37,-21.93,-11.0],"r5":[364,187,146,177,-26.21,-64.93],"r5+C":[595,541,109,92,-16.21,-44.57],"r5+G":[745,916,101,46,-17.64,-52.07],"r5+V":[706,541,109,92,-16.21,-44.57],"r5+B":[337,916,122,55,-25.5,-21.71],"r6":[0,0,135,185,-23.36,-66.36],"r6+C":[759,647,116,88,-19.43,-46.0],"r6+G":[941,916,100,44,-18.36,-52.79],"r6+V":[877,647,116,88,-19.43,-46.0],"r6+B":[975,829,103,70,-22.29,-25.64],"r7":[710,0,122,181,-20.14,-65.29],"r7+C":[413,829,118,83,-19.07,-46.36],"r7+G":[402,977,100,39,-19.43,-51.36],"r7+V":[533,829,118,83,-19.07,-46.36],"r7+B":[1011,541,73,69,-17.29,-25.64],"r8":[0,187,121,178,-22.29,-64.21],"r8+C":[653,829,117,83,-21.21,-45.64],"r8+G":[306,1022,99,36,-21.57,-50.29],"r8+V":[772,829,117,83,-21.21,-45.64],"r8+B":[1007,367,48,59,-14.43,-22.07],"r9":[123,187,120,178,-21.21,-64.21],"r9+C":[240,740,112,86,-20.14,-46.0],"r9+G":[407,1022,99,36,-21.21,-50.29],"r9+V":[354,740,112,86,-20.14,-46.0],"r9+B":[1052,428,31,43,-11.57,-16.36],"r10":[862,187,114,174,-17.64,-61.71],"r10+C":[424,647,105,90,-16.57,-42.07],"r10+G":[504,977,100,39,-19.79,-47.07],"r10+V":[531,647,105,90,-16.57,-42.07],"r10+B":[784,1022,70,32,-14.79,-11.36],"r11":[245,187,117,178,-19.07,-67.07],"r11+C":[483,541,110,93,-18.0,-47.43],"r11+G":[606,977,102,38,-20.14,-50.64],"r11+V":[98,647,110,90,-18.0,-46.36],"r11+B":[848,916,91,45,-18.0,-19.93],"l0":[740,187,120,175,-23.71,-62.07],"l0+C":[715,367,96,112,-15.86,-46.36],"l0+G":[978,293,89,62,-33.71,-41.71],"l0+V":[0,647,96,91,-15.86,-46.36],"l0+B":[378,510,75,26,-10.14,-9.21],"l1":[834,0,115,180,-20.5,-63.86],"l1+C":[813,367,95,104,-14.07,-47.07],"l1+G":[167,916,92,56,-32.29,-42.79],"l1+V":[910,367,95,104,-14.07,-47.07],"l1+B":[856,1022,75,27,-10.14,-9.57],"l2":[369,0,110,183,-17.29,-64.93],"l2+C":[978,187,95,104,-12.64,-47.43],"l2+G":[647,916,96,48,-30.86,-43.14],"l2+V":[0,541,95,104,-12.64,-47.43],"l2+B":[933,1022,75,27,-10.14,-9.57],"l3":[262,0,105,184,-14.07,-65.64],"l3+C":[97,541,93,101,-10.86,-47.43],"l3+G":[103,977,97,43,-28.71,-43.86],"l3+V":[192,541,93,100,-10.86,-47.43],"l3+B":[1010,1022,75,27,-10.14,-9.57],"l4":[605,0,103,182,-11.93,-64.93],"l4+C":[287,541,96,96,-10.5,-47.07],"l4+G":[684,1022,98,34,-24.43,-44.57],"l4+V":[385,541,96,96,-10.5,-47.07],"l4+B":[455,510,76,25,-10.14,-9.21],"l5":[634,187,104,177,-11.93,-62.79],"l5+C":[694,740,98,86,-10.5,-43.86],"l5+G":[0,1022,101,37,-20.5,-47.79],"l5+V":[120,829,99,85,-10.5,-43.86],"l5+B":[517,485,77,23,-10.14,-8.14],"l6":[265,367,111,169,-11.21,-59.93],"l6+C":[221,829,94,84,-8.36,-41.36],"l6+G":[547,916,98,49,-15.14,-50.29],"l6+V":[317,829,94,84,-8.36,-41.36],"l6+B":[596,485,77,22,-10.14,-7.79],"l7":[378,367,137,141,-11.21,-49.93],"l7+C":[817,541,95,92,-3.71,-33.86],"l7+G":[891,829,82,78,-3.0,-51.0],"l7+V":[914,541,95,92,-3.71,-33.86],"l7+B":[1011,612,77,20,-10.14,-7.07],"x0":[136,367,127,169,-28.0,-59.93],"x0+C":[517,367,97,116,-18.0,-46.36],"x0+G":[995,647,85,69,-34.79,-41.36],"x0+V":[616,367,97,116,-18.0,-46.36],"x0+B":[533,510,76,25,-10.14,-8.86],"n0":[33,916,26,59,-5.21,-3.43],"f0":[61,916,26,59,-5.21,-3.43],"n1":[1057,367,31,59,-5.21,-3.43],"f1":[0,916,31,59,-5.21,-3.43],"n2":[261,916,36,56,-5.21,-3.43],"f2":[299,916,36,56,-5.21,-3.43],"n3":[461,916,41,50,-5.21,-3.43],"f3":[504,916,41,50,-5.21,-3.43],"n4":[1007,428,43,43,-5.21,-3.43],"f4":[202,977,43,43,-5.21,-3.43],"n5":[312,977,43,40,-5.21,-3.43],"f5":[357,977,43,40,-5.21,-3.43],"n6":[813,977,41,38,-5.21,-3.43],"f6":[856,977,41,38,-5.21,-3.43],"n7":[608,1022,36,36,-5.21,-3.43],"f7":[646,1022,36,36,-5.21,-3.43]},"pin":{"r0":[-0.24,-34.98,0.379,9.78,-64.92,12.66,-56.33,0.056,-8.75,-20.31,9.58,-21.31,14.78,-29.36,2.05,-30.72],"r1":[-0.67,-34.79,0.312,8.65,-63.33,11.57,-55.02,0.049,-8.27,-20.85,10.06,-21.68,14.61,-29.92,1.88,-30.79],"r2":[-1.81,-35.21,0.309,8.69,-62.12,11.11,-53.87,0.107,-9.38,-21.87,8.97,-22.24,13.43,-30.24,0.74,-31.29],"r3":[-0.65,-35.41,0.389,12.05,-61.83,13.78,-53.3,0.188,-9.31,-22.11,9.04,-21.83,14.17,-29.3,1.57,-31.26],"r4":[1.28,-30.57,0.502,15.95,-57.74,17.22,-48.83,0.242,-8.94,-17.06,9.39,-16.14,15.46,-23.09,3.03,-26.09],"r5":[1.78,-35.37,0.561,16.99,-63.53,18.3,-54.46,0.239,-9.26,-21.82,9.04,-20.43,15.62,-27.28,3.28,-30.74],"r6":[1.18,-36.77,0.521,15.26,-65.03,16.92,-56.12,0.198,-9.29,-23.43,9.0,-21.88,15.27,-29.12,2.85,-32.24],"r7":[0.84,-36.84,0.432,13.53,-64.05,15.43,-55.46,0.168,-8.39,-23.92,9.91,-22.54,15.42,-30.17,2.88,-32.57],"r8":[-0.91,-36.51,0.376,11.44,-62.63,13.28,-54.23,0.174,-9.39,-23.74,8.94,-22.82,13.95,-30.49,1.36,-32.42],"r9":[-0.63,-36.46,0.389,12.07,-62.88,13.8,-54.35,0.188,-9.29,-23.16,9.06,-22.88,14.19,-30.35,1.59,-32.31],"r10":[0.58,-32.33,0.431,13.31,-60.45,15.2,-51.65,0.171,-8.68,-18.14,9.67,-18.5,15.25,-25.86,2.63,-27.99],"r11":[0.53,-36.07,0.436,12.24,-65.86,14.63,-57.01,0.115,-8.79,-21.28,9.54,-22.11,15.25,-29.71,2.58,-31.65],"l0":[-10.42,-29.7,-0.311,-11.19,-61.46,-6.37,-54.09,-0.188,-10.01,-17.38,7.79,-21.86,4.78,-34.8,-6.0,-27.96],"l1":[-8.89,-31.39,-0.206,-7.28,-63.04,-2.94,-55.34,-0.125,-9.68,-18.41,8.27,-22.25,6.76,-34.84,-4.68,-29.18],"l2":[-7.31,-32.75,-0.103,-3.4,-64.11,0.45,-56.12,-0.063,-9.35,-19.25,8.72,-22.47,8.62,-34.56,-3.35,-30.1],"l3":[-5.65,-33.74,-0.0,0.53,-64.64,3.86,-56.39,-0.0,-9.01,-19.85,9.16,-22.44,10.38,-33.89,-1.98,-30.69],"l4":[-2.69,-34.26,0.195,7.34,-63.65,9.76,-55.12,0.109,-8.67,-20.18,9.63,-21.52,13.07,-31.29,0.32,-30.56],"l5":[0.38,-34.02,0.389,13.92,-61.42,15.41,-52.7,0.216,-8.29,-20.28,10.06,-20.35,15.25,-28.04,2.61,-29.82],"l6":[3.53,-33.07,0.588,20.29,-57.97,20.81,-49.15,0.326,-7.86,-20.21,10.45,-18.97,16.9,-24.23,4.88,-28.52],"l7":[9.94,-28.68,1.029,32.09,-46.88,30.47,-38.22,0.571,-6.73,-19.6,11.16,-15.51,18.2,-14.94,9.22,-24.0],"x0":[-11.67,-28.01,-0.403,-18.12,-58.57,-11.84,-52.43,-0.401,-10.29,-16.37,7.36,-21.41,2.98,-34.51,-7.11,-26.7],"n0":[0.0,15.14],"n1":[2.84,14.59],"n2":[5.26,13.01],"n3":[6.91,10.65],"n4":[7.56,7.83],"n5":[7.11,4.98],"n6":[5.8,2.7],"n7":[4.01,1.15]}}},
+  "daol":{"play":{"src":"assets/figures/daol-play.webp","k":0.30303,"f":{"w0":[0,237,158,231,-22.24,-70.55],"w0+G":[473,924,106,42,-19.21,-47.52],"w0+V":[594,775,98,57,-9.21,-41.45],"w0+B":[687,924,86,42,-14.67,-13.88],"w1":[556,237,152,227,-20.42,-68.73],"w1+G":[106,973,105,39,-19.21,-46.0],"w1+V":[694,775,96,56,-8.61,-40.85],"w1+B":[330,775,58,60,-7.7,-18.42],"w2":[415,470,142,223,-20.73,-67.52],"w2+G":[368,973,105,38,-20.12,-45.7],"w2+V":[390,775,88,59,-9.21,-40.55],"w2+B":[343,840,61,21,-8.61,-6.91],"w3":[280,470,133,224,-22.24,-67.82],"w3+G":[812,924,104,40,-19.21,-46.91],"w3+V":[828,698,76,65,-8.91,-40.55],"w3+B":[747,973,85,28,-13.15,-8.73],"w4":[0,470,143,226,-23.15,-66.0],"w4+G":[259,924,104,44,-17.7,-45.09],"w4+V":[530,698,68,69,-8.0,-37.52],"w4+B":[475,973,101,34,-17.09,-8.42],"w5":[275,237,145,230,-23.15,-70.85],"w5+G":[956,868,104,47,-17.39,-49.33],"w5+V":[600,698,68,68,-7.7,-41.45],"w5+B":[105,924,123,45,-21.33,-15.39],"w6":[476,0,141,233,-22.85,-70.85],"w6+G":[967,188,105,44,-18.0,-49.33],"w6+V":[758,698,68,66,-8.0,-42.06],"w6+B":[480,775,112,58,-21.03,-18.12],"w7":[422,237,132,229,-20.73,-69.33],"w7+G":[918,924,104,40,-18.0,-47.82],"w7+V":[984,698,68,64,-8.0,-41.45],"w7+B":[82,868,83,53,-17.09,-16.3],"w8":[559,470,129,223,-21.03,-67.52],"w8+G":[213,973,105,39,-19.52,-46.61],"w8+V":[260,775,68,63,-8.91,-40.55],"w8+B":[675,973,70,31,-12.24,-9.94],"w9":[145,470,133,225,-22.24,-68.12],"w9+G":[0,973,104,40,-19.21,-46.91],"w9+V":[906,698,76,65,-8.91,-40.55],"w9+B":[164,840,70,25,-8.61,-7.82],"w10":[869,237,149,226,-22.85,-66.91],"w10+G":[581,924,104,42,-18.3,-45.09],"w10+V":[670,698,86,67,-8.3,-38.42],"w10+B":[236,840,84,24,-11.33,-6.0],"w11":[710,237,157,226,-22.85,-71.45],"w11+G":[365,924,106,43,-18.61,-48.73],"w11+V":[164,775,94,63,-8.91,-42.06],"w11+B":[578,973,95,32,-14.97,-12.97],"i0":[736,0,114,233,-18.0,-68.73],"i0+G":[431,868,103,48,-23.15,-43.27],"i0+V":[959,775,80,54,-11.03,-39.64],"i0+B":[992,973,49,27,-7.7,-6.61],"i1":[121,0,115,235,-17.7,-69.33],"i1+G":[326,868,103,49,-23.15,-43.88],"i1+V":[792,775,82,54,-11.33,-39.94],"i1+B":[1043,973,49,27,-7.7,-6.61],"i2":[619,0,115,233,-17.7,-68.73],"i2+G":[536,868,103,48,-23.15,-43.27],"i2+V":[876,775,81,54,-11.03,-39.64],"i2+B":[888,973,50,27,-7.7,-6.61],"b5":[690,677,36,15,-2.24,-49.03],"i3":[852,0,113,232,-17.7,-68.42],"i3+G":[641,868,103,48,-23.15,-42.97],"i3+V":[0,868,80,54,-11.03,-39.33],"i3+B":[1020,425,49,27,-7.7,-6.61],"h0":[238,0,118,234,-18.61,-69.03],"h0+G":[746,868,103,48,-23.15,-43.58],"h0+V":[253,698,90,73,-11.33,-49.03],"h0+B":[940,973,50,27,-8.0,-6.61],"h1":[160,237,113,231,-18.0,-68.12],"h1+G":[220,868,104,50,-23.76,-43.88],"h1+V":[164,698,87,75,-11.33,-49.64],"h1+B":[1024,924,49,27,-7.7,-6.61],"h2":[358,0,116,234,-18.0,-69.03],"h2+G":[851,868,103,48,-23.15,-43.58],"h2+V":[345,698,90,73,-11.33,-49.03],"h2+B":[834,973,52,27,-7.7,-6.61],"h3":[0,0,119,235,-18.3,-69.33],"h3+G":[0,924,103,47,-22.85,-43.88],"h3+V":[437,698,91,71,-11.03,-48.42],"h3+B":[1041,775,49,27,-7.7,-6.61],"d0":[690,470,146,205,-18.91,-56.3],"d1":[838,470,146,205,-18.91,-56.3],"hand":[322,840,19,22,-2.97,-3.82],"staff0":[986,470,38,186,-4.48,-33.52],"staff1":[1026,470,38,186,-4.48,-33.52],"staff2":[1020,237,38,186,-4.48,-33.52],"staff3":[1060,237,38,186,-4.48,-33.52],"staff4":[967,0,38,186,-4.48,-33.52],"staff5":[1007,0,38,186,-4.48,-33.52],"staff6":[1047,0,38,186,-4.48,-33.52],"halo":[0,698,162,168,-24.61,-25.52],"lens":[320,973,46,39,-6.73,-5.82],"cog":[167,868,51,51,-7.64,-7.64],"sand":[230,924,27,45,-4.0,-0.97],"magnet":[775,924,35,41,-5.21,-6.12]},"pin":{"w0":[22.09,-25.97,0.5659,6.35,-51.29,9.92,-55.97,0.035,-15.15,-30.84,8.41,-24.11],"w1":[21.96,-25.68,0.5364,6.0,-49.97,9.56,-54.34,0.036,-14.06,-27.26,8.96,-24.04],"w2":[18.8,-23.51,0.5452,5.46,-48.89,9.26,-52.87,0.091,-14.66,-26.24,8.05,-24.04],"w3":[14.29,-20.29,0.5941,6.74,-48.56,10.81,-52.37,0.157,-15.56,-28.28,7.83,-23.53],"w4":[9.14,-15.13,0.6723,8.66,-45.8,12.89,-49.78,0.191,-15.24,-28.66,7.95,-19.59],"w5":[5.07,-19.03,0.746,9.2,-50.25,13.41,-54.49,0.179,-14.85,-34.17,7.66,-22.97],"w6":[4.08,-20.37,0.7824,8.39,-50.89,12.43,-55.17,0.142,-15.13,-32.81,7.6,-23.64],"w7":[6.67,-20.44,0.7794,7.83,-49.84,11.78,-53.87,0.125,-14.19,-29.03,8.43,-23.75],"w8":[9.8,-20.09,0.7521,6.52,-48.58,10.52,-52.36,0.141,-14.75,-27.02,7.81,-23.63],"w9":[14.29,-20.32,0.7118,6.74,-48.59,10.81,-52.4,0.157,-15.56,-28.31,7.83,-23.56],"w10":[18.69,-18.92,0.6666,7.67,-47.03,11.69,-51.23,0.138,-15.29,-28.67,8.34,-20.82],"w11":[21.22,-24.52,0.6165,7.43,-51.59,11.24,-56.2,0.085,-15.07,-33.4,8.36,-24.28],"i0":[13.0,-22.31,0.001,1.12,-50.04,4.57,-54.6,0.011,-13.21,-20.64,8.44,-24.44],"i1":[13.43,-22.66,-0.0087,0.91,-50.6,4.26,-55.26,-0.011,-12.98,-20.56,8.44,-24.44],"i2":[13.37,-22.44,-0.001,0.91,-50.18,4.27,-54.82,-0.011,-12.86,-20.25,8.44,-24.44],"i3":[12.94,-22.09,0.0087,1.12,-49.62,4.58,-54.16,0.011,-13.09,-20.33,8.44,-24.44],"h0":[13.68,-51.51,0.0349,-0.13,-51.0,2.7,-56.08,-0.122,-13.74,-21.45,8.44,-24.44],"h1":[12.84,-52.12,-0.1054,-1.26,-51.06,1.21,-56.33,-0.193,-12.53,-20.04,8.44,-24.44],"h2":[13.68,-51.51,0.0349,-0.13,-51.0,2.7,-56.08,-0.122,-12.27,-19.82,8.44,-24.44],"h3":[14.5,-50.87,0.1752,1.01,-50.87,4.18,-55.74,-0.052,-13.5,-21.19,8.44,-24.44]}},"big":{"src":"assets/figures/daol-big.webp","k":0.15152,"f":{"i0":[244,0,241,434,-17.24,-64.64],"i1":[0,0,242,437,-17.09,-65.09],"i2":[487,0,241,434,-16.94,-64.64],"b5":[242,817,64,24,-1.79,-47.82],"i3":[0,439,240,431,-17.09,-64.18],"d0":[242,439,282,376,-18.15,-51.91],"d1":[526,439,282,376,-18.15,-51.91]}},"act":{"src":"assets/figures/daol-act.webp","k":0.35714,"f":{"r0":[122,0,113,197,-22.29,-70.64],"r0+G":[667,692,90,36,-19.07,-47.43],"r0+V":[59,647,57,42,-8.71,-41.36],"r0+B":[182,733,72,36,-14.43,-13.86],"r1":[477,0,107,194,-20.5,-68.86],"r1+G":[503,771,89,33,-19.07,-46.0],"r1+V":[0,692,56,39,-8.36,-40.64],"r1+B":[331,587,34,51,-5.86,-18.5],"r2":[687,201,106,191,-20.86,-67.79],"r2+G":[411,771,90,33,-20.14,-46.0],"r2+V":[442,692,56,38,-9.43,-40.64],"r2+B":[194,807,52,18,-8.71,-6.71],"r3":[340,201,114,191,-22.29,-68.14],"r3+G":[0,771,90,34,-19.43,-46.71],"r3+V":[442,647,57,41,-9.07,-40.64],"r3+B":[808,733,71,23,-13.0,-8.5],"r4":[0,201,121,192,-23.0,-66.0],"r4+G":[352,692,88,38,-17.64,-44.93],"r4+V":[118,647,57,42,-8.0,-37.43],"r4+B":[685,771,86,29,-16.93,-8.5],"r5":[237,0,123,195,-23.0,-70.64],"r5+G":[560,647,88,40,-17.29,-49.21],"r5+V":[809,0,57,45,-7.64,-41.36],"r5+B":[246,692,104,38,-21.21,-15.29],"r6":[0,0,120,199,-23.0,-71.0],"r6+G":[764,647,89,39,-18.0,-49.57],"r6+V":[236,647,56,42,-8.0,-41.71],"r6+B":[454,587,95,48,-20.86,-17.79],"r7":[362,0,113,195,-20.86,-69.21],"r7+G":[496,733,89,35,-18.0,-48.14],"r7+V":[177,647,57,42,-8.0,-41.36],"r7+B":[809,94,71,44,-16.93,-16.0],"r8":[0,395,109,190,-20.86,-67.79],"r8+G":[184,771,89,34,-19.43,-46.71],"r8+V":[650,647,57,40,-9.07,-40.64],"r8+B":[773,771,45,26,-12.29,-9.93],"r9":[456,201,114,191,-22.29,-68.14],"r9+G":[92,771,90,34,-19.43,-46.71],"r9+V":[501,647,57,41,-9.07,-40.64],"r9+B":[73,807,58,21,-8.36,-7.79],"r10":[586,0,118,193,-23.0,-67.07],"r10+G":[759,692,89,36,-18.36,-44.93],"r10+V":[0,647,57,43,-8.36,-38.5],"r10+B":[0,807,71,21,-11.21,-6.0],"r11":[123,201,118,192,-23.0,-71.36],"r11+G":[0,733,89,36,-18.36,-48.5],"r11+V":[809,140,57,44,-8.36,-42.07],"r11+B":[798,535,80,26,-14.79,-12.43],"l0":[427,395,105,179,-21.21,-63.5],"l0+G":[0,587,82,58,-26.57,-40.64],"l0+V":[557,692,53,37,-13.36,-37.79],"l0+B":[248,807,57,17,-6.57,-6.0],"l1":[332,395,93,184,-18.36,-65.29],"l1+G":[244,587,85,52,-25.86,-41.36],"l1+V":[612,692,53,37,-12.64,-38.5],"l1+B":[491,807,57,15,-6.57,-5.29],"l2":[111,395,94,189,-18.36,-67.07],"l2+G":[779,587,87,45,-24.79,-41.71],"l2+V":[256,733,54,36,-11.93,-38.86],"l2+B":[307,807,57,17,-6.93,-6.0],"l3":[243,201,95,192,-18.71,-68.14],"l3+G":[352,647,88,41,-23.36,-42.79],"l3+V":[587,733,55,35,-11.21,-38.86],"l3+B":[366,807,60,16,-8.0,-6.0],"l4":[706,0,101,193,-19.43,-68.5],"l4+G":[594,771,89,33,-20.5,-43.5],"l4+V":[500,692,55,38,-9.43,-39.57],"l4+B":[428,807,61,15,-8.0,-5.64],"l5":[572,201,113,191,-19.79,-67.79],"l5+G":[91,733,89,36,-17.64,-46.71],"l5+V":[294,647,56,42,-7.64,-39.57],"l5+B":[609,807,57,14,-6.57,-4.93],"l6":[207,395,123,186,-19.79,-66.0],"l6+G":[367,587,85,49,-14.07,-49.21],"l6+V":[809,47,56,45,-5.5,-39.21],"l6+B":[550,807,57,15,-6.57,-5.29],"l7":[534,395,137,170,-17.64,-59.21],"l7+G":[798,395,70,73,-5.14,-51.0],"l7+V":[551,587,50,48,-0.5,-37.79],"l7+B":[668,807,55,13,-5.86,-3.86],"x0":[673,395,123,166,-26.57,-58.5],"x0+G":[795,266,78,62,-26.93,-39.57],"x0+V":[709,647,53,40,-13.71,-37.07],"x0+B":[133,807,59,18,-6.57,-6.36],"n0":[798,470,24,63,-4.14,-3.07],"f0":[824,470,24,63,-4.14,-3.07],"n1":[795,330,30,62,-4.14,-3.07],"f1":[827,330,30,62,-4.14,-3.07],"n2":[84,587,38,56,-4.14,-3.07],"f2":[124,587,38,56,-4.14,-3.07],"n3":[603,587,42,48,-4.14,-3.07],"f3":[647,587,42,48,-4.14,-3.07],"n4":[58,692,45,39,-4.14,-3.07],"f4":[105,692,45,39,-4.14,-3.07],"n5":[312,733,44,36,-4.14,-3.07],"f5":[358,733,44,36,-4.14,-3.07],"n6":[644,733,39,35,-4.14,-3.07],"f6":[685,733,39,35,-4.14,-3.07],"n7":[275,771,32,34,-4.14,-3.07],"f7":[309,771,32,34,-4.14,-3.07],"n0+V":[850,470,24,63,-4.14,-3.07],"f0+V":[795,201,24,63,-4.14,-3.07],"n1+V":[821,201,30,62,-4.14,-3.07],"f1+V":[853,201,30,62,-4.14,-3.07],"n2+V":[164,587,38,56,-4.14,-3.07],"f2+V":[204,587,38,56,-4.14,-3.07],"n3+V":[691,587,42,48,-4.14,-3.07],"f3+V":[735,587,42,48,-4.14,-3.07],"n4+V":[152,692,45,39,-4.14,-3.07],"f4+V":[199,692,45,39,-4.14,-3.07],"n5+V":[404,733,44,36,-4.14,-3.07],"f5+V":[450,733,44,36,-4.14,-3.07],"n6+V":[726,733,39,35,-4.14,-3.07],"f6+V":[767,733,39,35,-4.14,-3.07],"n7+V":[343,771,32,34,-4.14,-3.07],"f7+V":[377,771,32,34,-4.14,-3.07]},"pin":{"r0":[-3.03,-40.8,0.34,6.35,-51.29,9.92,-55.97,0.035,-15.15,-30.84,8.41,-24.11,10.98,-35.51,1.58,-33.24],"r1":[-3.18,-40.03,0.281,6.0,-49.97,9.56,-54.34,0.036,-14.06,-27.26,8.96,-24.04,11.05,-35.39,1.84,-32.94],"r2":[-4.07,-39.85,0.276,5.46,-48.89,9.26,-52.87,0.091,-14.66,-26.24,8.05,-24.04,10.15,-35.17,0.97,-32.91],"r3":[-3.38,-40.01,0.34,6.74,-48.56,10.81,-52.37,0.157,-15.56,-28.28,7.83,-23.53,10.53,-34.48,1.2,-32.69],"r4":[-1.95,-37.07,0.434,8.66,-45.8,12.89,-49.78,0.191,-15.24,-28.66,7.95,-19.59,11.48,-30.45,1.94,-29.17],"r5":[-1.54,-41.0,0.483,9.2,-50.25,13.41,-54.49,0.179,-14.85,-34.17,7.66,-22.97,11.64,-33.9,1.99,-32.81],"r6":[-2.03,-41.44,0.447,8.39,-50.89,12.43,-55.17,0.142,-15.13,-32.81,7.6,-23.64,11.34,-34.72,1.76,-33.44],"r7":[-2.21,-40.77,0.371,7.83,-49.84,11.78,-53.87,0.125,-14.19,-29.03,8.43,-23.75,11.55,-34.86,2.15,-33.26],"r8":[-3.47,-40.05,0.326,6.52,-48.58,10.52,-52.36,0.141,-14.75,-27.02,7.81,-23.63,10.49,-34.64,1.21,-32.86],"r9":[-3.38,-40.05,0.34,6.74,-48.59,10.81,-52.4,0.157,-15.56,-28.31,7.83,-23.56,10.53,-34.51,1.2,-32.72],"r10":[-2.46,-37.76,0.381,7.67,-47.03,11.69,-51.23,0.138,-15.29,-28.67,8.34,-20.82,11.3,-31.85,1.84,-30.07],"r11":[-2.43,-41.4,0.389,7.43,-51.59,11.24,-56.2,0.085,-15.07,-33.4,8.36,-24.28,11.34,-35.53,1.83,-33.57],"l0":[-11.1,-32.15,-0.311,-5.94,-46.74,-3.46,-51.86,-0.188,-13.36,-15.48,7.58,-23.04,3.26,-36.35,-2.95,-29.1],"l1":[-9.93,-34.14,-0.206,-3.63,-48.05,-0.82,-53.01,-0.125,-13.55,-17.37,7.88,-23.49,4.81,-36.78,-2.14,-30.22],"l2":[-8.65,-35.83,-0.103,-1.33,-48.99,1.79,-53.78,-0.063,-13.64,-19.06,8.17,-23.79,6.27,-36.93,-1.31,-31.1],"l3":[-7.26,-37.19,-0.0,1.01,-49.52,4.42,-54.12,-0.0,-13.63,-20.55,8.44,-23.85,7.7,-36.74,-0.44,-31.7],"l4":[-4.68,-38.51,0.195,5.03,-49.11,8.92,-53.29,0.109,-13.9,-23.03,8.61,-23.15,9.91,-35.16,0.94,-31.83],"l5":[-1.84,-39.15,0.389,8.96,-47.85,13.27,-51.56,0.216,-13.69,-25.33,8.75,-22.23,11.82,-33.03,2.38,-31.52],"l6":[1.26,-39.12,0.588,12.81,-45.78,17.5,-48.96,0.326,-12.98,-27.49,8.87,-21.13,13.42,-30.39,3.89,-30.82],"l7":[8.21,-36.69,1.029,20.06,-38.85,25.33,-40.77,0.571,-9.74,-31.23,9.02,-18.37,15.43,-23.57,7.04,-28.09],"x0":[-12.02,-30.22,-0.403,-9.31,-44.83,-7.97,-50.34,-0.401,-13.11,-13.75,7.3,-22.53,1.89,-35.76,-3.62,-27.97],"n0":[0.0,16.06],"n1":[3.13,15.45],"n2":[5.81,13.71],"n3":[7.64,11.09],"n4":[8.36,7.98],"n5":[7.86,4.83],"n6":[6.41,2.32],"n7":[4.43,0.6]}}},
+  "dodam":{"play":{"src":"assets/figures/dodam-play.webp","k":0.30303,"f":{"w0":[1380,0,152,216,-17.7,-64.79],"w0+A":[0,808,145,135,-16.48,-41.45],"w0+V":[1103,1071,91,59,-7.09,-41.45],"w0+B":[1462,651,96,70,-16.48,-21.76],"w1":[277,228,135,214,-12.85,-63.27],"w1+A":[983,651,129,137,-11.64,-40.85],"w1+V":[78,1143,87,55,-6.18,-40.85],"w1+B":[1478,945,60,75,-11.64,-22.06],"w2":[676,228,124,209,-12.24,-62.06],"w2+A":[147,808,118,135,-11.33,-40.55],"w2+V":[1473,808,81,56,-6.79,-40.55],"w2+B":[365,1143,36,54,-11.33,-16.0],"w3":[1211,228,134,207,-17.39,-61.76],"w3+A":[687,808,127,133,-16.48,-39.94],"w3+V":[870,1071,76,61,-6.48,-39.94],"w3+B":[778,1143,75,49,-16.48,-14.48],"w4":[0,446,163,203,-24.06,-56.91],"w4+A":[1101,808,130,126,-22.55,-34.79],"w4+V":[789,1071,79,62,-6.48,-34.48],"w4+B":[855,1143,124,46,-22.55,-10.24],"w5":[913,228,178,208,-27.39,-62.67],"w5+A":[816,808,147,127,-26.18,-39.33],"w5+V":[1196,1071,80,59,-6.48,-39.33],"w5+B":[310,1071,147,65,-26.18,-20.55],"w6":[1050,0,163,217,-24.06,-64.18],"w6+A":[1114,651,128,137,-23.15,-41.15],"w6+V":[1429,1071,82,56,-6.48,-41.15],"w6+B":[840,945,125,84,-23.15,-25.09],"w7":[132,228,143,214,-18.91,-63.27],"w7+A":[1244,651,111,137,-17.7,-41.15],"w7+V":[0,1143,76,56,-5.58,-41.15],"w7+B":[749,945,89,86,-17.7,-25.7],"w8":[414,228,129,209,-16.18,-62.06],"w8+A":[377,808,107,135,-14.97,-40.55],"w8+V":[1356,1071,71,58,-6.48,-40.55],"w8+B":[98,1071,62,69,-14.97,-20.55],"w9":[1093,228,116,208,-11.94,-62.06],"w9+A":[577,808,108,134,-10.73,-40.24],"w9+V":[948,1071,76,61,-6.48,-40.24],"w9+B":[738,1143,38,51,-10.73,-15.09],"w10":[330,446,141,203,-17.09,-59.33],"w10+A":[965,808,134,126,-15.58,-36.61],"w10+V":[1462,723,83,63,-6.79,-36.61],"w10+B":[1136,1143,88,41,-15.58,-10.55],"w11":[1347,228,158,205,-20.12,-64.79],"w11+A":[0,945,152,124,-18.91,-41.15],"w11+V":[700,1071,87,62,-6.79,-41.15],"w11+B":[249,1143,114,54,-19.21,-19.94],"i0":[744,0,102,221,-14.36,-64.18],"i0+A":[578,651,91,144,-11.33,-41.15],"i0+V":[523,1143,79,53,-7.7,-41.45],"i0+B":[1332,603,81,33,-11.33,-7.52],"i1":[532,0,104,224,-14.67,-65.09],"i1+A":[390,651,92,146,-11.33,-41.76],"i1+V":[167,1143,80,55,-7.7,-42.06],"i1+B":[1415,603,81,33,-11.33,-7.52],"i2":[638,0,104,222,-14.67,-64.48],"i2+A":[484,651,92,145,-11.33,-41.45],"i2+V":[441,1143,80,53,-7.7,-41.45],"i2+B":[777,1033,81,33,-11.33,-7.52],"b5":[1498,603,38,16,-4.06,-48.73],"i3":[946,0,102,220,-14.36,-63.88],"i3+A":[757,651,91,143,-11.33,-40.85],"i3+V":[604,1143,79,51,-7.7,-40.85],"i3+B":[860,1033,81,33,-11.33,-7.52],"h0":[0,0,130,226,-16.48,-65.7],"h0+A":[731,446,122,200,-14.67,-58.12],"h0+V":[1188,945,94,80,-11.64,-49.64],"h0+B":[943,1033,81,33,-11.33,-7.52],"h1":[264,0,129,226,-16.79,-65.7],"h1+A":[610,446,119,202,-14.36,-58.73],"h1+V":[1094,945,92,82,-11.64,-50.24],"h1+B":[1026,1033,81,33,-11.33,-7.52],"h2":[132,0,130,226,-16.48,-65.7],"h2+A":[855,446,122,200,-14.67,-58.12],"h2+V":[1284,945,94,80,-11.64,-49.64],"h2+B":[1109,1033,81,33,-11.33,-7.52],"h3":[395,0,135,225,-17.09,-65.39],"h3+A":[979,446,129,197,-15.88,-57.21],"h3+V":[1380,945,96,78,-11.64,-49.03],"h3+B":[1192,1033,81,33,-11.33,-7.52],"s0":[0,228,130,216,-17.7,-64.79],"s0+A":[267,808,108,135,-16.48,-41.45],"s0+V":[540,1071,78,65,-7.09,-41.45],"s0+B":[0,1071,96,70,-16.48,-21.76],"s1":[802,228,109,209,-12.24,-62.06],"s1+A":[486,808,89,135,-11.33,-40.55],"s1+V":[1278,1071,76,58,-7.39,-40.55],"s1+B":[403,1143,36,54,-11.33,-16.0],"s2":[165,446,163,203,-24.06,-56.91],"s2+A":[1233,808,130,126,-22.55,-34.79],"s2+V":[459,1071,79,65,-6.48,-34.79],"s2+B":[981,1143,124,46,-22.55,-10.24],"s3":[1215,0,163,217,-24.06,-64.18],"s3+A":[850,651,131,138,-23.15,-41.45],"s3+V":[226,1071,82,66,-6.48,-41.45],"s3+B":[967,945,125,84,-23.15,-25.09],"s4":[545,228,129,209,-16.18,-62.06],"s4+A":[1357,651,103,136,-14.97,-40.85],"s4+V":[1026,1071,75,61,-6.48,-40.85],"s4+B":[162,1071,62,69,-14.97,-20.55],"s5":[473,446,135,203,-17.09,-59.33],"s5+A":[1365,808,106,126,-15.58,-36.61],"s5+V":[620,1071,78,63,-6.79,-36.61],"s5+B":[1226,1143,88,41,-15.58,-10.55],"t0":[848,0,96,221,-14.36,-64.18],"t0+A":[671,651,84,144,-11.33,-41.15],"t0+V":[1473,866,79,56,-9.82,-41.45],"t0+B":[1275,1033,81,33,-11.33,-7.52],"d0":[1110,446,109,190,-11.33,-56.61],"d1":[1221,446,109,190,-11.33,-56.61],"hand":[749,1033,26,35,-5.09,-5.33],"staff0":[154,945,83,123,-15.7,-19.88],"swing0":[1332,446,76,155,-11.45,-38.97],"staff1":[239,945,83,123,-15.7,-19.88],"swing1":[1410,446,76,155,-11.45,-38.97],"staff2":[324,945,83,123,-15.7,-19.88],"swing2":[0,651,76,155,-11.45,-38.97],"staff3":[409,945,83,123,-15.7,-19.88],"swing3":[78,651,76,155,-11.45,-38.97],"staff4":[494,945,83,123,-15.7,-19.88],"swing4":[156,651,76,155,-11.45,-38.97],"staff5":[579,945,83,123,-15.7,-19.88],"swing5":[234,651,76,155,-11.45,-38.97],"staff6":[664,945,83,123,-15.7,-19.88],"swing6":[312,651,76,155,-11.45,-38.97],"lens":[1353,1143,46,39,-6.73,-5.82],"cog":[685,1143,51,51,-7.64,-7.64],"sand":[1107,1143,27,45,-4.0,-0.97],"magnet":[1316,1143,35,41,-5.21,-6.12]},"pin":{"w0":[-4.75,-37.23,-0.2033,9.59,-63.96,11.78,-54.91,0.073,-9.67,-22.82,9.41,-23.04],"w1":[-4.82,-36.48,-0.2433,9.09,-62.51,11.34,-53.78,0.066,-8.91,-23.27,10.17,-23.31],"w2":[-5.7,-36.07,-0.1899,9.45,-61.13,11.18,-52.52,0.124,-9.77,-23.97,9.3,-23.53],"w3":[-4.52,-35.73,-0.094,12.59,-60.26,13.6,-51.42,0.205,-9.61,-23.73,9.44,-22.62],"w4":[-2.96,-30.93,-0.0252,15.53,-55.54,16.05,-46.32,0.259,-9.69,-18.27,9.3,-16.5],"w5":[-2.1,-36.33,-0.0227,16.28,-61.21,16.82,-51.82,0.257,-10.02,-23.06,8.93,-20.81],"w6":[-2.41,-38.11,-0.0594,14.76,-63.02,15.68,-53.76,0.216,-10.03,-24.96,8.89,-22.53],"w7":[-2.56,-37.6,-0.0712,13.71,-62.09,14.89,-53.16,0.186,-8.9,-25.31,10.05,-23.05],"w8":[-4.34,-36.46,-0.0331,12.13,-60.58,13.25,-51.87,0.191,-9.64,-24.85,9.35,-23.08],"w9":[-4.52,-36.01,0.0086,12.59,-60.55,13.6,-51.71,0.205,-9.61,-24.02,9.44,-22.91],"w10":[-4.1,-32.51,-0.0076,13.02,-58.15,14.18,-49.0,0.189,-9.54,-19.22,9.53,-18.77],"w11":[-4.13,-37.38,-0.0968,11.8,-63.98,13.47,-54.72,0.133,-9.7,-22.94,9.38,-22.98],"i0":[-9.13,-32.29,0.0169,1.71,-63.41,4.45,-54.72,0.011,-10.0,-21.59,8.99,-23.48],"i1":[-9.13,-32.69,-0.0123,1.17,-64.06,4.1,-55.38,-0.011,-10.0,-21.59,8.99,-23.48],"i2":[-9.13,-32.35,-0.0169,1.19,-63.55,4.11,-54.92,-0.011,-10.0,-21.59,8.99,-23.48],"i3":[-9.13,-31.95,0.0123,1.73,-62.91,4.46,-54.26,0.011,-10.0,-21.59,8.99,-23.48],"h0":[-9.4,-55.76,0.4189,-1.11,-64.64,2.61,-56.15,-0.105,-10.0,-21.59,8.99,-23.48],"h1":[-8.7,-56.06,0.3049,-3.0,-64.69,1.23,-56.44,-0.166,-10.0,-21.59,8.99,-23.48],"h2":[-9.4,-55.76,0.4189,-1.11,-64.64,2.61,-56.15,-0.105,-10.0,-21.59,8.99,-23.48],"h3":[-10.08,-55.38,0.5328,0.79,-64.49,3.99,-55.79,-0.043,-10.0,-21.59,8.99,-23.48],"s0":[-4.75,-37.23,-0.2033,9.59,-63.96,11.78,-54.91,0.073,-9.67,-22.82,9.41,-23.04],"s1":[-5.7,-36.07,-0.1899,9.45,-61.13,11.18,-52.52,0.124,-9.77,-23.97,9.3,-23.53],"s2":[-2.96,-30.93,-0.0252,15.53,-55.54,16.05,-46.32,0.259,-9.69,-18.27,9.3,-16.5],"s3":[-2.41,-38.11,-0.0594,14.76,-63.02,15.68,-53.76,0.216,-10.03,-24.96,8.89,-22.53],"s4":[-4.34,-36.46,-0.0331,12.13,-60.58,13.25,-51.87,0.191,-9.64,-24.85,9.35,-23.08],"s5":[-4.1,-32.51,-0.0076,13.02,-58.15,14.18,-49.0,0.189,-9.54,-19.22,9.53,-18.77],"t0":[-9.13,-32.29,0.0169,1.71,-63.41,4.45,-54.72,0.011,-10.0,-21.59,8.99,-23.48]}},"big":{"src":"assets/figures/dodam-big.webp","k":0.15152,"f":{"i0":[0,419,263,412,-23.91,-60.39],"i1":[0,0,268,417,-24.36,-61.15],"i2":[270,0,268,413,-24.36,-60.55],"b5":[530,770,67,27,-3.45,-47.52],"i3":[265,419,263,409,-24.06,-59.94],"d0":[530,419,194,349,-10.58,-52.67],"d1":[540,0,194,349,-10.58,-52.67]}},"act":{"src":"assets/figures/dodam-act.webp","k":0.35714,"f":{"r0":[139,0,109,182,-17.64,-64.93],"r0+A":[523,360,86,115,-16.21,-41.36],"r0+V":[1043,709,60,43,-6.93,-41.36],"r0+B":[953,635,82,60,-16.57,-21.71],"r1":[372,0,93,180,-12.64,-63.5],"r1+A":[338,360,73,117,-11.57,-41.0],"r1+V":[525,767,65,42,-6.21,-41.0],"r1+B":[588,635,51,63,-11.57,-21.71],"r2":[770,0,91,176,-12.29,-62.07],"r2+A":[695,360,69,115,-11.21,-40.64],"r2+V":[919,767,57,41,-6.93,-40.64],"r2+B":[719,709,31,46,-11.21,-16.0],"r3":[950,0,112,175,-17.29,-61.71],"r3+A":[839,360,86,113,-16.21,-39.93],"r3+V":[592,767,65,42,-6.57,-39.93],"r3+B":[659,767,63,42,-16.21,-14.57],"r4":[575,184,135,171,-23.36,-57.07],"r4+A":[366,524,107,107,-22.29,-34.57],"r4+V":[791,767,63,41,-6.57,-34.57],"r4+B":[260,812,105,39,-22.29,-10.29],"r5":[0,184,149,174,-27.29,-62.43],"r5+A":[0,524,125,109,-26.21,-39.57],"r5+V":[827,709,68,45,-6.57,-39.21],"r5+B":[0,709,125,56,-26.21,-20.64],"r6":[0,0,137,182,-24.07,-64.21],"r6+A":[413,360,108,116,-23.0,-41.0],"r6+V":[388,767,67,42,-6.57,-41.0],"r6+B":[0,635,106,72,-23.0,-25.29],"r7":[250,0,120,180,-18.71,-63.5],"r7+A":[242,360,94,117,-17.64,-41.36],"r7+V":[457,767,66,42,-5.5,-41.36],"r7+B":[911,524,76,73,-17.64,-25.64],"r8":[467,0,107,176,-15.86,-62.07],"r8+A":[611,360,82,115,-14.79,-40.64],"r8+V":[367,812,67,39,-6.57,-40.64],"r8+B":[1037,635,52,58,-14.79,-20.29],"r9":[576,0,97,176,-11.93,-62.07],"r9+A":[766,360,71,114,-10.86,-40.29],"r9+V":[436,812,65,39,-6.57,-40.29],"r9+B":[944,709,33,44,-10.86,-15.29],"r10":[461,184,112,172,-16.57,-59.21],"r10+A":[475,524,86,107,-15.5,-36.36],"r10+V":[856,767,61,41,-6.57,-36.71],"r10+B":[791,812,75,35,-15.5,-10.64],"r11":[253,184,120,173,-20.14,-64.93],"r11+A":[639,524,96,105,-19.07,-41.0],"r11+V":[318,767,68,42,-6.93,-41.0],"r11+B":[620,709,97,46,-19.07,-19.93],"l0":[712,184,108,170,-22.64,-61.36],"l0+A":[127,524,78,109,-12.29,-39.57],"l0+V":[457,709,58,48,-12.29,-39.93],"l0+B":[868,812,73,22,-10.5,-8.5],"l1":[151,184,100,174,-19.79,-62.79],"l1+A":[1002,360,73,111,-10.5,-40.29],"l1+V":[517,709,53,48,-10.86,-40.64],"l1+B":[943,812,73,22,-10.5,-8.5],"l2":[675,0,93,176,-17.29,-63.5],"l2+A":[927,360,73,112,-10.5,-41.0],"l2+V":[572,709,46,47,-9.07,-41.0],"l2+B":[1018,812,73,22,-10.5,-8.86],"l3":[863,0,85,176,-14.43,-63.86],"l3+A":[1043,184,73,110,-10.5,-40.64],"l3+V":[897,709,45,45,-7.64,-41.0],"l3+B":[111,501,73,21,-10.5,-8.86],"l4":[375,184,84,173,-11.21,-62.79],"l4+A":[291,524,73,108,-10.5,-39.93],"l4+V":[979,709,62,43,-6.93,-39.93],"l4+B":[394,479,73,19,-10.5,-8.14],"l5":[822,184,97,169,-11.57,-61.0],"l5+A":[563,524,74,106,-10.5,-38.86],"l5+V":[724,767,65,41,-6.21,-38.86],"l5+B":[469,479,74,18,-10.5,-7.43],"l6":[0,360,109,162,-11.57,-58.5],"l6+A":[737,524,78,101,-10.5,-37.07],"l6+V":[978,767,69,40,-5.5,-37.07],"l6+B":[545,479,74,18,-10.5,-7.43],"l7":[111,360,129,139,-11.57,-50.29],"l7+A":[817,524,92,89,-10.5,-32.43],"l7+V":[752,709,73,45,-3.71,-32.79],"l7+B":[318,479,74,19,-10.5,-7.43],"x0":[921,184,120,164,-26.57,-59.21],"x0+A":[207,524,82,108,-13.36,-39.21],"x0+V":[1043,296,54,49,-13.36,-39.21],"x0+B":[242,479,74,20,-10.5,-7.79],"n0":[989,524,34,73,-6.29,-3.79],"f0":[1025,524,34,73,-6.29,-3.79],"n1":[108,635,34,71,-5.57,-3.79],"f1":[144,635,34,71,-5.57,-3.79],"n2":[324,635,42,69,-5.57,-3.79],"f2":[368,635,42,69,-5.57,-3.79],"n3":[641,635,50,63,-5.57,-3.79],"f3":[693,635,50,63,-5.57,-3.79],"n4":[127,709,53,54,-5.57,-3.79],"f4":[182,709,53,54,-5.57,-3.79],"n5":[0,767,51,43,-5.57,-3.79],"f5":[53,767,51,43,-5.57,-3.79],"n6":[1049,767,50,40,-5.57,-3.79],"f6":[0,812,50,40,-5.57,-3.79],"n7":[503,812,46,38,-5.57,-3.79],"f7":[551,812,46,38,-5.57,-3.79],"n0+A":[1061,524,34,73,-6.29,-3.79],"f0+A":[1077,360,34,73,-6.29,-3.79],"n1+A":[180,635,34,71,-5.57,-3.79],"f1+A":[216,635,34,71,-5.57,-3.79],"n2+A":[412,635,42,69,-5.57,-3.79],"f2+A":[456,635,42,69,-5.57,-3.79],"n3+A":[745,635,50,63,-5.57,-3.79],"f3+A":[797,635,50,63,-5.57,-3.79],"n4+A":[237,709,53,54,-5.57,-3.79],"f4+A":[292,709,53,54,-5.57,-3.79],"n5+A":[106,767,51,43,-5.57,-3.79],"f5+A":[159,767,51,43,-5.57,-3.79],"n6+A":[52,812,50,40,-5.57,-3.79],"f6+A":[104,812,50,40,-5.57,-3.79],"n7+A":[599,812,46,38,-5.57,-3.79],"f7+A":[647,812,46,38,-5.57,-3.79],"n0+V":[1064,0,34,73,-6.29,-3.79],"f0+V":[1064,75,34,73,-6.29,-3.79],"n1+V":[252,635,34,71,-5.57,-3.79],"f1+V":[288,635,34,71,-5.57,-3.79],"n2+V":[500,635,42,69,-5.57,-3.79],"f2+V":[544,635,42,69,-5.57,-3.79],"n3+V":[849,635,50,63,-5.57,-3.79],"f3+V":[901,635,50,63,-5.57,-3.79],"n4+V":[347,709,53,54,-5.57,-3.79],"f4+V":[402,709,53,54,-5.57,-3.79],"n5+V":[212,767,51,43,-5.57,-3.79],"f5+V":[265,767,51,43,-5.57,-3.79],"n6+V":[156,812,50,40,-5.57,-3.79],"f6+V":[208,812,50,40,-5.57,-3.79],"n7+V":[695,812,46,38,-5.57,-3.79],"f7+V":[743,812,46,38,-5.57,-3.79]},"pin":{"r0":[0.44,-39.24,0.396,9.59,-63.96,11.78,-54.91,0.073,-9.67,-22.82,9.41,-23.04,12.66,-34.28,2.95,-31.93],"r1":[0.28,-38.97,0.33,9.09,-62.51,11.34,-53.78,0.066,-8.91,-23.27,10.17,-23.31,12.74,-34.63,3.25,-32.05],"r2":[-0.57,-39.03,0.326,9.45,-61.13,11.18,-52.52,0.124,-9.77,-23.97,9.3,-23.53,11.85,-34.61,2.41,-32.26],"r3":[0.75,-38.68,0.406,12.59,-60.26,13.6,-51.42,0.205,-9.61,-23.73,9.44,-22.62,12.81,-33.33,3.17,-31.62],"r4":[2.31,-33.34,0.52,15.53,-55.54,16.05,-46.32,0.259,-9.69,-18.27,9.3,-16.5,13.8,-26.88,3.91,-25.85],"r5":[2.85,-38.14,0.578,16.28,-61.21,16.82,-51.82,0.257,-10.02,-23.06,8.93,-20.81,14.05,-31.17,4.02,-30.42],"r6":[2.27,-39.81,0.539,14.76,-63.02,15.68,-53.76,0.216,-10.03,-24.96,8.89,-22.53,13.68,-33.2,3.73,-32.22],"r7":[2.13,-39.79,0.449,13.71,-62.09,14.89,-53.16,0.186,-8.9,-25.31,10.05,-23.05,13.97,-33.98,4.24,-32.57],"r8":[0.59,-39.23,0.393,12.13,-60.58,13.25,-51.87,0.191,-9.64,-24.85,9.35,-23.08,12.67,-33.95,3.08,-32.28],"r9":[0.75,-38.97,0.406,12.59,-60.55,13.6,-51.71,0.205,-9.61,-24.02,9.44,-22.91,12.81,-33.62,3.17,-31.91],"r10":[1.38,-35.09,0.449,13.02,-58.15,14.18,-49.0,0.189,-9.54,-19.22,9.53,-18.77,13.29,-29.45,3.5,-27.73],"r11":[1.25,-39.45,0.454,11.8,-63.98,13.47,-54.72,0.133,-9.7,-22.94,9.38,-22.98,13.21,-33.89,3.35,-31.93],"l0":[-10.57,-32.87,-0.311,-9.07,-60.42,-4.66,-52.56,-0.188,-11.03,-18.52,7.65,-22.38,1.98,-36.94,-4.02,-29.12],"l1":[-8.94,-34.52,-0.206,-5.54,-61.7,-1.64,-53.53,-0.125,-10.69,-19.55,8.12,-22.74,3.96,-37.23,-2.82,-30.07],"l2":[-7.27,-35.85,-0.103,-2.06,-62.55,1.32,-54.11,-0.063,-10.35,-20.39,8.56,-22.93,5.85,-37.21,-1.64,-30.77],"l3":[-5.51,-36.81,-0.0,1.45,-62.91,4.28,-54.24,-0.0,-10.0,-21.01,8.99,-22.9,7.68,-36.81,-0.43,-31.16],"l4":[-2.34,-37.3,0.195,7.46,-61.81,9.33,-52.92,0.109,-9.62,-21.43,9.45,-22.0,10.59,-34.74,1.54,-30.8],"l5":[0.91,-37.04,0.389,13.23,-59.67,14.14,-50.65,0.216,-9.19,-21.62,9.88,-20.87,13.1,-32.0,3.46,-29.92],"l6":[4.25,-36.05,0.588,18.8,-56.51,18.7,-47.47,0.326,-8.69,-21.64,10.27,-19.54,15.18,-28.67,5.33,-28.58],"l7":[11.03,-31.52,1.029,29.15,-46.7,26.89,-37.97,0.571,-7.43,-21.24,10.97,-16.2,17.72,-20.16,8.83,-24.34],"x0":[-11.9,-31.2,-0.403,-15.76,-57.73,-9.78,-51.01,-0.401,-11.32,-17.51,7.23,-21.95,0.2,-36.44,-5.04,-28.11],"n0":[0.0,17.61],"n1":[3.26,16.98],"n2":[6.05,15.17],"n3":[7.95,12.45],"n4":[8.7,9.21],"n5":[8.18,5.93],"n6":[6.67,3.31],"n7":[4.61,1.52]}}},
   "folk":{"play":{"src":"assets/figures/folk-play.webp","k":0.37037,"f":{"folk0.w0":[1383,776,127,171,-16.81,-63.26],"folk0.w1":[544,952,122,168,-15.7,-61.04],"folk0.w2":[1433,952,104,167,-16.07,-61.04],"folk0.w3":[1134,1124,131,164,-23.11,-61.04],"folk0.w4":[1029,776,130,172,-23.48,-62.89],"folk0.w5":[113,1124,110,166,-17.56,-60.67],"folk0.w6":[1539,952,94,167,-12.37,-61.04],"folk0.w7":[1267,1124,119,164,-16.07,-62.52],"folk0.i0":[1218,596,93,176,-14.96,-62.15],"folk0.ib":[2149,1732,30,13,-3.85,-46.96],"folk0.c0":[583,1454,96,149,-12.37,-54.74],"folk0.cb":[2116,1549,30,12,-1.63,-39.56],"folk0.i1":[937,776,90,173,-14.59,-61.04],"folk0.c1":[681,1454,94,149,-12.0,-54.74],"folk0.h0":[686,596,109,176,-17.93,-62.15],"folk0.h1":[222,596,110,177,-18.67,-62.52],"folk0.h2":[797,596,109,176,-17.93,-62.15],"folk0.h3":[334,596,109,177,-17.19,-62.52],"folk4.w0":[800,1124,117,165,-20.52,-61.41],"folk4.w1":[1388,1124,112,161,-19.04,-59.19],"folk4.w2":[1830,1124,102,160,-20.89,-59.19],"folk4.w3":[1719,1124,109,160,-21.26,-59.56],"folk4.w4":[919,1124,107,165,-20.89,-61.04],"folk4.w5":[1502,1124,99,161,-19.04,-59.19],"folk4.w6":[1934,1124,102,160,-20.89,-59.19],"folk4.w7":[1603,1124,114,160,-21.26,-60.67],"folk4.i0":[443,952,99,169,-17.56,-60.67],"folk4.ib":[2155,1373,24,11,0.59,-45.11],"folk4.c0":[977,1608,105,140,-17.56,-47.7],"folk4.cb":[2155,1320,23,12,2.81,-31.78],"folk4.i1":[433,1124,97,166,-17.56,-59.56],"folk4.c1":[1253,1608,105,139,-17.56,-47.33],"folk4.h0":[623,1124,87,166,-16.44,-59.56],"folk4.h1":[712,1124,86,166,-16.44,-59.56],"folk4.h2":[532,1124,89,166,-16.44,-59.56],"folk4.h3":[1231,952,92,168,-17.56,-60.3],"neoul.w0":[139,0,137,204,-24.59,-73.63],"neoul.w1":[1380,0,139,200,-25.7,-72.52],"neoul.w2":[417,0,137,202,-26.07,-74.37],"neoul.w3":[556,0,137,202,-23.85,-74.37],"neoul.w4":[0,0,137,208,-24.22,-74.74],"neoul.w5":[278,0,137,203,-25.33,-73.63],"neoul.w6":[695,0,137,202,-26.07,-74.37],"neoul.w7":[1521,0,135,200,-24.22,-75.11],"neoul.i0":[1892,0,129,195,-23.48,-69.19],"neoul.ib":[2116,1503,28,14,-2.37,-46.96],"neoul.c0":[807,406,132,181,-23.85,-65.11],"neoul.cb":[2146,1503,28,13,-0.15,-40.3],"neoul.i1":[513,210,129,192,-23.48,-68.07],"neoul.c1":[1066,406,132,180,-23.85,-64.74],"neoul.h0":[130,210,127,194,-23.48,-68.81],"neoul.h1":[0,210,128,194,-24.22,-68.81],"neoul.h2":[259,210,127,194,-23.48,-68.81],"neoul.h3":[1761,0,129,196,-23.85,-69.56],"kid2.w0":[0,1608,96,144,-16.44,-53.63],"kid2.w1":[1084,1608,92,140,-14.96,-51.41],"kid2.w2":[710,1608,88,141,-16.81,-51.78],"kid2.w3":[98,1608,96,142,-17.56,-52.52],"kid2.w4":[1608,1454,92,145,-16.81,-53.63],"kid2.w5":[890,1608,85,141,-15.33,-51.78],"kid2.w6":[800,1608,88,141,-16.81,-51.78],"kid2.w7":[614,1608,94,141,-17.19,-53.26],"kid2.i0":[1111,1454,80,147,-13.48,-52.52],"kid2.ib":[2155,1347,26,11,-2.0,-37.7],"kid2.c0":[1724,1754,87,124,-14.22,-42.15],"kid2.cb":[2155,1360,26,11,-0.52,-26.96],"kid2.i1":[1702,1454,79,145,-13.48,-51.78],"kid2.c1":[1813,1754,87,124,-14.22,-42.15],"kid2.h0":[1858,1454,72,145,-13.48,-51.78],"kid2.h1":[1932,1454,72,145,-13.85,-51.78],"kid2.h2":[1783,1454,73,145,-13.48,-51.78],"kid2.h3":[1193,1454,76,147,-14.22,-52.52],"folk1.w0":[388,210,123,194,-16.44,-71.78],"folk1.w1":[1115,210,110,189,-12.37,-69.19],"folk1.w2":[1336,210,106,189,-17.56,-69.93],"folk1.w3":[95,406,129,187,-23.11,-71.04],"folk1.w4":[2023,0,129,194,-23.85,-72.52],"folk1.w5":[226,406,108,187,-17.93,-69.93],"folk1.w6":[0,406,93,188,-12.74,-70.67],"folk1.w7":[1543,210,117,188,-16.07,-72.52],"folk1.i0":[834,0,103,202,-14.59,-71.78],"folk1.ib":[2150,1471,31,14,-4.59,-52.52],"folk1.c0":[743,776,95,173,-11.63,-63.63],"folk1.cb":[2116,1487,31,14,-1.63,-44.37],"folk1.i1":[1658,0,101,198,-14.22,-70.3],"folk1.c1":[1286,776,95,172,-11.63,-63.26],"folk1.h0":[1160,0,108,201,-15.33,-71.41],"folk1.h1":[1044,0,114,201,-16.44,-71.41],"folk1.h2":[1270,0,108,201,-15.33,-71.41],"folk1.h3":[939,0,103,202,-14.22,-71.78],"bori.w0":[0,952,122,170,-21.26,-63.26],"bori.w1":[2013,952,115,166,-19.04,-61.04],"bori.w2":[225,1124,104,166,-21.26,-61.41],"bori.w3":[0,1124,111,166,-22.0,-61.78],"bori.w4":[1512,776,109,171,-21.63,-63.26],"bori.w5":[331,1124,100,166,-19.78,-61.04],"bori.w6":[1028,1124,104,165,-21.26,-61.04],"bori.w7":[1893,952,118,166,-22.0,-62.89],"bori.i0":[0,776,101,174,-17.56,-62.52],"bori.ib":[2155,1386,24,11,-0.15,-46.59],"bori.c0":[1497,1454,109,145,-17.93,-49.19],"bori.cb":[2155,1292,25,12,1.7,-32.89],"bori.i1":[1623,776,99,171,-17.56,-61.41],"bori.c1":[2006,1454,108,144,-17.93,-48.81],"bori.h0":[1817,776,89,171,-16.81,-61.41],"bori.h1":[1908,776,89,171,-16.81,-61.41],"bori.h2":[1724,776,91,171,-16.81,-61.41],"bori.h3":[840,776,95,173,-17.93,-62.15],"moru.w0":[668,406,137,183,-17.93,-67.7],"moru.w1":[1329,406,131,179,-16.81,-65.11],"moru.w2":[1576,406,109,179,-17.19,-65.48],"moru.w3":[445,596,127,176,-24.59,-65.48],"moru.w4":[539,406,127,184,-25.33,-67.33],"moru.w5":[114,596,106,178,-19.04,-65.11],"moru.w6":[1687,406,99,179,-13.48,-65.48],"moru.w7":[1404,596,129,175,-17.56,-66.96],"moru.i0":[1444,210,97,189,-14.96,-66.96],"moru.ib":[2116,1471,32,14,-3.85,-51.04],"moru.c0":[2038,1124,102,160,-12.74,-58.81],"moru.cb":[2114,1732,33,13,-2.0,-42.89],"moru.i1":[443,406,94,185,-14.59,-65.48],"moru.c1":[267,1292,101,159,-12.74,-58.44],"moru.h0":[1662,210,117,188,-19.04,-66.59],"moru.h1":[876,210,118,189,-20.15,-66.96],"moru.h2":[1781,210,117,188,-19.04,-66.59],"moru.h3":[996,210,117,189,-18.3,-66.96],"kid3.w0":[1764,1292,90,154,-12.0,-56.59],"kid3.w1":[865,1454,83,149,-9.78,-54.37],"kid3.w2":[950,1454,83,149,-13.11,-55.11],"kid3.w3":[96,1454,101,151,-16.81,-55.85],"kid3.w4":[1556,1292,101,155,-17.19,-57.33],"kid3.w5":[777,1454,86,149,-13.48,-55.11],"kid3.w6":[1035,1454,74,149,-9.78,-55.48],"kid3.w7":[496,1454,85,150,-11.63,-57.33],"kid3.i0":[184,1292,81,160,-12.74,-56.59],"kid3.ib":[2116,1519,27,13,-3.85,-39.56],"kid3.c0":[1660,1608,75,139,-10.52,-50.67],"kid3.cb":[2146,1577,27,12,-1.63,-33.63],"kid3.i1":[1019,1292,80,157,-12.74,-55.48],"kid3.c1":[1737,1608,74,139,-10.15,-50.3],"kid3.h0":[561,1292,86,159,-13.85,-56.22],"kid3.h1":[469,1292,90,159,-14.59,-56.22],"kid3.h2":[649,1292,86,159,-13.85,-56.22],"kid3.h3":[100,1292,82,160,-12.74,-56.59],"folk2.w0":[1161,776,123,172,-21.26,-64.0],"folk2.w1":[790,952,117,168,-19.04,-61.78],"folk2.w2":[1024,952,106,168,-21.26,-62.15],"folk2.w3":[332,952,109,169,-22.37,-62.89],"folk2.w4":[1994,596,106,174,-21.63,-64.37],"folk2.w5":[1132,952,97,168,-19.41,-61.78],"folk2.w6":[1325,952,106,167,-21.26,-61.78],"folk2.w7":[668,952,120,168,-22.0,-63.63],"folk2.i0":[1016,596,102,176,-17.19,-62.89],"folk2.ib":[2147,1563,28,12,-2.0,-46.96],"folk2.c0":[1271,1454,111,145,-18.3,-49.19],"folk2.cb":[2116,1577,28,12,-0.15,-33.26],"folk2.i1":[641,776,100,173,-17.19,-61.78],"folk2.c1":[1384,1454,111,145,-18.3,-49.19],"folk2.h0":[197,776,91,174,-17.19,-62.15],"folk2.h1":[290,776,90,174,-17.19,-62.15],"folk2.h2":[103,776,92,174,-17.19,-62.15],"folk2.h3":[1120,596,96,176,-18.3,-62.89],"rang.w0":[941,406,123,181,-16.44,-66.96],"rang.w1":[574,596,110,176,-12.37,-64.37],"rang.w2":[908,596,106,176,-17.56,-65.11],"rang.w3":[514,776,125,173,-23.11,-65.85],"rang.w4":[1200,406,127,180,-23.85,-67.33],"rang.w5":[1884,596,108,174,-17.93,-65.11],"rang.w6":[1535,596,93,175,-12.74,-65.85],"rang.w7":[1765,596,117,174,-16.07,-67.33],"rang.i0":[1227,210,107,189,-16.07,-66.96],"rang.ib":[2116,1454,31,15,-4.59,-52.89],"rang.c0":[0,1292,98,160,-12.74,-58.81],"rang.cb":[2149,1454,31,15,-1.63,-44.74],"rang.i1":[336,406,105,186,-15.7,-65.85],"rang.c1":[370,1292,97,159,-12.37,-58.44],"rang.h0":[1900,210,114,188,-17.56,-66.59],"rang.h1":[754,210,120,189,-18.67,-66.96],"rang.h2":[2016,210,114,188,-17.56,-66.59],"rang.h3":[644,210,108,190,-16.07,-67.33],"kid0.w0":[2010,1608,102,137,-18.3,-49.19],"kid0.w1":[289,1754,104,136,-19.41,-48.81],"kid0.w2":[395,1754,103,136,-19.78,-49.56],"kid0.w3":[1154,1754,99,134,-17.93,-48.81],"kid0.w4":[1360,1608,101,139,-18.3,-49.56],"kid0.w5":[500,1754,103,136,-19.04,-49.19],"kid0.w6":[605,1754,103,136,-19.78,-49.56],"kid0.w7":[1430,1754,101,133,-18.3,-49.93],"kid0.i0":[1912,1608,96,138,-17.56,-48.44],"kid0.ib":[2116,1534,26,13,-2.37,-36.22],"kid0.c0":[1982,1754,99,122,-17.93,-43.63],"kid0.cb":[2155,1306,25,12,-0.52,-31.04],"kid0.i1":[710,1754,96,136,-17.56,-47.7],"kid0.c1":[2083,1754,99,122,-17.93,-43.63],"kid0.h0":[0,1754,95,137,-17.56,-48.07],"kid0.h1":[194,1754,93,137,-17.19,-48.07],"kid0.h2":[97,1754,95,137,-17.56,-48.07],"kid0.h3":[1813,1608,97,138,-17.93,-48.44],"folk3.w0":[382,776,130,173,-17.19,-64.0],"folk3.w1":[1999,776,123,170,-15.7,-61.78],"folk3.w2":[124,952,107,170,-16.44,-62.15],"folk3.w3":[1635,952,133,166,-23.48,-61.78],"folk3.w4":[1630,596,133,174,-23.85,-63.63],"folk3.w5":[909,952,113,168,-17.93,-61.41],"folk3.w6":[233,952,97,170,-12.74,-62.15],"folk3.w7":[1770,952,121,166,-16.44,-63.26],"folk3.i0":[1788,406,92,179,-14.22,-63.26],"folk3.ib":[2149,1487,30,14,-3.85,-48.07],"folk3.c0":[300,1454,96,151,-12.0,-55.48],"folk3.cb":[2144,1534,31,12,-2.0,-40.3],"folk3.i1":[1313,596,89,176,-13.85,-62.15],"folk3.c1":[398,1454,96,150,-12.0,-55.11],"folk3.h0":[1882,406,112,178,-18.3,-62.89],"folk3.h1":[1996,406,112,178,-19.04,-62.89],"folk3.h2":[0,596,112,178,-18.3,-62.89],"folk3.h3":[1462,406,112,179,-17.56,-63.26],"nuri.w0":[1450,1292,104,155,-17.93,-57.7],"nuri.w1":[199,1454,99,151,-16.07,-55.48],"nuri.w2":[1959,1292,96,152,-17.93,-55.85],"nuri.w3":[1659,1292,103,154,-18.67,-56.96],"nuri.w4":[916,1292,101,157,-18.3,-58.07],"nuri.w5":[0,1454,94,152,-16.44,-55.85],"nuri.w6":[2057,1292,96,152,-17.93,-55.85],"nuri.w7":[1856,1292,101,153,-18.67,-57.7],"nuri.i0":[737,1292,91,158,-16.07,-56.59],"nuri.ib":[2148,1549,29,12,-2.37,-40.67],"nuri.c0":[1533,1754,94,133,-15.33,-45.48],"nuri.cb":[2116,1563,29,12,-0.89,-29.19],"nuri.i1":[1101,1292,89,156,-16.07,-55.85],"nuri.c1":[1629,1754,93,133,-15.33,-45.48],"nuri.h0":[1192,1292,84,156,-16.07,-55.85],"nuri.h1":[1278,1292,84,156,-16.44,-55.85],"nuri.h2":[1364,1292,84,156,-16.07,-55.85],"nuri.h3":[830,1292,84,158,-15.7,-56.59],"kid1.w0":[1463,1608,97,139,-12.74,-51.04],"kid1.w1":[808,1754,93,136,-12.0,-49.19],"kid1.w2":[1001,1754,78,135,-12.37,-49.19],"kid1.w3":[903,1754,96,135,-17.56,-49.56],"kid1.w4":[1562,1608,96,139,-17.93,-50.67],"kid1.w5":[1348,1754,80,134,-13.48,-48.81],"kid1.w6":[1081,1754,71,135,-9.78,-49.19],"kid1.w7":[1255,1754,91,134,-12.37,-50.67],"kid1.i0":[537,1608,75,142,-12.74,-50.3],"kid1.ib":[2145,1519,27,13,-3.48,-36.96],"kid1.c0":[1902,1754,78,123,-10.89,-44.74],"kid1.cb":[2155,1334,27,11,-2.0,-31.04],"kid1.i1":[1178,1608,73,140,-12.74,-49.56],"kid1.c1":[2114,1608,76,122,-10.52,-44.37],"kid1.h0":[282,1608,83,142,-13.48,-50.3],"kid1.h1":[196,1608,84,142,-14.59,-50.3],"kid1.h2":[367,1608,83,142,-13.48,-50.3],"kid1.h3":[452,1608,83,142,-13.11,-50.3]},"pin":{"folk0.w0":[27.2,-18.6],"folk0.w1":[25.8,-17.2],"folk0.w2":[17.9,-11.7],"folk0.w3":[8.0,-6.7],"folk0.w4":[4.7,-9.1],"folk0.w5":[10.1,-9.9],"folk0.w6":[17.9,-11.7],"folk0.w7":[24.8,-14.4],"folk0.i0":[16.2,-12.8],"folk0.i1":[15.4,-12.2],"folk0.h0":[18.4,-49.3],"folk0.h1":[17.8,-50.0],"folk0.h2":[18.8,-49.3],"folk0.h3":[19.3,-49.1],"folk4.w0":[19.9,-15.6],"folk4.w1":[19.2,-15.2],"folk4.w2":[13.1,-12.4],"folk4.w3":[6.2,-9.6],"folk4.w4":[4.1,-11.6],"folk4.w5":[8.3,-11.9],"folk4.w6":[13.1,-12.3],"folk4.w7":[17.7,-13.0],"folk4.i0":[15.9,-15.0],"folk4.i1":[15.2,-14.4],"folk4.h0":[12.7,-44.3],"folk4.h1":[12.4,-44.9],"folk4.h2":[13.1,-44.3],"folk4.h3":[13.5,-44.3],"neoul.w0":[8.6,-18.8],"neoul.w1":[9.0,-20.9],"neoul.w2":[8.4,-21.4],"neoul.w3":[8.3,-18.0],"neoul.w4":[8.4,-18.6],"neoul.w5":[9.1,-20.7],"neoul.w6":[8.4,-21.5],"neoul.w7":[8.4,-19.4],"neoul.i0":[8.6,-18.8],"neoul.i1":[8.5,-18.8],"neoul.h0":[8.3,-18.8],"neoul.h1":[8.6,-18.8],"neoul.h2":[8.7,-18.8],"neoul.h3":[8.5,-18.8],"kid2.w0":[16.4,-13.8],"kid2.w1":[16.0,-13.4],"kid2.w2":[11.2,-10.6],"kid2.w3":[5.8,-7.7],"kid2.w4":[4.2,-9.1],"kid2.w5":[7.6,-9.7],"kid2.w6":[11.2,-10.5],"kid2.w7":[14.8,-11.5],"kid2.i0":[13.2,-12.9],"kid2.i1":[12.7,-12.4],"kid2.h0":[10.2,-35.1],"kid2.h1":[10.0,-35.5],"kid2.h2":[10.6,-35.1],"kid2.h3":[10.8,-35.1],"folk1.w0":[26.1,-16.9],"folk1.w1":[24.8,-16.1],"folk1.w2":[18.2,-12.0],"folk1.w3":[10.6,-7.5],"folk1.w4":[7.8,-9.6],"folk1.w5":[12.0,-10.8],"folk1.w6":[18.1,-12.9],"folk1.w7":[24.2,-14.4],"folk1.i0":[17.0,-13.7],"folk1.i1":[16.3,-13.1],"folk1.h0":[19.3,-42.8],"folk1.h1":[18.9,-43.6],"folk1.h2":[19.7,-42.8],"folk1.h3":[20.1,-42.6],"bori.w0":[20.8,-17.1],"bori.w1":[20.2,-16.6],"bori.w2":[14.0,-13.4],"bori.w3":[6.9,-10.2],"bori.w4":[4.8,-12.1],"bori.w5":[9.1,-12.7],"bori.w6":[14.0,-13.3],"bori.w7":[18.6,-14.3],"bori.i0":[16.7,-16.2],"bori.i1":[16.0,-15.6],"bori.h0":[13.2,-45.8],"bori.h1":[12.8,-46.3],"bori.h2":[13.5,-45.8],"bori.h3":[13.9,-45.8],"moru.w0":[29.5,-20.1],"moru.w1":[28.0,-18.6],"moru.w2":[19.5,-12.7],"moru.w3":[8.7,-7.3],"moru.w4":[5.1,-9.9],"moru.w5":[10.9,-10.8],"moru.w6":[19.5,-12.7],"moru.w7":[26.8,-15.6],"moru.i0":[17.6,-13.9],"moru.i1":[16.6,-13.2],"moru.h0":[19.9,-53.4],"moru.h1":[19.3,-54.2],"moru.h2":[20.3,-53.4],"moru.h3":[20.9,-53.1],"kid3.w0":[18.7,-11.6],"kid3.w1":[17.8,-11.0],"kid3.w2":[12.8,-8.1],"kid3.w3":[7.5,-4.8],"kid3.w4":[5.6,-6.4],"kid3.w5":[8.6,-7.3],"kid3.w6":[12.8,-8.7],"kid3.w7":[17.4,-9.8],"kid3.i0":[12.3,-9.3],"kid3.i1":[11.7,-8.8],"kid3.h0":[13.8,-30.3],"kid3.h1":[13.6,-30.8],"kid3.h2":[14.2,-30.3],"kid3.h3":[14.5,-30.1],"folk2.w0":[21.3,-18.6],"folk2.w1":[20.7,-18.0],"folk2.w2":[14.7,-14.4],"folk2.w3":[7.6,-10.7],"folk2.w4":[5.5,-12.5],"folk2.w5":[9.8,-13.3],"folk2.w6":[14.7,-14.3],"folk2.w7":[19.2,-15.7],"folk2.i0":[17.2,-17.5],"folk2.i1":[16.5,-16.8],"folk2.h0":[13.3,-46.3],"folk2.h1":[12.9,-46.8],"folk2.h2":[13.7,-46.3],"folk2.h3":[14.1,-46.2],"rang.w0":[26.1,-16.9],"rang.w1":[24.8,-16.1],"rang.w2":[18.2,-12.0],"rang.w3":[10.6,-7.5],"rang.w4":[7.8,-9.6],"rang.w5":[12.0,-10.8],"rang.w6":[18.1,-12.9],"rang.w7":[24.2,-14.4],"rang.i0":[17.0,-13.7],"rang.i1":[16.3,-13.1],"rang.h0":[19.3,-42.8],"rang.h1":[18.9,-43.6],"rang.h2":[19.7,-42.8],"rang.h3":[20.1,-42.6],"kid0.w0":[6.3,-13.3],"kid0.w1":[6.6,-14.9],"kid0.w2":[6.1,-15.3],"kid0.w3":[6.1,-12.7],"kid0.w4":[6.2,-13.2],"kid0.w5":[6.8,-14.8],"kid0.w6":[6.1,-15.4],"kid0.w7":[6.2,-13.8],"kid0.i0":[6.4,-13.4],"kid0.i1":[6.3,-13.4],"kid0.h0":[6.1,-13.4],"kid0.h1":[6.4,-13.4],"kid0.h2":[6.5,-13.4],"kid0.h3":[6.3,-13.4],"folk3.w0":[27.8,-19.0],"folk3.w1":[26.4,-17.6],"folk3.w2":[18.3,-12.0],"folk3.w3":[8.2,-6.8],"folk3.w4":[4.8,-9.3],"folk3.w5":[10.3,-10.1],"folk3.w6":[18.3,-12.0],"folk3.w7":[25.3,-14.7],"folk3.i0":[16.6,-13.1],"folk3.i1":[15.7,-12.4],"folk3.h0":[18.7,-50.3],"folk3.h1":[18.2,-51.1],"folk3.h2":[19.1,-50.3],"folk3.h3":[19.7,-50.1],"nuri.w0":[17.7,-14.9],"nuri.w1":[17.3,-14.5],"nuri.w2":[12.2,-11.4],"nuri.w3":[6.3,-8.3],"nuri.w4":[4.5,-9.8],"nuri.w5":[8.2,-10.5],"nuri.w6":[12.2,-11.3],"nuri.w7":[16.0,-12.5],"nuri.i0":[14.3,-13.9],"nuri.i1":[13.7,-13.4],"nuri.h0":[11.1,-37.9],"nuri.h1":[10.8,-38.4],"nuri.h2":[11.4,-37.9],"nuri.h3":[11.7,-37.9],"kid1.w0":[20.4,-13.4],"kid1.w1":[19.4,-12.4],"kid1.w2":[13.3,-8.3],"kid1.w3":[6.0,-4.5],"kid1.w4":[3.5,-6.3],"kid1.w5":[7.6,-6.9],"kid1.w6":[13.3,-8.3],"kid1.w7":[18.5,-10.2],"kid1.i0":[12.2,-9.1],"kid1.i1":[11.5,-8.6],"kid1.h0":[13.7,-36.4],"kid1.h1":[13.4,-37.0],"kid1.h2":[14.1,-36.4],"kid1.h3":[14.5,-36.3]}},"big":{"src":"assets/figures/folk-big.webp","k":0.21739,"f":{"folk0.i0":[317,325,146,280,-13.09,-59.0],"folk4.i0":[632,325,161,270,-17.0,-57.48],"neoul.i0":[0,0,212,323,-22.87,-68.35],"kid2.i0":[269,612,128,233,-12.65,-49.65],"folk1.i0":[214,0,163,323,-12.65,-67.91],"bori.i0":[465,325,165,279,-17.0,-59.43],"moru.i0":[549,0,157,302,-14.17,-63.57],"kid3.i0":[0,612,126,253,-10.91,-53.13],"folk2.i0":[151,325,164,281,-16.35,-59.87],"rang.i0":[379,0,168,304,-13.74,-63.78],"kid0.i0":[516,612,157,217,-17.0,-45.74],"folk3.i0":[0,325,149,285,-13.52,-59.87],"nuri.i0":[128,612,139,251,-13.74,-53.57],"kid1.i0":[399,612,115,226,-10.91,-47.48]}}}
 };
 
@@ -29530,7 +31009,7 @@ async function hsFetch(set, src) {
   const answer = await fetch(src);
   if (!answer.ok) throw new Error(`${answer.status}`);
   const blob = await answer.blob();
-  if (set === 'play' && typeof createImageBitmap === 'function') return createImageBitmap(blob);
+  if (set !== 'big' && typeof createImageBitmap === 'function') return createImageBitmap(blob);
   return hsElement(URL.createObjectURL(blob));
 }
 async function hsLoad(who, set) {
@@ -29541,8 +31020,8 @@ async function hsLoad(who, set) {
     try { hsImages.set(key, await hsFetch(set, src)); } catch { try { hsImages.set(key, await hsElement(src)); } catch { /* 다시 */ } } // file://은 fetch가 막힌다
   }
 }
-const hsAll = set => Promise.all(Object.keys(HERO_SHEETS).map(who => hsLoad(who, set)));
-const heroSheetsReady = typeof Image === 'undefined' ? Promise.resolve() : Promise.all([hsAll('play'), Promise.race([hsAll('big'), hsPause(HS_WAIT_MS)])]);
+const hsAll = set => Promise.all(Object.keys(HERO_SHEETS).filter(who => HERO_SHEETS[who][set]).map(who => hsLoad(who, set)));
+const heroSheetsReady = typeof Image === 'undefined' ? Promise.resolve() : Promise.all([hsAll('play'), Promise.race([Promise.all([hsAll('big'), hsAll('act')]), hsPause(HS_WAIT_MS)])]); // 몸짓 장(act)은 못 받아도 판의 장으로 논다
 
 const hsHas = (who, set) => hsImages.has(`${who}/${set}`);
 // 그림 단위 하나가 차지하는 화면 점 수(크게 그리는 화면은 큰 장을 쓴다)
@@ -29556,6 +31035,30 @@ function hsPut(g, who, set, name) {
   const k = (sheet.odd && sheet.odd[name]) || sheet.k;
   g.imageSmoothingQuality = 'high'; // 큰 장을 줄여 그린다
   g.drawImage(img, cell[0], cell[1], cell[2], cell[3], cell[4], cell[5], cell[2] * k, cell[3] * k);
+  return true;
+}
+// 판에서 프레임마다 놓는 장(몸짓의 몸 · 팔 · 무기)은 낱장으로 오려 두고 놓는다. 시트째로 놓으면 작은 팔 하나 때문에 13MB짜리 그림이 프레임마다 물린다:
+// 브라우저가 한 프레임에 물어 두는 그림은 32MB쯤이고, 넘으면 그리던 것을 그 자리에서 쏟아 낸다(바다에서 한 프레임이 세 배 느려졌다)
+const hsCuts = new Map();
+function hsStamp(g, who, set, name) {
+  const key = `${who}/${set}/${name}`;
+  let cut = hsCuts.get(key);
+  if (!cut) {
+    const sheet = HERO_SHEETS[who][set];
+    const cell = sheet.f[name];
+    const img = hsImages.get(`${who}/${set}`);
+    if (!cell || !img) return false;
+    const [x, y, w, h, ox, oy] = cell;
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    canvas.getContext('2d').drawImage(img, x, y, w, h, 0, 0, w, h);
+    const k = (sheet.odd && sheet.odd[name]) || sheet.k;
+    cut = { canvas, ox, oy, w: w * k, h: h * k };
+    hsCuts.set(key, cut);
+  }
+  g.imageSmoothingQuality = 'high';
+  g.drawImage(cut.canvas, cut.ox, cut.oy, cut.w, cut.h);
   return true;
 }
 // 그린 캔버스를 데이터 주소로. 파일을 바로 연 화면(file://)은 남의 그림이 든 캔버스를 읽지 못한다: 빈 문자열
@@ -29620,7 +31123,7 @@ function hfHang(g, who, name, x, y, turn, k = 1) {
   g.translate(x, y);
   g.rotate(turn);
   g.scale(k, k);
-  hsPut(g, who, 'play', name);
+  hsStamp(g, who, 'play', name);
   g.restore();
 }
 function hfWorn(g, who, gear, pin, f, moving) {
@@ -34056,6 +35559,32 @@ const SEA_TONES = Object.freeze({
 
 const SEA_DRIFT = 46; // 새벽에 물이 흐르는 빠르기(초당)
 
+// v0.39 단계마다 바다의 빛깔이 다르다(오너 테스트 #15 "1단계 2단계 차이도 거의 없는것같고"): 구간의 물빛에 그 밤의 물빛을 크게 섞는다.
+// 물빛의 이름 = 구간('shoal') 또는 구간.단계('shoal.wind'). 바위에도 그 밤의 빛(rock)이 밴다
+const SEA_STEPS = Object.freeze({
+  wind: Object.freeze({ k: 0.8, deep: '#14272b', mid: '#21393c', lite: '#3d5a58', crest: '#a9c4bc', foam: '#f2faf7', glint: '#cfdcd4', rock: '#22343a', stain: 0.34 }), // 폭풍우: 잿빛 청록
+  star: Object.freeze({ k: 0.84, deep: '#1b1250', mid: '#2e2077', lite: '#5038ab', crest: '#b3a2ff', foam: '#f1ecff', glint: '#ffd6f4', rock: '#4a37a0', stain: 0.4 }), // 별똥별: 보랏빛
+  dim: Object.freeze({ k: 0.9, deep: '#03060b', mid: '#080f18', lite: '#101e2b', crest: '#32495a', foam: '#7f9aa8', glint: '#6d93a4', rock: '#05080e', stain: 0.6 }), // 깜깜한 밤: 먹빛
+  moon: Object.freeze({ k: 0.86, deep: '#2b0813', mid: '#48101f', lite: '#74202f', crest: '#d9838a', foam: '#ffe0de', glint: '#ffb3a4', rock: '#5a1626', stain: 0.42 }), // 붉은 달: 검붉은 바다
+});
+const seaHex = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16));
+const seaMix = (a, b, k) => { const p = seaHex(a); const q = seaHex(b); return `#${p.map((v, i) => Math.round(v + (q[i] - v) * k).toString(16).padStart(2, '0')).join('')}`; };
+const seaMixed = new Map();
+const seaKey = (leg, step) => (SEA_STEPS[step] && leg !== 'dawn' ? `${leg}.${step}` : leg);
+const seaLeg = key => key.split('.')[0];
+function seaTone(key) {
+  const [leg, step] = key.split('.');
+  const base = SEA_TONES[leg] || SEA_TONES.shoal;
+  const night = SEA_STEPS[step];
+  if (!night || leg === 'dawn') return base;
+  let tone = seaMixed.get(key);
+  if (!tone) {
+    tone = Object.freeze({ ...Object.fromEntries(Object.keys(base).map(id => [id, seaMix(base[id], night[id], night.k)])), rock: night.rock, stain: night.stain });
+    seaMixed.set(key, tone);
+  }
+  return tone;
+}
+
 const seaRand = (i, k) => { const v = Math.sin(i * 127.1 + k * 311.7) * 43758.5453; return v - Math.floor(v); };
 const seaCanvas = (size, px) => {
   const canvas = document.createElement('canvas');
@@ -34082,7 +35611,7 @@ function seaCrest(g, x, y, l, h, fat, tilt = 0) {
 }
 
 function bakeSwell(tone) {
-  const C = SEA_TONES[tone];
+  const C = seaTone(tone);
   const { canvas, g } = seaCanvas(SEA_TILE, SEA_PX);
   g.fillStyle = C.mid;
   g.fillRect(0, 0, SEA_TILE, SEA_TILE);
@@ -34130,7 +35659,7 @@ function bakeSwell(tone) {
   return canvas;
 }
 function bakeRipples(tone, n, seed) {
-  const C = SEA_TONES[tone];
+  const C = seaTone(tone);
   const { canvas, g } = seaCanvas(SEA_TILE, SEA_PX);
   for (let i = 0; i < n; i++) {
     const x = seaRand(i, seed + 1) * SEA_TILE;
@@ -34164,7 +35693,7 @@ function bakeRipples(tone, n, seed) {
   return canvas;
 }
 function bakeGlints(tone) {
-  const C = SEA_TONES[tone];
+  const C = seaTone(tone);
   const { canvas, g } = seaCanvas(SEA_TILE, SEA_PX);
   g.fillStyle = C.glint;
   for (let i = 0; i < 46; i++) {
@@ -34323,7 +35852,7 @@ function seaRock(seed, tone = 'shoal', layer = 'top') {
   canvas = made.canvas;
   const { g } = made;
   g.translate(80, 100);
-  const C = SEA_TONES[tone] || SEA_TONES.shoal;
+  const C = seaTone(tone);
   const n = 11;
   const foot = [];
   foot.turn = kind * 0.7;
@@ -34416,6 +35945,12 @@ function seaRock(seed, tone = 'shoal', layer = 'top') {
   // 젖은 밑단과 앞쪽 거품: 물이 바위를 핥는다
   g.save();
   g.globalCompositeOperation = 'source-atop';
+  if (C.rock) { // 그 밤의 빛이 밴다
+    g.globalAlpha = C.stain;
+    g.fillStyle = C.rock;
+    g.fillRect(-80, -100, 160, 160);
+    g.globalAlpha = 1;
+  }
   const wet = g.createLinearGradient(0, 8, 0, 34);
   wet.addColorStop(0, 'rgba(14,16,34,0)');
   wet.addColorStop(1, 'rgba(14,16,34,0.42)');
@@ -35015,6 +36550,7 @@ function yardPaintBoat(g, turn = 0, sails = false) {
 
 // ── src/render/voyageWorld.js ──
 // v0.38 바다를 건너는 밤의 "땅": 바다 한 장(voyageSea.js)이 화면을 채우고 거북이 나아가는 만큼 흘러온다. 구간이 바뀌면 물빛이 섞이며 넘어간다.
+// v0.39 단계마다 물빛이 다르다(voyageSea.js SEA_STEPS): tone = 구간.단계
 // world.js와 같은 약속: { props, houses, paths, ready(until), dress(단계), drop(), drawGround(target, camera) } + sail(state, dt, dawned)
 
 
@@ -35027,6 +36563,7 @@ const VW_NEXT = Object.freeze({ shoal: ['reef', 'graves'], reef: ['fog', 'glow',
 // warm() = 거북 · 함지박 · 바다의 적처럼 판의 그림 쪽(voyageFx.js)이 굽는 것
 function buildVoyageWorld(warm = () => {}) {
   const sea = createSea();
+  let step = 'calm';
   let tone = 'shoal';
   let from = null;
   let mix = 1;
@@ -35054,15 +36591,15 @@ function buildVoyageWorld(warm = () => {}) {
     // 밤 소개 화면이 떠 있는 동안: 첫 바다와 거북
     ready(until = Infinity) {
       ask();
-      while (seaWarm('shoal')) if (performance.now() > until) return false;
+      while (seaWarm(seaKey('shoal', step))) if (performance.now() > until) return false;
       if (until === Infinity) return true; // 판이 바로 열리면 남은 그림은 판에서 조금씩 굽는다
       return faces && yardPump(until - performance.now()) === 0;
     },
-    dress() {},
+    dress(id) { step = id || 'calm'; },
     drop() {},
     // 판이 열릴 때
     launch() {
-      tone = 'shoal';
+      tone = seaKey('shoal', step);
       from = null;
       mix = 1;
       clock = side = flow = rest = drift = 0;
@@ -35077,7 +36614,7 @@ function buildVoyageWorld(warm = () => {}) {
       side = voyage.seaX;
       flow = voyage.seaY + drift;
       const { route } = voyage;
-      const want = dawned ? 'dawn' : (route && route.leg) || tone; // 보스와 싸우는 동안은 그 앞의 바다 그대로
+      const want = dawned ? 'dawn' : route && route.leg ? seaKey(route.leg, step) : tone; // 보스와 싸우는 동안은 그 앞의 바다 그대로
       if (want !== tone) {
         from = mix < 0.5 && from ? from : tone;
         tone = want;
@@ -35087,11 +36624,13 @@ function buildVoyageWorld(warm = () => {}) {
         mix = Math.min(1, mix + dt / (dawned ? 2.6 : 3));
         if (mix >= 1) from = null;
       }
-      heave += ((tone === 'storm' || (voyage.boss && voyage.boss.kind === 'imugi') ? 1.7 : tone === 'whirl' || tone === 'abyss' ? 1.25 : 1) - heave) * Math.min(1, dt * 0.8);
+      const leg = seaLeg(tone);
+      const rough = leg === 'storm' || step === 'wind' || (voyage.boss && voyage.boss.kind === 'imugi');
+      heave += ((rough ? 1.7 : leg === 'whirl' || leg === 'abyss' ? 1.25 : 1) - heave) * Math.min(1, dt * 0.8);
       rest += dt;
       if (rest > 0.22) { // 한 번에 한 장만: 갈림길에 닿기 전에 두 바다가 다 구워진다
         rest = 0;
-        const next = VW_NEXT[tone] || [];
+        const next = (VW_NEXT[leg] || []).map(id => seaKey(id, step));
         if (!next.some(seaWarm) && !from) seaDrop([tone, ...next]);
       }
     },
@@ -37406,12 +38945,239 @@ function createTurtleFx({ ctx, camera, particles, sprites, water }) {
   return { reset, handle, cheer, update, drawUnder, drawDawn, headItem, drawHead, behindHead, mouth, drawLamp, drawBeam, addLights, warm, warmStage };
 }
 
+// ── src/render/nightSeaArt.js ──
+// v0.39 바다의 밤에만 나오는 것의 그림(굽는 것만. 판에 놓는 일은 seaMobFx.js · nightSeaFx.js). 재료는 pen.js.
+//   청새치(2단계, 위에서 본 몸, 부리가 위) · 별복어(3단계) · 꼬마아귀(4단계, 오른쪽을 본다) · 큰 파도 한 토막(2단계, 물빛은 바다를 따른다)
+
+
+
+
+const NS_SIDES = Object.freeze([-1, 1]);
+const nsPhase = f => (f / 8) * TAU;
+const nsMix = (a, b, k) => a + (b - a) * k;
+const nsRand = (i, k) => { const v = Math.sin(i * 91.7 + k * 47.3) * 31871.3; return v - Math.floor(v); };
+
+// ───────────── 청새치 ───────────── 부리 끝 -70 ~ 꼬리 44. 창처럼 긴 부리와 돛처럼 선 등지느러미
+const NS_MARLIN = Object.freeze({ body: '#2f6ad8', shade: '#1b2f84', light: '#8fd2ff', belly: '#eaf6ff', fin: '#1f3fa6', finShade: '#141f5e', sail: '#5a46d8', sailShade: '#2c1f86', sailLight: '#a99cff', bill: Object.freeze(['#8f9ac0', '#dfe7f6', '#ffffff']), eye: '#ff4a3c', halo: '#7cc0ff' });
+function nsMarlin(g, f = 0) {
+  const P = NS_MARLIN;
+  const ph = nsPhase(f);
+  const sway = t => Math.sin(ph - t * 2.8) * 5.6 * t ** 1.6;
+  const wide = t => (t < 0.28 ? 10.4 * Math.sin(Math.min(1, t / 0.28) * Math.PI * 0.5) ** 0.72 : nsMix(10.4, 2, ((t - 0.28) / 0.72) ** 0.95));
+  const at = t => [sway(t), -34 + t * 70];
+  const side = s => Array.from({ length: 12 }, (_, i) => { const t = i / 11; const [x, y] = at(t); return [x + s * wide(t), y]; });
+  penFigure(g, () => {
+    penSpike(g, 0, -28, -Math.PI / 2, 42, 3.1, 0, P.bill, { line: 0.7 });
+    const [tx, ty] = at(1);
+    g.save(); // 꼬리: 크고 가는 초승달
+    g.translate(tx, ty - 3);
+    g.rotate(Math.cos(ph - 2.8) * 0.3);
+    penPart(g, P.fin, p => { p.moveTo(-2.4, -5); p.quadraticCurveTo(-9, 3, -23, 15); p.quadraticCurveTo(-8, 12, 0, 6); p.quadraticCurveTo(8, 12, 23, 15); p.quadraticCurveTo(9, 3, 2.4, -5); p.closePath(); }, { shade: P.finShade, light: P.light, sx: 1.4, sy: 2, lx: 1, ly: 1.2 });
+    g.restore();
+    for (const s of NS_SIDES) { // 낫처럼 휜 가슴지느러미
+      const [x, y] = at(0.3);
+      const flap = Math.sin(ph + (s > 0 ? 0 : 0.8)) * 2;
+      penPart(g, P.fin, p => { p.moveTo(x + s * 7, y - 4); p.quadraticCurveTo(x + s * 19, y + 1, x + s * (26 + flap), y + 22); p.quadraticCurveTo(x + s * 15, y + 11, x + s * 7, y + 7); p.closePath(); }, { shade: P.finShade, light: P.light, sx: 1.4, sy: 2, lx: 0.9, ly: 1.3 });
+    }
+    penPart(g, P.body, p => penCurve(p, [[0, -37], ...side(1).slice(1), ...side(-1).slice(1).reverse()]), {
+      shade: P.shade, light: P.light, sx: 3.2, sy: 1.4, lx: 2, ly: 1.2, line: 1,
+      inside: c => {
+        c.strokeStyle = 'rgba(150,222,255,0.85)'; // 옆구리의 밝은 줄무늬
+        c.lineWidth = 2;
+        for (let i = 0; i < 7; i++) { const [x, y] = at(0.3 + i * 0.085); c.beginPath(); c.moveTo(x - 12, y + 3); c.quadraticCurveTo(x - 5, y - 1, x - 2.4, y); c.moveTo(x + 12, y + 3); c.quadraticCurveTo(x + 5, y - 1, x + 2.4, y); c.stroke(); }
+        c.fillStyle = P.belly;
+        c.globalAlpha = 0.5;
+        c.beginPath(); c.ellipse(-7.4, -12, 2, 11, 0.1, 0, TAU); c.fill();
+        c.globalAlpha = 1;
+      },
+    });
+    // 돛 모양 등지느러미: 한쪽으로 누워 부챗살이 보인다
+    const [ax, ay] = at(0.16);
+    const [bx, by] = at(0.66);
+    const lean = 15 + Math.sin(ph) * 1.6;
+    penPart(g, P.sail, p => { p.moveTo(ax, ay); p.quadraticCurveTo(ax + lean * 0.5, ay - 9, ax + lean, ay + 1); p.lineTo(ax + lean * 0.92, ay + 9); p.lineTo(bx + lean * 0.78, by - 15); p.lineTo(bx + lean * 0.5, by - 8); p.lineTo(bx, by); p.quadraticCurveTo(ax + 1, (ay + by) / 2, ax, ay); p.closePath(); }, {
+      shade: P.sailShade, light: P.sailLight, sx: 1.6, sy: 2, lx: 1, ly: 1.4,
+      inside: c => { c.strokeStyle = 'rgba(28,16,92,0.7)'; c.lineWidth = 1.2; for (let i = 0; i < 5; i++) { const t = 0.2 + i * 0.1; const [x, y] = at(t); c.beginPath(); c.moveTo(x, y); c.lineTo(x + lean, y - 6 + i * 2); c.stroke(); } },
+    });
+    for (const s of NS_SIDES) { penBlob(g, PEN_INK, s * 5.8, -24, 2.7, 3.2, 0, { line: 0.4 }); penDot(g, P.eye, s * 6, -24.4, 1.7, 2.2); }
+  }, 2, 1, P.halo);
+}
+
+// ───────────── 별복어 ───────────── 떨어진 별을 삼킨 복어. 다섯 갈래 별처럼 가시가 섰고 배에서 별빛이 샌다. pose 1 = 부풀어 터지기 직전
+const NS_NOVA = Object.freeze({ body: '#7d4fe0', shade: '#38208c', light: '#d3b6ff', belly: '#ffe79a', bellyHot: '#fffbe0', ray: Object.freeze(['#c27a22', '#ffd23e', '#fff7c4']), fin: '#ff8fd0', finShade: '#9a3a9c', halo: '#c9a2ff' });
+const nsStarPath = (p, x, y, r, k, turn = 0) => { for (let i = 0; i < 10; i++) { const a = (i / 10) * TAU - Math.PI / 2 + turn; const q = i % 2 ? r * k : r; if (i) p.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q); else p.moveTo(x + Math.cos(a) * q, y + Math.sin(a) * q); } p.closePath(); };
+function nsNova(g, f = 0, pose = 0) {
+  const P = NS_NOVA;
+  const ph = nsPhase(f);
+  const r = pose ? 24 + Math.sin(ph * 2) : 17;
+  const y0 = -r * 0.86;
+  penOnly(() => penGlow(g, 0, y0, r * 2.1, '#c08aff', 0.55));
+  penFigure(g, () => {
+    const flap = Math.sin(ph * 2) * 0.3;
+    for (const s of NS_SIDES) {
+      g.save();
+      g.translate(s * r * 0.9, y0 + 3);
+      g.rotate(s * (0.3 + flap));
+      penPart(g, P.fin, p => { p.moveTo(-s * 3, -4); p.quadraticCurveTo(s * 9, -11, s * 15, -5); p.quadraticCurveTo(s * 10, 0, s * 13, 6); p.quadraticCurveTo(s * 5, 7, -s * 3, 4); p.closePath(); }, { shade: P.finShade, light: '#ffd6f0' });
+      g.restore();
+    }
+    // 긴 가시 다섯이 별을 이루고, 사이사이 짧은 가시가 섰다
+    for (let i = 0; i < 15; i++) {
+      const a = (i / 15) * TAU - Math.PI / 2 + Math.sin(ph) * 0.03;
+      const big = i % 3 === 0;
+      penSpike(g, Math.cos(a) * r * 0.9, y0 + Math.sin(a) * r * 0.88, a, (big ? 17 : 7) * (pose ? 1.2 : 1), big ? 5 : 2.4, 0, P.ray, { line: 0.7 });
+    }
+    penBlob(g, P.body, 0, y0, r, r * 0.96, 0, {
+      shade: P.shade, light: P.light, sx: 3.4, sy: 4.4, lx: 2.2, ly: 2.8, line: 1,
+      inside: c => {
+        const glow = c.createRadialGradient(0, y0 + r * 0.5, 0, 0, y0 + r * 0.5, r * 0.95);
+        glow.addColorStop(0, P.bellyHot);
+        glow.addColorStop(0.5, P.belly);
+        glow.addColorStop(1, 'rgba(255,180,90,0)');
+        c.fillStyle = glow;
+        c.beginPath(); c.ellipse(0, y0 + r * 0.5, r * 0.84, r * 0.56, 0, 0, TAU); c.fill();
+        c.fillStyle = 'rgba(232,214,255,0.9)';
+        for (const [x, y, q] of [[-0.56, -0.56, 0.12], [0.2, -0.74, 0.1], [0.64, -0.38, 0.11], [-0.1, -0.5, 0.07]]) { c.beginPath(); nsStarPath(c, x * r, y0 + y * r, q * r * 1.5, 0.45, x); c.fill(); }
+      },
+    });
+    for (const s of NS_SIDES) {
+      penBlob(g, '#ffffff', s * r * 0.42, y0 - r * 0.1, r * 0.29, r * 0.31, 0, { line: 0.9, shade: '#c9c2ec', sx: 0.8, sy: 1 });
+      penFill(g, '#3a1a7a', p => nsStarPath(p, s * r * 0.4, y0 - r * 0.07, r * 0.21, 0.5));
+      penLine(g, PEN_INK, pose ? 2.4 : 1.8, p => { p.moveTo(s * r * 0.14, y0 - r * 0.34); p.lineTo(s * r * 0.72, y0 - r * 0.52); });
+    }
+    penPart(g, '#5c1450', p => p.ellipse(0, y0 + r * 0.34, r * (pose ? 0.14 : 0.18), r * 0.13, 0, 0, TAU), { line: 1 });
+  }, 2, 1.1, P.halo);
+}
+
+// ───────────── 꼬마아귀 ───────────── 몸이 거의 입이다. 이마에 사람의 등불을 흉내 낸 초록 불. pose 1 = 입을 쩍 벌린다
+const NS_LURK = Object.freeze({ body: '#2a7470', shade: '#0e2c3c', light: '#7fd8bc', belly: '#a8c9a0', fin: '#c8643e', finShade: '#6a2430', finLight: '#ffb070', mouth: '#1c0616', gum: '#a82c4c', rod: '#1b5054', bulb: '#b6ff8a', halo: '#58c8a8', bone: Object.freeze(['#b8a070', '#f4ead0', '#ffffff']) });
+function nsLurker(g, f = 0, pose = 0) {
+  const P = NS_LURK;
+  const ph = nsPhase(f);
+  const up = Math.sin(ph) * 1.2;
+  const gape = pose ? 15 : 3.4 + Math.sin(ph) * 0.8;
+  const bulbX = 21 + Math.sin(ph) * 1.6;
+  const bulbY = -49 + up + Math.cos(ph) * 1.2;
+  penOnly(() => penGlow(g, bulbX, bulbY, 20, P.bulb, 0.8));
+  penFigure(g, () => {
+    g.save();
+    g.translate(-20, -16 + up);
+    g.rotate(Math.sin(ph) * 0.28);
+    penPart(g, P.fin, p => { p.moveTo(4, -5); p.quadraticCurveTo(-8, -10, -16, -14); p.quadraticCurveTo(-12, -3, -16, 1); p.quadraticCurveTo(-11, 4, -14, 12); p.quadraticCurveTo(-5, 8, 4, 5); p.closePath(); }, { shade: P.finShade, light: P.finLight });
+    g.restore();
+    for (const [x, a] of [[-12, -2.2], [-3, -1.9], [6, -1.66]]) penSpike(g, x, -31 + up, a, 11, 3, 0, [P.finShade, P.fin, P.finLight], { line: 0.7 }); // 등의 가시
+    penLimb(g, P.rod, 2.6, p => { p.moveTo(7, -32 + up); p.quadraticCurveTo(8, -51 + up, bulbX - 2, bulbY - 1); }, { inner: 0.6, light: P.light });
+    penPart(g, P.body, p => penCurve(p, [[-23, -15 + up], [-18, -28 + up], [-4, -36 + up], [13, -34 + up], [24, -24 + up], [25, -15 + up], [14, -4 + up], [-4, 1 + up], [-17, -4 + up]]), {
+      shade: P.shade, light: P.light, sx: 3, sy: 4, lx: 1.8, ly: 2.2, line: 1,
+      inside: c => {
+        c.fillStyle = P.belly;
+        c.globalAlpha = 0.7;
+        c.beginPath(); c.ellipse(0, 2 + up, 20, 7, 0, 0, TAU); c.fill();
+        c.globalAlpha = 1;
+        c.fillStyle = 'rgba(160,232,196,0.5)';
+        for (const [x, y, r] of [[-14, -23, 2.2], [-9, -30, 1.6], [-17, -14, 1.6], [0, -32, 1.4]]) { c.beginPath(); c.arc(x, y + up, r, 0, TAU); c.fill(); }
+      },
+    });
+    // 입: 몸을 가로지르는 긴 틈. 이가 바깥으로 삐져나온다
+    penPart(g, P.mouth, p => { p.moveTo(-13, -17 + up); p.quadraticCurveTo(6, -21 + up, 26, -19 + up); p.quadraticCurveTo(28, -15 + up + gape, 18, -12 + up + gape); p.quadraticCurveTo(0, -7 + up + gape * 0.9, -13, -17 + up); p.closePath(); }, { line: 1, inside: c => { c.fillStyle = P.gum; c.beginPath(); c.ellipse(5, -11 + up + gape * 0.7, 11, 3.6, -0.08, 0, TAU); c.fill(); } });
+    for (let i = 0; i < 6; i++) { const t = i / 5; penSpike(g, -8 + t * 31, -18.6 - Math.sin(t * 2.8) * 1.4 + up, Math.PI / 2 + (t - 0.5) * 0.24, i % 2 ? 9.6 : 6.4, 1.8, 0, P.bone, { line: 0.5 }); }
+    for (let i = 0; i < 5; i++) { const t = i / 4; penSpike(g, -3 + t * 24, -9.8 + up + gape * (0.94 - Math.abs(t - 0.5) * 0.3) - t * 2.4, -Math.PI / 2 + 0.1, i % 2 ? 6.6 : 9.6, 1.9, 0, P.bone, { line: 0.5 }); }
+    g.save(); // 가슴지느러미
+    g.translate(-8, -5 + up);
+    g.rotate(0.4 + Math.sin(ph) * 0.3);
+    penPart(g, P.fin, p => { p.moveTo(3, -4); p.quadraticCurveTo(-7, -3, -14, 5); p.quadraticCurveTo(-8, 6, -7, 10); p.quadraticCurveTo(1, 6, 3, -4); p.closePath(); }, { shade: P.finShade, light: P.finLight });
+    g.restore();
+    penBlob(g, '#fff6b0', 10, -26.6 + up, 4.8, 4.8, 0, { line: 0.9, shade: '#d99a3a', sx: 0.9, sy: 1.2 });
+    penDot(g, PEN_INK, 11.4, -26.2 + up, 1.5, 3.1);
+    penLine(g, PEN_INK, 2.2, p => { p.moveTo(3.4, -32 + up); p.quadraticCurveTo(10, -33.4 + up, 17, -28.4 + up); });
+    penBlob(g, P.bulb, bulbX, bulbY, 4.8, 5.4, 0, { line: 0.9, shade: '#4fae4a', light: '#f6ffe0', sx: 1.2, sy: 1.4 });
+  }, 2, 1, P.halo);
+  penDot(g, '#ffffff', bulbX - 1.4, bulbY - 1.8, 1.3, 1.7);
+}
+
+// ───────────── 큰 파도 ───────────── 옆으로 이어지는 한 토막(NS_WAVE.w). 발치가 y = 0, 물마루는 위로 NS_WAVE.up까지. 물빛은 그 바다의 것이고 앞 끝만 붉다
+const NS_WAVE = Object.freeze({ w: 96, up: 108, down: 28, frames: 4, px: 1.5 });
+const nsWaves = new Map();
+function nsBreaker(tone, f = 0) {
+  const n = ((f % NS_WAVE.frames) + NS_WAVE.frames) % NS_WAVE.frames;
+  const key = `${tone}|${n}`;
+  let canvas = nsWaves.get(key);
+  if (canvas) return canvas;
+  const { w, up, down, px } = NS_WAVE;
+  const C = seaTone(tone);
+  canvas = document.createElement('canvas');
+  canvas.width = Math.round(w * px);
+  canvas.height = Math.round((up + down) * px);
+  const g = canvas.getContext('2d');
+  g.setTransform(px, 0, 0, px, 0, up * px);
+  g.lineCap = 'round';
+  g.lineJoin = 'round';
+  const roll = (n / NS_WAVE.frames) * TAU;
+  const wave = (x, amp, k, turns = 1) => amp * Math.sin((x / w) * TAU * turns + k);
+  const crest = x => -74 + wave(x, 4.4, 0.7 + roll) + wave(x, 2.2, 2.2, 2);
+  const lip = x => crest(x) + 17 + wave(x, 3, 1.9 - roll, 2);
+  const foot = x => wave(x, 2.6, 0.3 + roll, 2) + 2;
+  const trace = (fn, from, to) => { for (let i = 0; i <= 24; i++) { const x = from + ((to - from) * i) / 24; g.lineTo(x, fn(x)); } };
+  // 몸: 위는 빛이 비치고 아래는 깊다
+  const body = g.createLinearGradient(0, -80, 0, 6);
+  body.addColorStop(0, C.crest);
+  body.addColorStop(0.22, seaMix(C.lite, C.crest, 0.5));
+  body.addColorStop(0.6, seaMix(C.lite, C.crest, 0.16));
+  body.addColorStop(0.9, C.mid);
+  body.addColorStop(1, C.deep);
+  g.fillStyle = body;
+  g.beginPath(); trace(crest, -2, w + 2); trace(foot, w + 2, -2); g.closePath(); g.fill();
+  // 말려 넘어오는 물살: 위에서 아래로 휘어 쏟아지는 결
+  for (let i = 0; i < 13; i++) {
+    const x = (i / 13) * w;
+    const lean = 8 + nsRand(i, 3) * 8;
+    const long = 26 + nsRand(i, 4) * 32;
+    for (const ox of [-w, 0, w]) {
+      const a = x + ox;
+      if (a < -24 || a > w + 24) continue;
+      g.globalAlpha = i % 2 ? 0.55 : 0.5;
+      g.fillStyle = i % 2 ? C.foam : C.deep;
+      g.beginPath(); g.moveTo(a - 1.6, lip(a) - 4); g.quadraticCurveTo(a + lean, lip(a) + long * 0.5, a + 3, lip(a) + long); g.quadraticCurveTo(a + lean - 5, lip(a) + long * 0.5, a - 5.4, lip(a) - 4); g.fill();
+    }
+  }
+  g.globalAlpha = 1;
+  // 물마루 밑의 그늘: 파도가 앞으로 말린다
+  g.fillStyle = C.deep;
+  g.globalAlpha = 0.55;
+  g.beginPath(); trace(x => lip(x) - 5, -2, w + 2); trace(x => lip(x) + 7 + wave(x, 2, roll, 3), w + 2, -2); g.closePath(); g.fill();
+  g.globalAlpha = 1;
+  // 부서지는 거품: 먹선 → 그늘 → 흰 거품
+  const foam = [];
+  for (let i = 0; i < 22; i++) foam.push([(i / 22) * w, nsRand(i, 7) * 12, 5.4 + nsRand(i, 8) * 5.6]);
+  for (const [color, grow, dy] of [['#0a1420', 2.6, 0], [C.crest, 0.8, 1.2], [C.foam, -1, -0.8]]) {
+    g.fillStyle = color;
+    for (const [x, y, r] of foam) for (const ox of [-w, 0, w]) { if (x + ox < -14 || x + ox > w + 14) continue; g.beginPath(); g.arc(x + ox + Math.sin(roll + x) * 1.4, crest(x) + y + dy, r + grow, 0, TAU); g.fill(); }
+  }
+  g.fillStyle = C.foam;
+  for (let i = 0; i < 16; i++) { g.beginPath(); g.arc(nsRand(i, 12) * w, -86 - ((nsRand(i, 13) + n / NS_WAVE.frames) % 1) * 20, 0.8 + nsRand(i, 14) * 1.9, 0, TAU); g.fill(); } // 날리는 물방울
+  // 발치: 흰 물보라와 붉은 앞 끝(닿으면 다친다)
+  for (const [width, color, dy] of [[11, C.foam, 1], [7.6, '#3a0616', 8], [4.6, '#ff3a42', 8], [1.6, '#ffd6ca', 7.4]]) {
+    g.strokeStyle = color;
+    g.lineWidth = width;
+    g.globalAlpha = color === C.foam ? 0.85 : 1;
+    g.beginPath(); trace(x => foot(x) + dy, -4, w + 4); g.stroke();
+  }
+  g.globalAlpha = 1;
+  nsWaves.set(key, canvas);
+  return canvas;
+}
+// 지난 바다의 파도는 놓아 준다
+function nsDropWaves(tone) {
+  for (const [key, canvas] of nsWaves) if (!key.startsWith(`${tone}|`)) { canvas.width = canvas.height = 0; nsWaves.delete(key); }
+}
+
 // ── src/render/seaMobFx.js ──
 // v0.38 판 위의 바다 적(갯마을). 그림은 seaMobArt.js · shoreMobArt.js, 굽는 창고는 voyageBake.js, 움직임은 core/voyageFoes.js.
 //   위에서 본 것(상어 · 바다뱀 · 불가사리 · 날치)은 가는 쪽으로 몸을 돌리고, 앞에서 본 것(게 · 문어 · 해파리 · 복어 · 소라게 · 아귀)은 좌우만 바꾼다.
 //   물에 잠긴 밑동은 물결 고리로 덮는다. 떠오르는 것은 물 밑의 그늘과 거품으로 먼저 보인다.
 //   불빛에 든 적은 금빛으로 달아오르고 불티가 튄다: 등대 불빛이 적을 태운다는 것이 눈으로 보여야 한다.
 //   나를 해치는 것은 빨간 예고를 먼저 그린다(drawTele): 상어의 길 · 복어와 해파리의 고리. 둥근 자리와 띠는 renderer · moveFx.js가 그린다.
+
 
 
 
@@ -37435,8 +39201,13 @@ const SX_ART = Object.freeze({
   angler: Object.freeze({ draw: smAngler, box: sxBox(-80, -100, 146, 130), poses: 2, hz: 0.8, size: 1.14, wade: 56, body: 36 }),
   crab: Object.freeze({ draw: sxLand(mbDrawCrab), box: sxBox(-40, -48, 84, 58), poses: 1, hz: 1.7, size: 1.06, wade: 18, body: 14 }),
   octo: Object.freeze({ draw: sxLand(mbDrawOcto), box: sxBox(-44, -50, 88, 64), poses: 1, hz: 1.1, size: 1.12, wade: 24, body: 20 }),
+  // v0.39 단계의 새 적(core/voyageNight.js)
+  marlin: Object.freeze({ draw: nsMarlin, box: sxBox(-34, -76, 68, 130), poses: 1, top: true, hz: 2.4, size: 0.96, wade: 0, body: 0 }),
+  nova: Object.freeze({ draw: nsNova, box: sxBox(-54, -76, 108, 96), poses: 2, hz: 1, size: 1.04, wade: 20, body: 18 }),
+  lurker: Object.freeze({ draw: nsLurker, box: sxBox(-44, -74, 96, 90), poses: 2, hz: 1.3, size: 1.06, wade: 24, body: 16 }),
   jelly: Object.freeze({ draw: sxLand(mbDrawJelly), box: sxBox(-35, -60, 70, 72), poses: 1, hz: 0.54, size: 1.12, wade: 14, body: 24 }),
 });
+const SX_NIGHT = Object.freeze({ wind: ['marlin'], star: ['nova'], dim: ['lurker'], moon: ['marlin', 'nova', 'lurker'] });
 const SX_BRUSH = 1.4;
 const SX_POP = 0.26; // 떠오른 순간 몸이 부풀었다 돌아오는 시간
 
@@ -37479,6 +39250,8 @@ function createSeaMobFx({ ctx, camera, particles, sprites, water }) {
     zaps.length = bites.length = 0;
   }
   const warm = () => sxWarm(['star', 'shark', 'crab', 'jelly', 'eel', 'puffer', 'octo', 'hermit', 'angler']);
+  // 이 단계에만 나오는 것
+  const warmNight = step => sxWarm(SX_NIGHT[step] || []);
   const seen = (foe, pad = 90) => isOnScreen(camera, foe.x, foe.y, pad);
   const isRising = foe => Boolean(foe.riseAt) && foe.riseAt > now;
 
@@ -37559,7 +39332,21 @@ function createSeaMobFx({ ctx, camera, particles, sprites, water }) {
         for (let i = 0; i < 7; i++) { const a = (i / 7) * TAU; water.splash(x + Math.cos(a) * 58, y + Math.sin(a) * 42, 1.1, i * 0.02); }
         addTrauma(camera, 0.3);
         return true;
-      case 'voyChomp': case 'voyPuff': case 'voySharkAim': case 'voyLatch': case 'voySchool': case 'voySiege': case 'voyLure':
+      case 'voyUnmask': { // 함지박이 부서지고 정체가 드러난다
+        const foe = state.enemies.find(e => e.id === event.id);
+        if (foe) pops.set(foe, clock);
+        if (!near) return true;
+        water.scatter(x, y, 9, 0.9, { cloth: false });
+        water.splash(x, y, 1.3);
+        water.ring(x, y, 12, 74, 0.45, event.lit ? '#fff0b8' : '#c8ffb0', 7);
+        if (event.lit) particles.burst(x, y - 12, 14, { kind: 'star', color: '#fff2c0', speed: 230, life: 0.5, size: 3 });
+        addTrauma(camera, event.lit ? 0.08 : 0.2);
+        return true;
+      }
+      case 'voyPodGo':
+        if (near) for (let i = 0; i < 3; i++) water.splash(x + (Math.random() - 0.5) * 50, y + (Math.random() - 0.5) * 40, 1, i * 0.04);
+        return true;
+      case 'voyPodAim': case 'voyChomp': case 'voyPuff': case 'voySharkAim': case 'voyLatch': case 'voySchool': case 'voySiege': case 'voyLure':
         return true;
       default:
         return false;
@@ -37583,6 +39370,7 @@ function createSeaMobFx({ ctx, camera, particles, sprites, water }) {
         particles.spawn({ kind: 'spark', x: foe.x + (Math.random() - 0.5) * r * 2, y: foe.y - 6 - Math.random() * r, vx: (Math.random() - 0.5) * 40, vy: -70 - Math.random() * 60, size: 1.8 + Math.random() * 1.6, life: 0.34 + Math.random() * 0.2, color: Math.random() < 0.5 ? '#ffc24a' : '#fff0b8' });
       }
       if (foe.burnUntil > now && Math.random() < dt * 14) { room -= 1; particles.spawn({ kind: 'spark', x: foe.x + (Math.random() - 0.5) * foe.radius, y: foe.y - foe.radius * 0.6, vy: -60 - Math.random() * 40, vx: (Math.random() - 0.5) * 30, size: 2.2, life: 0.35, color: '#ffb35c' }); }
+      if (foe.kind === 'marlin' && foe.phase === 'dash' && !foe.dive && foe.z < 5 && Math.random() < dt * 12) water.splash(foe.x, foe.y, 0.42); // 뛰어올랐다 떨어지는 자리
       if (foe.kind === 'shark' && foe.phase === 'dash' && Math.random() < dt * 30) water.splash(foe.x - Math.cos(foe.aim) * 26, foe.y - Math.sin(foe.aim) * 22, 0.5);
     }
   }
@@ -37647,6 +39435,20 @@ function createSeaMobFx({ ctx, camera, particles, sprites, water }) {
         ctx.fillStyle = '#04101f';
         continue;
       }
+      if (foe.phase === 'fake') continue;
+      if (foe.kind === 'marlin') { // 뛰어오른 만큼 그늘이 떨어진다
+        if (foe.phase === 'wait') continue;
+        ctx.save();
+        ctx.translate(foe.x + 5 + (foe.z || 0) * 0.2, foe.y + 6 + (foe.z || 0) * 0.3);
+        ctx.scale(1, 0.84);
+        ctx.rotate(foe.turn);
+        ctx.globalAlpha = foe.dive ? 0.42 : 0.3;
+        ctx.beginPath();
+        ctx.ellipse(0, -6, 8, 42, 0, 0, TAU);
+        ctx.fill();
+        ctx.restore();
+        continue;
+      }
       if (foe.z > 4 || foe.phase === 'climb' || foe.phase === 'knock') continue;
       const { up } = lift(foe);
       ctx.globalAlpha = 0.26 * (1 - clamp(up / 160, 0, 0.6));
@@ -37675,6 +39477,7 @@ function createSeaMobFx({ ctx, camera, particles, sprites, water }) {
     const art = SX_ART[foe.kind];
     if (!art) return foe.kind === 'claw' || foe.kind === 'arm'; // 보스의 몸은 voyageBossFx.js가 그린다
     if (isRising(foe)) return true;
+    if (foe.kind === 'marlin' && (foe.phase === 'wait' || foe.dive)) return true;
     const hit = vxHitState(foe, clock);
     const cold = foe.frozenUntil > now;
     const id = foe.id || 0;
@@ -37695,6 +39498,11 @@ function createSeaMobFx({ ctx, camera, particles, sprites, water }) {
       if (foe.kind === 'shark') {
         if (foe.phase === 'aim') { x += Math.sin(clock * 62) * 1.6; pose = 1; }
         if (foe.phase === 'dash') pose = 1;
+      } else if (foe.kind === 'marlin') {
+        y -= foe.z || 0;
+        const near = 1 + (foe.z || 0) * 0.006; // 뛰어오르면 눈앞으로 다가온다
+        sx *= near;
+        sy *= near;
       } else if (foe.kind === 'eel') pose = foe.grip !== undefined ? 1 : 0;
       else if (foe.kind === 'star') return drawStar(foe, x, y, sx, sy, light);
       ctx.save();
@@ -37720,6 +39528,29 @@ function createSeaMobFx({ ctx, camera, particles, sprites, water }) {
         wade = 22;
       }
       y += Math.sin(clock * 1.8 + id) * 2;
+    } else if (foe.kind === 'nova') {
+      if (foe.phase === 'fuse') {
+        pose = 1;
+        const k = clamp((now - foe.at) / VOYAGE_FOES.nova.boom.fuse, 0, 1);
+        const swell = 0.86 + 0.34 * k + Math.sin(clock * 44) * 0.03 * k;
+        sx *= swell;
+        sy *= swell;
+      } else if (foe.calledAt && now - foe.calledAt < 0.6) { // 별을 부를 때 몸이 부푼다
+        const k = Math.sin(((now - foe.calledAt) / 0.6) * Math.PI);
+        sx *= 1 + 0.16 * k;
+        sy *= 1 + 0.2 * k;
+      }
+      y += Math.sin(clock * 1.8 + id) * 2.4;
+    } else if (foe.kind === 'lurker') {
+      dip = 4;
+      pose = foe.phase === 'snap' ? 1 : foe.snapAt && now - foe.snapAt < 0.26 ? 1 : 0;
+      if (foe.phase === 'snap') { // 물러났다가 덥석
+        const k = clamp((now - foe.at) / (VOYAGE_FOES.lurker.snap.warn + 0.1), 0, 1);
+        const go = k < 0.7 ? -9 * (k / 0.7) : -9 + 40 * ((k - 0.7) / 0.3);
+        const d = Math.hypot(foe.biteX - foe.x, foe.biteY - foe.y) || 1;
+        x += ((foe.biteX - foe.x) / d) * go;
+        y += ((foe.biteY - foe.y) / d) * go;
+      } else if (foe.phase === 'daze') x += Math.sin(clock * 46) * 1.8;
     } else if (foe.kind === 'jelly') {
       const pulse = Math.sin(clock * 3.4 + id);
       sx *= 1 + 0.06 * pulse + 0.14 * (foe.warn || 0);
@@ -37930,8 +39761,8 @@ function createSeaMobFx({ ctx, camera, particles, sprites, water }) {
       if (foe.dead) continue;
       if (foe.kind === 'jelly' && foe.warn > 0) {
         if (seen(foe, 80)) dangerRing(foe.x, foe.y, VOYAGE_FOES.jelly.zap.r, foe.warn, foe.warn > 0.7 && blinkOn);
-      } else if (foe.kind === 'puffer' && foe.phase === 'fuse') {
-        const { boom } = VOYAGE_FOES.puffer;
+      } else if ((foe.kind === 'puffer' || foe.kind === 'nova') && foe.phase === 'fuse') {
+        const { boom } = VOYAGE_FOES[foe.kind];
         const k = (now - foe.at) / boom.fuse;
         dangerRing(foe.x, foe.y, boom.r, k, k > 0.55 && blinkOn);
       } else if (foe.kind === 'shark' && foe.phase === 'aim') {
@@ -37969,7 +39800,11 @@ function createSeaMobFx({ ctx, camera, particles, sprites, water }) {
       if (foe.kind === 'moth') {
         if (room-- > 0) lighting.add(foe.x, foe.y, lit ? 40 : 34, lit ? 0.7 : 0.42);
       } else if (foe.kind === 'jelly') lighting.add(foe.x, foe.y - 16, 72 + 40 * (foe.warn || 0), 0.9, '#d2a0ff', 0.24);
-      else if (foe.kind === 'angler') {
+      else if (foe.kind === 'nova') lighting.add(foe.x, foe.y - 18, 110, 0.95, '#c9a0ff', 0.3);
+      else if (foe.kind === 'lurker') {
+        if (foe.phase === 'fake') lighting.add(foe.x, foe.y - 14, 60, 0.9, '#b6ff8a', 0.22);
+        else lighting.add(foe.x + (foe.facing < 0 ? -20 : 20), foe.y - 46, 70, 0.9, '#a8ff8a', 0.24);
+      } else if (foe.kind === 'angler') {
         lighting.add(foe.x, foe.y - 34, 104, 0.6, '#c0a0ff', 0.1);
         if (foe.lureX !== undefined) lighting.add(foe.lureX, foe.lureY - 34, 96, 1, '#ffc46a', 0.36);
       } else lighting.add(foe.x, foe.y - 14 - (foe.z || 0), foe.radius * 2.4 + 22, lit ? 0.85 : 0.58, lit ? '#ffc060' : '#a8c4ff', lit ? 0.22 : 0.08);
@@ -37977,7 +39812,7 @@ function createSeaMobFx({ ctx, camera, particles, sprites, water }) {
     for (const z of zaps) lighting.add(z.x, z.y, z.r * 1.4, 1 - z.t / z.d, z.good ? '#c08aff' : '#ff8a8a', 0.3 * (1 - z.t / z.d));
   }
 
-  return { reset, handle, update, drawUnder, drawEnemy, drawFish, drawOver, drawTele, addLights, warm };
+  return { reset, handle, update, drawUnder, drawEnemy, drawFish, drawOver, drawTele, addLights, warm, warmNight };
 }
 
 // ── src/render/seaFolkFx.js ──
@@ -38044,6 +39879,10 @@ function createSeaFolk({ ctx, sprites, water }) {
     const lured = who.lured ? Math.sin(clock * 7) * 0.05 : 0;
     drawTub(who.x, who.y + bob, 0.9, who, clock, { pose: wave ? 'cheer' : 'idle', lamp: true, tilt: Math.sin(clock * 1.4 + who.id) * 0.06 + lured });
   }
+  // 사람인 척하는 꼬마아귀(core/voyageNight.js): 등불이 푸르스름하고 손을 흔들지 않는다
+  function drawFake(foe, clock) {
+    drawTub(foe.x, foe.y + Math.sin(clock * 1.9 + (foe.bob || 0)) * 1.2, 0.9, foe, clock * 0.25, { pose: 'idle', lamp: false, tilt: 0 });
+  }
   // 줄에 매달린 사람
   function drawTowed(who, state, clock) {
     const bob = Math.sin(clock * 2.6 + who.id) * 1.5;
@@ -38096,11 +39935,333 @@ function createSeaFolk({ ctx, sprites, water }) {
       ctx.globalAlpha = 0.8;
       ctx.drawImage(g, who.x + side * 6 - r, who.y - 22 - r, r * 2, r * 2);
     }
+    const green = glow('#a8ff7a');
+    for (const foe of state.enemies) {
+      if (foe.phase !== 'fake' || foe.dead) continue;
+      const r = 15 + 2 * Math.sin(clock * 3 + foe.id);
+      ctx.globalAlpha = 0.9;
+      ctx.drawImage(green, foe.x + 9 - r, foe.y - 25 - r, r * 2, r * 2);
+    }
     ctx.globalCompositeOperation = 'source-over';
     ctx.globalAlpha = 1;
   }
 
-  return { warm, drawFloat, drawTowed, drawRopes, drawTub, wadeBox, addLights, drawOver };
+  return { warm, drawFloat, drawFake, drawTowed, drawRopes, drawTub, wadeBox, addLights, drawOver };
+}
+
+// ── src/render/nightSeaFx.js ──
+// v0.39 바다의 밤을 그린다(규칙은 core/voyageNight.js, 그림은 nightSeaArt.js). 오너 테스트 #15 "몰랐는데 내가2단계더라?": 어느 단계인지 물만 보아도 알아야 한다.
+//   2 폭풍우 · 빗방울이 물을 때리고 큰 파도가 밀려온다   3 별똥별 · 유성이 물에 비쳐 스친다   4 깜깜한 밤 · 물 밑에서 눈이 뜬다   5 붉은 달 · 물에 비친 달이 물결에 부서진다
+// 큰 파도는 세 가지를 함께 보인다: 어디로 오나(위쪽 빨간 꺾쇠) · 어디가 비었나(하얀 물길) · 거북 뒤는 안전하다(하얀 그늘)
+
+
+
+
+
+
+
+const NF_DROPS = 46; // 물을 때리는 빗방울의 수
+const NF_STRIP = 8; // 파도를 이만한 폭으로 잘라 그린다(빈틈 쪽으로 낮아지게)
+const NF_HUD = 122; // 위쪽 줄들이 가리는 만큼 아래에 예고를 둔다
+const nfHash = (i, k) => { const v = Math.sin(i * 53.7 + k * 191.3) * 27183.1; return v - Math.floor(v); };
+const nfEase = k => { const q = clamp(k, 0, 1); return q * q * (3 - 2 * q); };
+
+function createNightSeaFx({ ctx, camera, water }) {
+  let clock = 0;
+  let step = 'calm';
+  let rain = 0;
+  let moon = 0;
+  let nextStreak = 0.4;
+  let crashed = 0; // 거북에 부딪힌 파도
+  const streaks = [];
+
+  function reset() {
+    clock = rain = moon = crashed = 0;
+    nextStreak = 0.4;
+    streaks.length = 0;
+  }
+  function handle(event) {
+    switch (event.type) {
+      case 'voyWaveWarn':
+        addTrauma(camera, 0.1);
+        return true;
+      case 'voyWaveGo':
+        addTrauma(camera, 0.2);
+        return true;
+      default:
+        return false;
+    }
+  }
+  // id = 이 판의 단계
+  function update(dt, state, id, tone, dawned) {
+    clock += dt;
+    step = dawned ? 'calm' : id;
+    rain += ((step === 'wind' ? 1 : 0) - rain) * Math.min(1, dt * 1.4);
+    moon += ((step === 'moon' ? 1 : 0) - moon) * Math.min(1, dt * 1.4);
+    for (let i = streaks.length - 1; i >= 0; i--) if ((streaks[i].t += dt) > streaks[i].d) streaks.splice(i, 1);
+    if (step === 'star') {
+      nextStreak -= dt;
+      if (nextStreak <= 0) {
+        nextStreak = 0.35 + Math.random() * 0.8;
+        streaks.push({ u: Math.random() * 1.1 - 0.2, v: Math.random() - 0.5, t: 0, d: 0.5 + Math.random() * 0.4, len: 90 + Math.random() * 130, w: 1.6 + Math.random() * 1.8 });
+      }
+    }
+    const { wave } = state.voyage;
+    if (!wave || !wave.on) return;
+    // 파도가 부서지는 물보라
+    if (Math.random() < dt * 9) {
+      const x = camera.x + (Math.random() - 0.5) * camera.viewW;
+      if (rise(wave, x) > 0.8) water.splash(x, wave.y + 12, 0.34 + Math.random() * 0.24);
+    }
+    if (crashed !== wave.id && wave.y > SEA_HOME.y - VOYAGE.shell.ry - 20) { // 거북이 파도를 몸으로 막는다
+      crashed = wave.id;
+      for (let i = 0; i < 9; i++) { const a = Math.PI * (1.08 + (i / 8) * 0.84); water.splash(SEA_HOME.x + Math.cos(a) * 104, SEA_HOME.y - 10 + Math.sin(a) * 82, 1.3, i * 0.015); }
+      addTrauma(camera, 0.3);
+    }
+  }
+
+  // ── 물에 비치는 것 ── 바다 바로 위, 모든 것의 아래
+  function drawSky() {
+    if (moon > 0.02) { // 물에 비친 붉은 달: 가로로 부서진 조각들
+      const r = 118;
+      const x = camera.x + camera.viewW * 0.2;
+      const y = camera.y - camera.viewH * 0.12;
+      ctx.globalCompositeOperation = 'screen';
+      for (let i = 0; i < 24; i++) {
+        const q = (i + 0.5) / 24;
+        const at = (q * 2 - 1) * r;
+        const half = Math.sqrt(Math.max(0, r * r - at * at)) * (0.78 + 0.22 * Math.sin(clock * 1.7 + i * 1.9));
+        const off = Math.sin(clock * 1.1 + i * 0.9) * (3 + q * 15);
+        ctx.globalAlpha = moon * (0.36 - q * 0.2) * (0.8 + 0.2 * Math.sin(clock * 2.3 + i * 3));
+        ctx.fillStyle = i % 3 ? '#ff6a58' : '#ffa08a';
+        ctx.beginPath();
+        ctx.ellipse(x + off, y + at * (1 + q * 0.36), half, 3.1, 0, 0, TAU);
+        ctx.fill();
+      }
+      ctx.globalCompositeOperation = 'source-over';
+    }
+    if (streaks.length) { // 물에 비쳐 스치는 유성
+      ctx.globalCompositeOperation = 'screen';
+      ctx.lineCap = 'round';
+      for (const s of streaks) {
+        const k = s.t / s.d;
+        const x = camera.x + (s.u - 0.5 + 0.5) * camera.viewW - camera.viewW * 0.35 - k * 150;
+        const y = camera.y + s.v * camera.viewH + k * 250;
+        const a = Math.sin(k * Math.PI);
+        for (const [w, color, alpha] of [[s.w * 3.4, '#8a5cff', 0.26], [s.w, '#fff0ff', 0.75]]) {
+          ctx.globalAlpha = a * alpha;
+          ctx.strokeStyle = color;
+          ctx.lineWidth = w;
+          ctx.beginPath();
+          ctx.moveTo(x, y);
+          ctx.lineTo(x + s.len * 0.51, y - s.len * 0.86);
+          ctx.stroke();
+        }
+      }
+      ctx.globalCompositeOperation = 'source-over';
+    }
+    if (rain > 0.02) { // 물을 때리는 빗방울: 동그랗게 번진다
+      ctx.strokeStyle = '#dcebea';
+      for (let i = 0; i < NF_DROPS; i++) {
+        const beat = clock * 1.9 + nfHash(i, 1);
+        const n = Math.floor(beat);
+        const q = beat - n;
+        const x = camera.x + (nfHash(i, n % 97 + 2) - 0.5) * camera.viewW;
+        const y = camera.y + (nfHash(i, n % 89 + 120) - 0.5) * camera.viewH;
+        ctx.globalAlpha = rain * (1 - q) * 0.62;
+        ctx.lineWidth = 1.7 * (1 - q * 0.5);
+        ctx.beginPath();
+        ctx.ellipse(x, y, 2 + q * 11, 1.2 + q * 5.4, 0, 0, TAU);
+        ctx.stroke();
+      }
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  // ── 큰 파도 ──
+  // 거북 뒤의 그늘(그림): 등딱지에 닿기 시작할 때부터 벌어진다
+  const leeAt = y => (y < SEA_HOME.y - 16 ? VOYAGE_NIGHT.wave.lee * nfEase((y - SEA_HOME.y + 108) / 92) : waveLee(y));
+  // 이 자리의 파도 높이 0(빈틈) ~ 1
+  function rise(wave, x) {
+    let k = 1;
+    for (const hole of wave.holes) k = Math.min(k, (Math.abs(x - hole.x) - hole.half + 8) / 40);
+    const lee = leeAt(wave.y);
+    if (lee > 0) k = Math.min(k, (Math.abs(x - SEA_HOME.x) - lee + 8) / 40);
+    return nfEase(k);
+  }
+  // 어둠 속에서도 파도는 잘 보여야 한다
+  function addLights(lighting, state) {
+    const { wave } = state.voyage;
+    if (!wave || !wave.on) return;
+    for (let x = Math.ceil((camera.x - camera.viewW / 2) / 62) * 62; x < camera.x + camera.viewW / 2 + 30; x += 62) {
+      const k = rise(wave, x);
+      if (k > 0.1) lighting.add(x, wave.y - 44 * k, 92, 0.92 * k, '#cfeef2', 0.06);
+    }
+  }
+  // 비어 있는 물길과 거북 뒤의 그늘을 하얗게 보인다
+  function drawLanes(state) {
+    const { wave } = state.voyage;
+    if (!wave || state.phase !== 'playing') return;
+    const show = wave.on ? 1 : clamp(1 - (wave.go - state.t) / VOYAGE_NIGHT.wave.warn, 0, 1) ** 0.5;
+    const top = Math.max(wave.y + 14, camera.y - camera.viewH / 2);
+    const bottom = camera.y + camera.viewH / 2;
+    ctx.setLineDash([13, 11]);
+    ctx.lineDashOffset = -clock * 70;
+    ctx.lineWidth = 2.6;
+    for (const hole of wave.holes) {
+      if (Math.abs(hole.x - camera.x) > camera.viewW / 2 + hole.half || top > bottom) continue;
+      const long = Math.min(520, bottom - top);
+      const fade = ctx.createLinearGradient(0, top, 0, top + long);
+      fade.addColorStop(0, 'rgba(214,252,255,0.26)');
+      fade.addColorStop(1, 'rgba(214,252,255,0)');
+      ctx.globalAlpha = show;
+      ctx.fillStyle = fade;
+      ctx.fillRect(hole.x - hole.half, top, hole.half * 2, long);
+      const edge = ctx.createLinearGradient(0, top, 0, top + long);
+      edge.addColorStop(0, 'rgba(236,255,255,0.9)');
+      edge.addColorStop(1, 'rgba(236,255,255,0)');
+      ctx.strokeStyle = edge;
+      ctx.beginPath();
+      for (const s of [-1, 1]) { ctx.moveTo(hole.x + s * hole.half, top); ctx.lineTo(hole.x + s * hole.half, top + long); }
+      ctx.stroke();
+    }
+    const { leeLong } = VOYAGE_NIGHT.wave;
+    const from = Math.max(SEA_HOME.y + 40, wave.y);
+    const end = SEA_HOME.y + leeLong * 0.86;
+    if (from < end) {
+      const a = waveLee(from);
+      const b = waveLee(end);
+      ctx.globalAlpha = show * 0.9;
+      ctx.fillStyle = 'rgba(214,252,255,0.13)';
+      ctx.strokeStyle = 'rgba(236,255,255,0.7)';
+      ctx.beginPath();
+      ctx.moveTo(SEA_HOME.x - a, from);
+      ctx.lineTo(SEA_HOME.x - b, end);
+      ctx.moveTo(SEA_HOME.x + b, end);
+      ctx.lineTo(SEA_HOME.x + a, from);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(SEA_HOME.x - a, from);
+      ctx.lineTo(SEA_HOME.x - b, end);
+      ctx.lineTo(SEA_HOME.x + b, end);
+      ctx.lineTo(SEA_HOME.x + a, from);
+      ctx.fill();
+    }
+    ctx.setLineDash([]);
+    ctx.globalAlpha = 1;
+  }
+  const collect = (push, state) => { const { wave } = state.voyage; if (wave && wave.on) push(wave.y + 2, { breaker: wave }); };
+  function drawWave(wave, tone) {
+    const art = nsBreaker(tone, Math.floor(clock * 7));
+    const { w, up, down, px } = NS_WAVE;
+    const left = camera.x - camera.viewW / 2 - NF_STRIP;
+    const right = camera.x + camera.viewW / 2 + NF_STRIP;
+    const slide = Math.floor((clock * 34) / NF_STRIP) * NF_STRIP;
+    const x0 = Math.floor(left / NF_STRIP) * NF_STRIP;
+    for (let x = x0; x < right; x += NF_STRIP) {
+      const whole = rise(wave, x) > 0.995 && rise(wave, x + NF_STRIP) > 0.995;
+      const wide = whole ? NF_STRIP : 2; // 빈틈 쪽 비탈은 가늘게 잘라 매끈하게 낮아진다
+      for (let d = 0; d < NF_STRIP; d += wide) {
+        const k = whole ? 1 : rise(wave, x + d + 1);
+        if (k < 0.1) continue;
+        const tall = k * (0.94 + 0.08 * Math.sin((x + d) * 0.019 + clock * 3));
+        ctx.globalAlpha = Math.min(1, k * 2.4);
+        ctx.drawImage(art, ((((x + slide) % w) + w) % w + d) * px, 0, wide * px, (up + down) * px, x + d, wave.y - up * tall, wide + 0.7, (up + down) * tall);
+      }
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  // ── 빨간 예고 ──
+  function drawTele(state, blinkOn) {
+    drawLanes(state);
+    const { wave, pods } = state.voyage;
+    if (wave && !wave.on) { // 위쪽 끝에서 내려오는 꺾쇠. 빈틈 앞에는 없다
+      const k = clamp(1 - (wave.go - state.t) / VOYAGE_NIGHT.wave.warn, 0, 1);
+      const y = camera.y - camera.viewH / 2 + NF_HUD / camera.zoom;
+      const show = nfEase(k * 4);
+      const band = ctx.createLinearGradient(0, y - 34, 0, y + 70);
+      band.addColorStop(0, 'rgba(255,48,58,0.5)');
+      band.addColorStop(1, 'rgba(255,48,58,0)');
+      ctx.fillStyle = band;
+      for (let x = Math.floor((camera.x - camera.viewW / 2) / 16) * 16; x < camera.x + camera.viewW / 2; x += 16) {
+        const open = rise(wave, x + 8);
+        if (open < 0.05) continue;
+        ctx.globalAlpha = show * open * (0.7 + 0.3 * Math.sin(clock * 9));
+        ctx.fillRect(x, y - 34, 16.5, 104);
+      }
+      ctx.lineJoin = 'round';
+      ctx.lineCap = 'round';
+      for (let x = Math.ceil((camera.x - camera.viewW / 2) / 46) * 46; x < camera.x + camera.viewW / 2; x += 46) {
+        if (rise(wave, x) < 0.8) continue;
+        for (let i = 0; i < 2; i++) {
+          const q = (clock * 1.7 + i * 0.5) % 1;
+          ctx.globalAlpha = show * Math.sin(q * Math.PI);
+          for (const [width, color] of [[9, VX_FOE.ink], [5, blinkOn ? VX_FOE.hot : VX_FOE.line]]) {
+            ctx.lineWidth = width;
+            ctx.strokeStyle = color;
+            ctx.beginPath();
+            ctx.moveTo(x - 13, y - 6 + q * 46);
+            ctx.lineTo(x, y + 7 + q * 46);
+            ctx.lineTo(x + 13, y - 6 + q * 46);
+            ctx.stroke();
+          }
+        }
+      }
+      ctx.globalAlpha = 1;
+    }
+    for (const pod of pods || []) { // 청새치가 지나갈 길
+      if (pod.rest) continue;
+      const { lane, radius } = VOYAGE_FOES.marlin;
+      const half = lane.side + radius + 4;
+      const k = clamp((state.t - pod.from) / (pod.go - pod.from), 0, 1);
+      const gone = clamp((state.t - pod.go) / 0.9, 0, 1);
+      const hot = k > 0.7 && k < 1 && blinkOn;
+      ctx.save();
+      ctx.translate(pod.x, pod.y);
+      ctx.rotate(pod.angle);
+      ctx.globalAlpha = 1 - gone * 0.8;
+      ctx.fillStyle = VX_FOE.area;
+      ctx.fillRect(0, -half, pod.len, half * 2);
+      ctx.fillStyle = hot ? VX_FOE.fillHot : VX_FOE.fill;
+      ctx.fillRect(0, -half, pod.len * k, half * 2);
+      for (const [w, color] of [[6, VX_FOE.ink], [2.8, hot ? VX_FOE.hot : VX_FOE.line]]) {
+        ctx.strokeStyle = color;
+        ctx.lineWidth = w;
+        ctx.beginPath();
+        for (const s of [-1, 1]) { ctx.moveTo(0, s * half); ctx.lineTo(pod.len, s * half); }
+        ctx.stroke();
+      }
+      ctx.strokeStyle = VX_FOE.arrow;
+      ctx.lineWidth = 5;
+      ctx.lineJoin = 'round';
+      for (let u = ((clock * 260) % 74) + 10; u < pod.len; u += 74) { ctx.beginPath(); ctx.moveTo(u - 13, -half * 0.5); ctx.lineTo(u + 5, 0); ctx.lineTo(u - 13, half * 0.5); ctx.stroke(); }
+      ctx.restore();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  // ── 사람인 척하는 것 ── 함지박 밑의 커다란 그늘과, 가끔 뜨는 두 눈
+  function drawFakes(state) {
+    for (const foe of state.enemies) {
+      if (foe.kind !== 'lurker' || foe.phase !== 'fake' || foe.dead || !isOnScreen(camera, foe.x, foe.y, 60)) continue;
+      const beat = (clock * 0.36 + (foe.id || 0) * 0.31) % 1;
+      ctx.globalAlpha = 0.5;
+      ctx.fillStyle = '#01060a';
+      ctx.beginPath();
+      ctx.ellipse(foe.x, foe.y + 9, 31, 16, 0, 0, TAU);
+      ctx.fill();
+      if (beat > 0.8) continue;
+      const open = clamp(Math.sin((beat / 0.8) * Math.PI) * 3, 0, 1);
+      ctx.globalAlpha = 0.85;
+      ctx.fillStyle = '#b6ff8a';
+      for (const s of [-1, 1]) { ctx.beginPath(); ctx.ellipse(foe.x + s * 10, foe.y + 15, 3.4, 2 * open, s * 0.3, 0, TAU); ctx.fill(); }
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  // 배에 탄 사람 · 판의 그림이 읽는 것
+  return { reset, handle, update, addLights, drawSky, drawFakes, collect, drawWave, drawTele, drop: nsDropWaves, get rain() { return rain; } };
 }
 
 // ── src/render/bossArt.js ──
@@ -42638,6 +44799,7 @@ function createVoyageLost({ ctx, water }) {
 
 
 
+
 // 바다마다의 어둠: 등대 불빛이 보이려면 어두워야 하고, 몰려오는 떼가 보이려면 너무 어두우면 안 된다
 const VO_DARK = Object.freeze({ shoal: 0.42, reef: 0.38, graves: 0.46, fog: 0.36, glow: 0.52, whirl: 0.46, storm: 0.5, abyss: 0.56, dawn: 0 });
 const VO_LOW = Object.freeze({ kelp: 1, foam: 1, shoal: 1, coral: 1, glow: 1 }); // 물에 잠긴 것(인물 아래)
@@ -42648,7 +44810,8 @@ function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
   let clock = 0;
   let seaX = 0;
   let seaY = 0;
-  let toneNow = 'shoal';
+  let toneNow = 'shoal'; // 물빛(구간.단계)
+  let legNow = 'shoal'; // 그 가운데 구간
   let kick = 0; // 내 배가 덜컹인 세기
   let fitAt = -9; // 쌍돛을 단 때
   let bolt = 0; // 번개가 비친 정도
@@ -42660,6 +44823,7 @@ function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
   let drift = 0; // 새벽에 판이 멈춘 동안 물이 흐른 만큼(voyageWorld.js와 같은 셈)
   let darkNow = VO_DARK.shoal;
   let sailsNow = false;
+  let warmedStep = ''; // 이 단계에만 나오는 적을 구워 두었나
   const trail = []; // 내 배가 지나온 물길
   const scraps = []; // 튀는 널조각
   const splashes = [];
@@ -42716,7 +44880,7 @@ function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
   }
   // 물에 잠긴 발치
   function wadeRing(x, y, r, alpha = 0.9) {
-    const C = SEA_TONES[toneNow] || SEA_TONES.shoal;
+    const C = seaTone(toneNow);
     const beat = 1 + Math.sin(clock * 3 + x) * 0.05;
     ctx.globalAlpha = 0.62 * alpha;
     ctx.fillStyle = C.lite;
@@ -42736,6 +44900,7 @@ function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
   const turtle = createTurtleFx({ ctx, camera, particles, sprites, water });
   const mobs = createSeaMobFx({ ctx, camera, particles, sprites, water });
   const folk = createSeaFolk({ ctx, sprites, water });
+  const night = createNightSeaFx({ ctx, camera, water });
   const bosses = createVoyageBossFx({ ctx, camera, particles, stage, water });
   const gear = createVoyageGearFx({ ctx, camera, particles, water, mouth: turtle.mouth });
   const lost = createVoyageLost({ ctx, water });
@@ -42747,10 +44912,12 @@ function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
     boltNext = 6;
     trailAt = null;
     sunrise = sailsNow = false;
-    toneNow = 'shoal';
+    toneNow = legNow = 'shoal';
     darkNow = VO_DARK.shoal;
     turtle.reset();
     mobs.reset();
+    night.reset();
+    warmedStep = '';
     bosses.reset();
     gear.reset();
     lost.reset();
@@ -42770,7 +44937,7 @@ function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
       if (event.type === 'voyPart' && event.id === 'sails') fitAt = clock;
       return true;
     }
-    if (gear.handle(event) || mobs.handle(event, state)) return true;
+    if (gear.handle(event) || night.handle(event) || mobs.handle(event, state)) return true;
     const near = event.x === undefined || isOnScreen(camera, event.x, event.y, 160);
     switch (event.type) {
       case 'bankStart':
@@ -42822,6 +44989,8 @@ function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
     seaX = voyage.seaX;
     seaY = voyage.seaY + drift;
     const leg = voyage.route && voyage.route.leg;
+    const { id: stepId } = stepInfo(state);
+    if (warmedStep !== stepId) { warmedStep = stepId; mobs.warmNight(stepId); }
     kick = Math.max(0, kick - dt * 4.2);
     const step = (list, fn) => { for (let i = list.length - 1; i >= 0; i--) { const item = list[i]; item.t += dt; if (item.t >= item.d) list.splice(i, 1); else if (fn) fn(item); } };
     step(splashes);
@@ -42856,7 +45025,7 @@ function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
     // 바다마다의 하늘
     fogK += ((leg === 'fog' ? 1 : 0) - fogK) * Math.min(1, dt * 0.9);
     const rough = leg === 'storm' || (voyage.boss && voyage.boss.kind === 'imugi' && !voyage.boss.dead);
-    rainK += ((rough ? 1 : 0) - rainK) * Math.min(1, dt * 0.9);
+    rainK += ((rough ? 1 : stepId === 'wind' && !sunrise ? 0.86 : 0) - rainK) * Math.min(1, dt * 0.9);
     bolt = Math.max(0, bolt - dt * 3.4);
     if (rainK > 0.5) {
       boltNext -= dt;
@@ -42870,6 +45039,7 @@ function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
     }
     turtle.update(dt, state);
     mobs.update(dt, state);
+    night.update(dt, state, stepId, toneNow, sunrise);
     bosses.update(dt, state);
     gear.update(dt, state);
     lost.update(dt);
@@ -42905,7 +45075,7 @@ function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
         ctx.drawImage(vqLace(i + (side > 0 ? 2 : 0)), x - w, y - w * 0.8, w * 2, w * 1.6);
       }
     }
-    if (toneNow === 'glow') {
+    if (legNow === 'glow') {
       ctx.globalCompositeOperation = 'screen';
       const light = glowSprite('#3fe6ff');
       for (let i = 0; i < n; i += 3) {
@@ -42944,7 +45114,7 @@ function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
   const VO_CELL = 196;
   const VO_ROW = 150;
   function eachFloat(fn) {
-    const list = VQ_FLOTSAM[sunrise ? 'dawn' : toneNow] || VQ_FLOTSAM.shoal;
+    const list = VQ_FLOTSAM[sunrise ? 'dawn' : legNow] || VQ_FLOTSAM.shoal;
     const left = camera.x - camera.viewW / 2 - 90 - seaX;
     const top = camera.y - camera.viewH / 2 - 90 - seaY;
     for (let row = Math.floor(top / VO_ROW), last = Math.ceil((top + camera.viewH + 180) / VO_ROW); row <= last; row++) {
@@ -43020,6 +45190,7 @@ function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
     const { voyage } = state;
     if (!voyage) return;
     sunrise = Boolean(dawned);
+    if (!sunrise) night.drawSky();
     eachFloat((kind, x, y, seed) => {
       if (!VO_LOW[kind]) return;
       ctx.globalAlpha = kind === 'glow' ? 0.7 + 0.3 * Math.sin(clock * 1.6 + seed * 40) : 0.85;
@@ -43041,6 +45212,7 @@ function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
     gear.drawUnder(state);
     turtle.drawUnder(state, sunrise ? 0 : level);
     gear.drawThorns();
+    night.drawFakes(state);
     folk.drawRopes(state);
     if (!lost.on) {
       drawTrail();
@@ -43075,6 +45247,7 @@ function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
     const { voyage } = state;
     if (!voyage) return;
     turtle.headItem(push);
+    if (!sunrise) night.collect(push, state);
     for (const rock of voyage.rocks) {
       if (rock.kind === 'whirl' || rock.gone || !isOnScreen(camera, rock.x, rock.y, rock.r * 2 + 20)) continue;
       push(rock.kind === 'wreck' ? rock.y - 8 : rock.y + rock.r * 0.3, rock);
@@ -43086,6 +45259,7 @@ function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
   function drawItem(item, state) {
     const { ref } = item;
     if (ref.turtle) { turtle.drawHead(state); return; }
+    if (ref.breaker) { night.drawWave(ref.breaker, toneNow); return; }
     if (ref.float) {
       const s = 0.72 + ref.seed * 0.4;
       ctx.save();
@@ -43120,6 +45294,36 @@ function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
       return;
     }
     drawSeaRock(ctx, ref.x, ref.y, ref.r, ref.seed, toneNow);
+    if (ref.isle) drawSignalFire(ref);
+  }
+  // 섬에 갇힌 사람들이 피운 모닥불: 연기가 높이 올라 멀리서도 보인다
+  function drawSignalFire(isle) {
+    const x = isle.x + isle.r * 0.1;
+    const y = isle.y + isle.r * 0.44;
+    for (let i = 0; i < 10; i++) {
+      const q = (clock * 0.13 + i / 10) % 1;
+      const s = 9 + q * 34;
+      ctx.globalAlpha = Math.min(1, q * 8) * (1 - q * 0.75) * 0.9;
+      ctx.drawImage(vxPuffFrames('#b9b3c4')[Math.min(5, Math.floor(q * 6))], x - s + Math.sin(q * 7 + i) * (4 + q * 12) + q * 30, y - 26 - q * 210 - s, s * 2, s * 2);
+    }
+    ctx.globalAlpha = 1;
+    for (const [grow, color] of [[2.4, PEN_INK], [0, '#c9ae82'], [-4, '#e2cda2']]) { // 모래톱
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.ellipse(x, y + 5, 31 + grow, 11 + grow * 0.8, 0, 0, TAU);
+      ctx.fill();
+    }
+    ctx.lineCap = 'round';
+    for (const [color, w] of [[PEN_INK, 8], ['#9c6238', 4.6]]) {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = w;
+      ctx.beginPath();
+      ctx.moveTo(x - 13, y + 4); ctx.lineTo(x + 11, y - 5);
+      ctx.moveTo(x + 13, y + 4); ctx.lineTo(x - 11, y - 5);
+      ctx.stroke();
+    }
+    const h = 1 + Math.sin(clock * 9 + isle.x) * 0.06;
+    ctx.drawImage(vqFlame(Math.floor(clock * 11)), x - 21, y - 2 - 52 * h, 42, 60 * h);
   }
   // 바다의 사람(떠 있는 사람 · 줄에 매달린 사람)
   const drawFolk = (who, state, towed) => { if (towed) folk.drawTowed(who, state, clock); else folk.drawFloat(who, state, clock); };
@@ -43194,7 +45398,7 @@ function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
       const y = atY(s);
       if (!isOnScreen(camera, x, y, 70)) continue;
       ctx.globalAlpha = 0.95;
-      ctx.drawImage(vqSplash(Math.floor((s.t / s.d) * VQ_SPLASH), toneNow === 'glow' ? '#5fd8ec' : '#8cc6da'), x - 48 * s.s, y - 86 * s.s, 96 * s.s, 120 * s.s);
+      ctx.drawImage(vqSplash(Math.floor((s.t / s.d) * VQ_SPLASH), legNow === 'glow' ? '#5fd8ec' : '#8cc6da'), x - 48 * s.s, y - 86 * s.s, 96 * s.s, 120 * s.s);
     }
     ctx.globalAlpha = 1;
   }
@@ -43265,6 +45469,7 @@ function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
   }
   // 떼가 몰려오는 쪽을 가리키는 꺾쇠(등대 쪽으로 밀려온다)와 적의 빨간 예고
   function drawTele(state, blinkOn) {
+    night.drawTele(state, blinkOn);
     mobs.drawTele(state, blinkOn);
     eachFront((x, y, a, k, f) => {
       ctx.save();
@@ -43298,15 +45503,17 @@ function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
     if (!sunrise) turtle.addLights(lighting, state, level);
     if (stepInfo(state).id !== 'dim') lighting.add(player.x, player.y - 10, 176, 1, '#ffd9a0', 0.16); // 깜깜한 밤의 등불은 renderer가 stepFx.sight만큼만 비춘다
     mobs.addLights(lighting, state);
+    if (!sunrise) night.addLights(lighting, state);
     folk.addLights(lighting, state);
     gear.addLights(lighting, state);
     for (const b of blasts) if (b.t >= 0) lighting.add(b.x, b.y, b.r * 2, 1 - b.t / b.d, b.color === 'foe' ? '#ff6a4a' : '#ffc060', 0.3 * (1 - b.t / b.d));
     for (const shot of state.enemyShots) if (shot.sea) lighting.add(shot.x, shot.y, 42, 0.8);
+    for (const rock of voyage.rocks) if (rock.isle && !rock.gone) lighting.add(rock.x, rock.y, 190, 0.9, '#ff9a4a', 0.2);
     eachFloat((kind, x, y) => { if (kind === 'glow') lighting.add(x, y, 90, 0.6, '#4fe8ff', 0.16); });
   }
 
   function dark(state) {
-    const want = (VO_DARK[toneNow] ?? 0.4) + (state && stepInfo(state).id === 'dim' && !sunrise ? 0.2 : 0);
+    const want = (VO_DARK[legNow] ?? 0.4) + (state && stepInfo(state).id === 'dim' && !sunrise ? 0.2 : 0);
     darkNow += (want - darkNow) * 0.03;
     return darkNow * (1 - bolt * 0.7);
   }
@@ -43337,11 +45544,11 @@ function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
     reset, warm, handle, update, dark, drawGhost, drawUnder, drawDawn, collect, drawItem, drawFolk, wade, drawSail, addLights, drawOverDark, drawFx, drawShots, drawTele,
     bosses, geyser,
     drawLamp: state => { if (!sunrise) turtle.drawLamp(state); },
-    drawEnemy: mobs.drawEnemy,
+    drawEnemy: foe => (foe.phase === 'fake' ? (folk.drawFake(foe, clock), true) : mobs.drawEnemy(foe)),
     drawTub: tub => folk.drawTub(tub.x, tub.y, 0.92, tub, clock, { pose: 'cheer', lamp: true, tilt: tub.tilt }), // 새벽에 등대 둘레로 모인 사람
     drawFish: mobs.drawFish,
     get tone() { return toneNow; },
-    set tone(v) { toneNow = v; },
+    set tone(v) { if (v !== toneNow) { toneNow = v; legNow = seaLeg(v); night.drop(v); } },
     behindHead: turtle.behindHead,
     pump: yardPump,
   };
@@ -45783,10 +47990,10 @@ function createGoldenFx({ ctx, camera, particles, sprites }) {
     ctx.restore();
   }
 
-  // v0.32 다쳤을 때: 지금 맡기면 하트가 차는지. 2단계부터는 단계와 마을마다 필요한 사람 수가 다르다(difficulty.healMinOf)
+  // v0.32 다쳤을 때: 지금 맡기면 하트가 차는지. 단계와 마을마다 필요한 사람 수가 다르다(difficulty.healMinOf). 처음 배우는 3명이면 보이지 않는다
   function drawHealHint(state, x, top) {
     const healMin = healMinOf(state);
-    if (!(state.step > 1) || !healMin || state.player.hearts >= state.player.maxHearts) return;
+    if (healMin <= 3 || state.player.hearts >= state.player.maxHearts) return;
     const left = healMin - pv.n;
     const text = left > 0 ? `${left}명 더` : `+${healFor(state, pv.n)}`;
     ctx.font = '800 14px Afterlight, "Noto Sans KR", sans-serif';
@@ -48526,6 +50733,623 @@ function createHeroWings(ctx) {
   };
 }
 
+// ── src/render/heroRig.js ──
+// 몸짓을 짓는다(v0.39 오너 테스트 #15 "배를탈거면 배타는 모션 다른행동하면 다른액션이여야지").
+// 팔을 뗀 몸 한 장(자리표의 act: r 달리기 · l 기울기 · x 움찔) 위에 두 팔을 손 놓을 자리로 돌려 얹고, 무기 · 노 · 밧줄을 쥐여 준다. 무엇을 할지는 heroAct.js가 정한다.
+// 좌표는 heroFigure.js와 같다: 발밑 가운데가 원점, 키 60 남짓, 오른쪽을 본다. 장을 굽는 법은 art/figures/acts.py
+
+
+
+
+
+
+
+
+const HR_LEANS = Object.freeze([-1, -0.66, -0.33, 0, 0.33, 0.66, 1, 1.75]); // l0~l7의 기울기(acts.py LEANS와 같은 차례)
+const HR_BENDS = 8; // 팔이 굽은 만큼 여덟 장
+// 물건의 머리(등불 · 바늘 끝 · 망치)가 구운 그림에서 향한 쪽
+const HR_HEAD = Object.freeze({ pio: Math.atan2(HF_FLAME.y, HF_FLAME.x), daol: Math.atan2(HF_TIP.y, HF_TIP.x), dodam: Math.atan2(HF_HAMMER.y, HF_HAMMER.x) });
+const hrHeadOf = (who, tilt) => HR_HEAD[who] + tilt; // 구운 그림의 기울기 → 머리가 향한 쪽
+const hrReady = who => Boolean(HERO_SHEETS[who].act) && hsHas(who, 'act') && hsHas(who, 'play');
+// 몸 한 장의 자리표: 가까운 어깨 · 먼 어깨 · 등
+function hrBody(who, body) {
+  const pin = HERO_SHEETS[who].act.pin[body];
+  return { nx: pin[0], ny: pin[1], fx: pin[12], fy: pin[13], bx: pin[14], by: pin[15] };
+}
+
+// ── 팔 ── 어깨에서 손 놓을 자리까지의 거리에 가장 가까운 장을 골라 돌리고, 남는 만큼만 늘이거나 줄인다
+const hrHands = new Map();
+function hrHandsOf(who) {
+  let list = hrHands.get(who);
+  if (!list) {
+    list = Array.from({ length: HR_BENDS }, (_, i) => { const [x, y] = HERO_SHEETS[who].act.pin[`n${i}`]; return [x, y, Math.hypot(x, y)]; });
+    hrHands.set(who, list);
+  }
+  return list;
+}
+const hrReach = who => hrHandsOf(who)[0][2]; // 팔을 쭉 폈을 때의 길이
+function hrArm(who, sx, sy, hand) {
+  const dx = hand.x - sx;
+  const dy = hand.y - sy;
+  const d = Math.max(1, Math.hypot(dx, dy));
+  const list = hrHandsOf(who);
+  let k = 0;
+  for (let i = 1; i < list.length; i++) if (Math.abs(list[i][2] - d) < Math.abs(list[k][2] - d)) k = i;
+  const [hx, hy, len] = list[k];
+  const side = hand.side < 0 ? -1 : 1; // 1 = 팔꿈치가 뒤 · 아래, -1 = 앞 · 위
+  const s = clamp(d / len, 0.86, 1.14);
+  return { k, side, s, sx, sy, a: Math.atan2(dy, dx) - Math.atan2(hy, hx * side), x: sx + (dx / d) * len * s, y: sy + (dy / d) * len * s };
+}
+function hrPutArm(g, who, layer, arm, tag) {
+  const name = `${layer}${arm.k}`;
+  g.save();
+  g.translate(arm.sx, arm.sy);
+  g.rotate(arm.a);
+  g.scale(arm.s * arm.side, arm.s);
+  if (!tag || !hsStamp(g, who, 'act', `${name}+${tag}`)) hsStamp(g, who, 'act', name); // 소매가 바뀌는 옷은 팔을 통째로 갈아 끼운다
+  g.restore();
+}
+
+// ── 손에 든 것 ──
+// a = 머리(등불 · 바늘 끝 · 망치)가 향하는 쪽. 앞으로 눕히면 리본과 망치 머리가 아래로 오게 뒤집는다
+function hrWeapon(g, who, L, x, y, a, f, glow) {
+  const over = Math.cos(a) > 0.05;
+  g.save();
+  g.translate(x, y);
+  g.rotate(over ? a - Math.PI + HR_HEAD[who] : a - HR_HEAD[who]);
+  if (over) g.scale(-1, 1);
+  const el = L.el ? L.el.glow : null;
+  if (who === 'pio') {
+    const s = CH_STAFF[L.staff - 1];
+    g.save();
+    g.translate(0, (1 - s) * HF_LIFT * 0.4);
+    g.scale(s, s);
+    hfCog(g, who, L.gear, f, true);
+    hsStamp(g, who, 'play', `staff${L.staffEvo ? 'e' : ''}${L.elAt}`);
+    penHaze(g, HF_FLAME.x, HF_FLAME.y, (L.el ? 25 : 20) * (1 + 0.7 * glow), el || '#ffb03c', Math.min(1, (L.staffEvo ? 0.75 : L.el ? 0.65 : 0.45) + 0.5 * glow));
+    if (glow > 0.05) penHaze(g, HF_FLAME.x, HF_FLAME.y, 11 + 9 * glow, '#fffbe0', Math.min(1, glow));
+    hfGlint(g, L.gear, HF_FLAME.x + 6, HF_FLAME.y - 7, f);
+    g.restore();
+  } else {
+    hfCog(g, who, L.gear, f, true);
+    hsStamp(g, who, 'play', `staff${L.elAt}`);
+    const tip = who === 'daol' ? HF_TIP : HF_HAMMER;
+    penHaze(g, tip.x, tip.y, (who === 'daol' ? (L.el ? 14 : 10) : 13) * (1 + 0.8 * glow), el || (who === 'daol' ? '#bfe8ff' : '#ff8a2e'), Math.min(1, (who === 'daol' ? 0.7 : 0.3) + 0.5 * glow));
+    hfGlint(g, L.gear, tip.x + (who === 'daol' ? 0 : 6), tip.y + (who === 'daol' ? 3 : -6), f);
+  }
+  g.restore();
+}
+// 노: 손잡이 끝(h)에서 뱃고물의 놋좆(s)을 지나 물속의 넓은 날까지. dip = 날이 물을 미는 만큼(0~1)
+const HR_INK = '#190d0a';
+function hrOar(g, o) {
+  const dx = o.sx - o.hx;
+  const dy = o.sy - o.hy;
+  const d = Math.hypot(dx, dy) || 1;
+  const x = dx / d;
+  const y = dy / d;
+  const at = t => [o.sx + x * t, o.sy + y * t];
+  const line = (from, to, width, color) => {
+    g.strokeStyle = color;
+    g.lineWidth = width;
+    g.beginPath();
+    g.moveTo(from[0], from[1]);
+    g.lineTo(to[0], to[1]);
+    g.stroke();
+  };
+  const top = [o.hx - x * 7, o.hy - y * 7];
+  g.save();
+  g.lineCap = 'round';
+  g.lineJoin = 'round';
+  // 물에 잠긴 날: 물빛에 묻혀 옅다
+  const blade = grow => {
+    g.beginPath();
+    for (const [t, w] of [[8, 1.4], [13, 4.3], [29, 5], [34, 2.6]]) g.lineTo(at(t + (t > 20 ? grow : -grow))[0] - y * (w + grow), at(t + (t > 20 ? grow : -grow))[1] + x * (w + grow));
+    for (const [t, w] of [[34, 2.6], [29, 5], [13, 4.3], [8, 1.4]]) g.lineTo(at(t + (t > 20 ? grow : -grow))[0] + y * (w + grow), at(t + (t > 20 ? grow : -grow))[1] - x * (w + grow));
+    g.closePath();
+  };
+  g.globalAlpha = 0.82;
+  g.fillStyle = HR_INK;
+  blade(1.3);
+  g.fill();
+  g.fillStyle = '#b06a34';
+  blade(0);
+  g.fill();
+  line(at(13), at(31), 1.3, '#e6ac68');
+  // 물을 미는 날 둘레의 거품
+  g.globalAlpha = 0.35 + 0.5 * o.dip;
+  g.strokeStyle = '#dff6ff';
+  g.lineWidth = 1.5;
+  const [wx, wy] = at(18);
+  g.beginPath();
+  g.ellipse(wx, wy, 8 + 5 * o.dip, 3.4 + 2 * o.dip, 0, 0, Math.PI * 2);
+  g.stroke();
+  g.globalAlpha = 1;
+  line(top, at(11), 4.8, HR_INK);
+  line(top, at(11), 3, '#8a4e24');
+  line([top[0] - y * 0.5, top[1] + x * 0.5], [at(9)[0] - y * 0.5, at(9)[1] + x * 0.5], 1, '#dca05c');
+  line([o.hx - x * 5, o.hy - y * 5], [o.hx + x * 6, o.hy + y * 6], 3.2, '#3f6ea8'); // 손잡이 감개
+  g.fillStyle = HR_INK; // 놋좆
+  g.beginPath();
+  g.arc(o.sx, o.sy, 3, 0, Math.PI * 2);
+  g.fill();
+  g.fillStyle = '#e9ab38';
+  g.beginPath();
+  g.arc(o.sx, o.sy, 1.7, 0, Math.PI * 2);
+  g.fill();
+  g.restore();
+}
+// 사람을 끌어올리는 밧줄: 손에서 그 사람까지 축 늘어진다(slack 0 = 팽팽)
+function hrRope(g, x, y, rope) {
+  const mx = (x + rope.x) / 2;
+  const my = (y + rope.y) / 2 + 12 * rope.slack;
+  g.save();
+  g.lineCap = 'round';
+  for (const [w, color] of [[4.2, HR_INK], [2.4, '#e8c98c']]) {
+    g.strokeStyle = color;
+    g.lineWidth = w;
+    g.beginPath();
+    g.moveTo(x, y);
+    g.quadraticCurveTo(mx, my, rope.x, rope.y);
+    g.stroke();
+  }
+  g.restore();
+}
+
+const HR_ART = 0.88; // 그림 단위 하나의 월드 크기(sprites.js 주인공의 art)
+const HR_BOX = Object.freeze({ x: -96, y: -98, w: 192, h: 176 }); // 한 장으로 지을 때의 창(그림 단위)
+// 몸짓 한 장. P = { body, near, far(손 놓을 자리 { x, y, side }), at 'hand' | 'back'(무기), a(무기의 머리가 향한 쪽), glow, oar, rope, shade, guard }
+function hrCompose(g, who, P, look, f) {
+  const L = chLook(look);
+  const pin = HERO_SHEETS[who].act.pin[P.body];
+  const near = hrArm(who, pin[0], pin[1], P.near);
+  const far = hrArm(who, pin[12], pin[13], P.far);
+  const tag = who === 'dodam' && L.armor ? 'A' : who !== 'pio' && L.gear.coat ? 'V' : null;
+  const extra = [who === 'pio' && L.cape ? 'C' : tag === 'A' ? 'A' : L.gear.coat && 'V', L.gear.boots && 'B', P.guard && who !== 'dodam' && 'G'];
+  if (P.oar && P.oar.behind) hrOar(g, P.oar);
+  if (who === 'daol' && L.halo) {
+    penHaze(g, pin[3], pin[4], 25, '#aebcff', 0.6);
+    g.save();
+    g.translate(pin[3], pin[4]);
+    hsStamp(g, who, 'play', 'halo');
+    g.restore();
+  }
+  if (P.at === 'back') hrWeapon(g, who, L, pin[14], pin[15], P.a, f, P.glow);
+  hrPutArm(g, who, 'f', far, tag);
+  if (who === 'daol') hfThread(g, L.el, 0, false);
+  hsStamp(g, who, 'act', P.body);
+  for (const over of extra) if (over) hsStamp(g, who, 'act', `${P.body}+${over}`);
+  if (who === 'daol') hfThread(g, L.el, 0, true);
+  hfWorn(g, who, L.gear, pin, f, true);
+  if (P.oar && !P.oar.behind) hrOar(g, P.oar);
+  if (P.rope) hrRope(g, near.x, near.y, P.rope);
+  if (P.at !== 'back') hrWeapon(g, who, L, near.x, near.y, P.a, f, P.glow);
+  if (P.both) { // 두 손으로 쥔 물건: 먼 손도 자루 위로 보인다(팔은 몸 뒤에 있으므로 손만 오려 얹는다)
+    g.save();
+    g.beginPath();
+    g.arc(far.x, far.y, 4.6, 0, Math.PI * 2);
+    g.clip();
+    hrPutArm(g, who, 'f', far, tag);
+    g.restore();
+  }
+  hrPutArm(g, who, 'n', near, tag);
+  if (who === 'pio' && L.star > 0) {
+    const k = L.starEvo ? 1.3 : 0.86 + L.star * 0.07;
+    penHaze(g, pin[3], pin[4], 12 * k, '#ffd75a', L.starEvo ? 0.7 : 0.4);
+    g.save();
+    g.translate(pin[3], pin[4]);
+    g.rotate(-0.12);
+    g.scale(k, k);
+    hsStamp(g, who, 'play', L.starEvo ? 'stare' : 'star');
+    g.restore();
+  }
+}
+
+// 화면에 놓는다(ctx의 원점 = 발밑, 월드 단위). 반투명(맞은 뒤의 깜빡임 · 나무 뒤에 비친 몸)과 하얀 번쩍임은 조각이 겹쳐 비치지 않게 따로 지어 한 장으로 놓는다
+function createHeroSlab() {
+  let canvas = null;
+  let g = null;
+  let dense = 0;
+  function sheet(ctx) {
+    const k = Math.min(4, Math.ceil(hsDense(ctx) * 4) / 4);
+    if (!canvas) { canvas = document.createElement('canvas'); g = canvas.getContext('2d'); }
+    if (k !== dense) { dense = k; canvas.width = Math.ceil(HR_BOX.w * k); canvas.height = Math.ceil(HR_BOX.h * k); }
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.globalCompositeOperation = 'source-over';
+    g.clearRect(0, 0, canvas.width, canvas.height);
+    g.setTransform(dense, 0, 0, dense, -HR_BOX.x * dense, -HR_BOX.y * dense);
+  }
+  const place = (ctx, alpha) => { ctx.globalAlpha = alpha; ctx.drawImage(canvas, HR_BOX.x, HR_BOX.y, HR_BOX.w, HR_BOX.h); ctx.globalAlpha = 1; };
+  // f = 몸에 단 물건이 흔들리는 바퀴(0~8), white = 진화하며 하얗게 번쩍이는 만큼(0~1)
+  return function draw(ctx, P, look, f, alpha = 1, white = 0) {
+    ctx.save();
+    ctx.scale(P.dir * HR_ART, HR_ART);
+    if (P.shade) penShadow(ctx, 16 - P.lift * 0.5, 4.6, 0.42 * alpha);
+    ctx.translate(0, -P.lift);
+    ctx.rotate(P.tilt);
+    if (alpha >= 1) hrCompose(ctx, P.who, P, look, f);
+    if (alpha < 1 || white > 0) {
+      sheet(ctx);
+      hrCompose(g, P.who, P, look, f);
+      if (alpha < 1) place(ctx, alpha);
+      if (white > 0) {
+        vxWhiten(g, canvas.width, canvas.height);
+        place(ctx, 0.9 * white);
+      }
+    }
+    ctx.restore();
+  };
+}
+
+// ── src/render/heroAct.js ──
+// 주인공이 지금 무슨 몸짓을 하는지 정한다(v0.39 오너 테스트 #15 "배를탈거면 배타는 모션 다른행동하면 다른액션이여야지").
+// 사건(쏘기 · 베기 · 설치 · 건지기 · 맡기기 · 맞기)과 움직임(달리기 · 노 젓기)을 읽어 손 놓을 자리, 몸의 기울기, 무기가 향한 쪽을 낸다. 그리기는 heroRig.js.
+//   뭍: 하는 일이 없으면 null(heroFigure.js의 달리기 · 서기를 그대로 쓴다). 달리는 중이면 다리는 달리고 윗몸만 바뀐다.
+//   바다: 배가 가면 두 손으로 노를 젓고 무기는 등에 멘다. 싸울 때는 한 손으로 노를 잡고 한 손으로 쏘거나 벤다. 사람을 건지면 밧줄로 끌어올린다.
+// 각도는 화면의 각(0 = 오른쪽, 아래가 +). 몸 안의 자리는 발밑이 원점인 그림 단위이고 늘 오른쪽을 본다(왼쪽을 볼 때는 통째로 뒤집는다)
+
+
+
+
+
+
+const HA_ART = 0.88; // 그림 단위 하나의 월드 크기(sprites.js 주인공의 art)
+const HA_STERN = Object.freeze([6, -39, 10]); // 노를 거는 놋좆: 배의 [옆, 앞, 높이]
+// 무기마다의 몸짓. aim = 겨누고 쏜다 · lob = 어깨 너머로 던진다 · raise = 치켜든다 · slash = 벤다 · thrust = 찌른다 · plant = 땅에 내리꽂는다 · push = 두 손으로 민다
+const HERO_MOVES = Object.freeze({
+  split: 'aim', scatter: 'aim', gatling: 'aim', snipe: 'aim', pong: 'aim', grenade: 'lob', boomerang: 'lob', bubble: 'lob', firefly: 'raise', ringshot: 'raise', meteor: 'raise', twin: null,
+  swatter: 'slash', scissors: 'slash', spray: 'slash', hoop: 'slash', flail: 'slash', needle: 'thrust', lasso: 'lob', kite: 'lob', blaze: 'plant', coil: 'plant', silk: null, orbit: 'raise', gong: 'raise',
+  cart: 'push', landmine: null,
+});
+const HA_KICK = Object.freeze({ split: 0.55, scatter: 1.15, gatling: 0.8, snipe: 1.6, pong: 0.8 }); // 쏠 때 밀리는 만큼
+const HA_ACTS = Object.freeze({ // dur = 걸리는 시간(초) · rank = 센 몸짓이 약한 몸짓을 끊는다 · rest = 같은 몸짓을 다시 할 때까지
+  lob: { dur: 0.42, rank: 2, rest: 0.5 }, raise: { dur: 0.55, rank: 2, rest: 1.5 }, slash: { dur: 0.36, rank: 2, rest: 0.1 }, thrust: { dur: 0.36, rank: 2, rest: 0.4 },
+  plant: { dur: 0.52, rank: 2, rest: 1.9 }, push: { dur: 0.42, rank: 2, rest: 0.5 }, hammer: { dur: 0.36, rank: 3, rest: 0 },
+  reach: { dur: 0.5, rank: 3, rest: 0.5 }, haul: { dur: 0.72, rank: 3, rest: 0.35 }, cheer: { dur: 0.95, rank: 4, rest: 1.2 }, ouch: { dur: 0.34, rank: 5, rest: 0 },
+});
+const HA_BUSY = Object.freeze(['raise', 'plant', 'push', 'hammer', 'haul', 'cheer', 'ouch']); // 두 손을 다 쓰는 몸짓(배에서는 노를 놓는다)
+const HA_BACK = Object.freeze({ pio: -2.35, daol: -2.1, dodam: -2.15 }); // 등에 멘 무기의 머리가 향한 쪽
+const haSeg = (k, a, b) => clamp((k - a) / (b - a), 0, 1);
+const haOut = k => 1 - (1 - k) * (1 - k);
+const haIn = k => k * k;
+const haWho = state => (state.experiment === 'builder' ? 'dodam' : state.experiment === 'weaver' ? 'daol' : 'pio');
+
+function createHeroAct() {
+  let clock = 0;
+  let last = -1; // 마지막으로 자세를 낸 때
+  let act = null; // { id, t, dur, rank, a, who }
+  const rests = {};
+  const aim = { until: -9, a: 0, kickAt: -9, kick: 0 };
+  let combo = -1; // 베기는 내려 베기와 올려 베기를 번갈아
+  let stroke = 0; // 노 젓는 바퀴
+  let speed = 0;
+  let face = 1;
+  let faceAt = -9;
+  let out = null; // 이번 프레임의 자세
+  const cur = { on: 0, nx: 0, ny: 0, fx: 0, fy: 0, a: 0, lean: 0, tilt: 0, lift: 0, fresh: true };
+
+  function reset() {
+    act = null;
+    out = null;
+    last = -1;
+    Object.assign(aim, { until: -9, kickAt: -9 });
+    Object.assign(cur, { on: 0, fresh: true, lean: 0, tilt: 0, lift: 0 });
+    for (const id of Object.keys(rests)) delete rests[id];
+  }
+
+  // ── 사건 ──
+  function start(id, a, extra = null) {
+    const spec = HA_ACTS[id];
+    if (act && act.rank > spec.rank && act.t < act.dur * 0.85) return;
+    if (act && act.rank === spec.rank && act.t < act.dur * 0.72) return;
+    if (clock < (rests[id] || -9)) return;
+    rests[id] = clock + spec.dur + spec.rest;
+    act = { id, t: 0, dur: spec.dur, rank: spec.rank, a, ...extra };
+    if (id === 'slash') combo = -combo;
+  }
+  function shoot(a, kick) {
+    aim.a = a;
+    aim.until = clock + 0.5;
+    if (clock - aim.kickAt > 0.1 || kick > aim.kick) { aim.kickAt = clock; aim.kick = kick; }
+  }
+  // 가장 가까운 적이 있는 쪽(사건에 각이 없을 때)
+  function lookAt(state) {
+    const { player } = state;
+    let best = 420 * 420;
+    let a = player.facing < 0 ? Math.PI : 0;
+    for (const foe of state.enemies) {
+      if (foe.dead || foe.airborne) continue;
+      const d = (foe.x - player.x) ** 2 + (foe.y - player.y) ** 2;
+      if (d < best) { best = d; a = Math.atan2(foe.y - player.y, foe.x - player.x); }
+    }
+    return a;
+  }
+  function use(state, weapon, a) {
+    const move = HERO_MOVES[weapon];
+    if (!move) return;
+    const to = a === undefined ? lookAt(state) : a;
+    if (move === 'aim') shoot(to, HA_KICK[weapon] || 0.7);
+    else start(move, to);
+  }
+  function handle(event, state) {
+    if (!state || !state.player) return;
+    switch (event.type) {
+      case 'shot': {
+        if (event.from !== 'pio') return;
+        let shot = null;
+        for (let i = state.shots.length - 1; i >= 0 && !shot; i--) if (state.shots[i].from === 'pio') shot = state.shots[i];
+        use(state, 'split', shot ? Math.atan2(shot.vy, shot.vx) : undefined);
+        return;
+      }
+      case 'toolThrow': use(state, event.id, event.id === 'ringshot' ? undefined : event.a); return;
+      case 'toolSwat': use(state, 'swatter', event.a); return;
+      case 'toolGong': use(state, 'gong'); return;
+      case 'toolPulse': use(state, 'coil'); return;
+      case 'fireflies': use(state, 'firefly'); return;
+      case 'meteorWarn': use(state, 'meteor'); return;
+      case 'castHit': case 'castStart': if (event.weapon && HERO_MOVES[event.weapon]) use(state, event.weapon, event.a); return;
+      case 'rigSet': start('hammer', lookAt(state)); return;
+      case 'villagerJoined': case 'villagerRecovered': case 'kidFound': case 'moruRescued':
+        start(state.voyage ? 'haul' : 'reach', Math.atan2(event.y - state.player.y, event.x - state.player.x), { who: event.id, px: event.x, py: event.y });
+        return;
+      case 'bankStart': start('cheer', -Math.PI / 2); return;
+      case 'playerHit': start('ouch', 0); return;
+      default:
+    }
+  }
+
+  // ── 자세 ── 몸 안의 자리로 손을 놓는다. c = 두 어깨의 가운데, r = 팔 길이를 15로 본 배율
+  function strike(T, k, th, c, r) {
+    const put = (hand, x, y, side) => { hand.x = c.x + x * r; hand.y = c.y + y * r; if (side) hand.side = side; };
+    switch (act.id) {
+      case 'slash': {
+        const s = haOut(haSeg(k, 0.1, 0.48));
+        const mid = clamp(th, -0.9, 0.7);
+        const [from, to] = combo > 0 ? [mid - 2.1, mid + 1.1] : [mid + 1.3, mid - 1.9];
+        const f = lerp(from, to, s);
+        put(T.near, -3 + 14 * Math.cos(f), 3 + 13 * Math.sin(f));
+        put(T.far, 9 - 13 * s, 8 - 5 * s);
+        T.a = f - combo * 0.5 * (1 - s) + combo * 0.25 * s;
+        T.lean = lerp(combo > 0 ? -0.7 : -0.3, combo > 0 ? 1 : 0.5, s);
+        T.glow = s * (1 - haSeg(k, 0.6, 1));
+        break;
+      }
+      case 'thrust': {
+        const s = haOut(haSeg(k, 0.16, 0.36)) * (1 - 0.35 * haSeg(k, 0.66, 1));
+        const f = clamp(th, -1.2, 0.8);
+        put(T.near, lerp(-15, 13, s) * Math.cos(f) + 1, lerp(3, 4, s) + 13 * s * Math.sin(f));
+        put(T.far, lerp(15, -2, s), lerp(2, 9, s));
+        T.a = f;
+        T.lean = lerp(-0.7, 1, s);
+        T.glow = s * (1 - haSeg(k, 0.55, 1));
+        break;
+      }
+      case 'lob': {
+        const s = haOut(haSeg(k, 0.16, 0.46));
+        const f = lerp(-2.45, clamp(th, -1, 0.5) + 0.25, s);
+        put(T.near, -2 + 14 * Math.cos(f), 1 + 14 * Math.sin(f));
+        put(T.far, lerp(14, 0, s), lerp(-5, 9, s));
+        T.a = f + 0.5 * (s - 1);
+        T.lean = lerp(-0.85, 0.85, s);
+        T.glow = haSeg(k, 0, 0.25) * (1 - haSeg(k, 0.5, 1));
+        break;
+      }
+      case 'raise': {
+        const up = haOut(haSeg(k, 0, 0.3)) * (1 - haIn(haSeg(k, 0.72, 1)));
+        put(T.near, lerp(4, 14, up), lerp(4, -9, up));
+        put(T.far, lerp(12, -9, up), lerp(4, 9, up));
+        T.a = -Math.PI / 2 + 0.16 + Math.sin(act.t * 44) * 0.05 * up;
+        T.lean = -0.5 * up;
+        T.lift = 2.5 * up;
+        T.glow = up;
+        break;
+      }
+      case 'plant': {
+        const up = haOut(haSeg(k, 0, 0.3));
+        const s = haIn(haSeg(k, 0.34, 0.5));
+        put(T.near, lerp(lerp(3, 12, up), 11, s), lerp(lerp(2, -12, up), 12, s));
+        put(T.far, lerp(lerp(9, 14, up), 15, s), lerp(lerp(4, -6, up), 15, s));
+        T.a = lerp(-Math.PI / 2 + 0.1, 1.32, s);
+        T.both = true;
+        T.lean = lerp(-0.6 * up, 1.6, s) * (1 - haSeg(k, 0.82, 1) * 0.6);
+        T.glow = s * (1 - haSeg(k, 0.6, 1));
+        break;
+      }
+      case 'push': {
+        const s = haOut(haSeg(k, 0.25, 0.5)) * (1 - haSeg(k, 0.75, 1) * 0.5);
+        put(T.near, lerp(0, 15, s), 5);
+        put(T.far, lerp(6, 20, s), 3);
+        T.at = 'back';
+        T.lean = lerp(-0.6, 1.2, s);
+        break;
+      }
+      case 'reach': { // 뭍에서 사람을 줄에 세울 때: 그쪽으로 손을 내밀어 부른다
+        const s = haOut(haSeg(k, 0, 0.3)) * (1 - haSeg(k, 0.75, 1));
+        const f = clamp(th, -1.5, 0.9) + Math.sin(act.t * 20) * 0.22;
+        T.far.x = lerp(T.far.x, T.fx + 15 * r * Math.cos(f), s);
+        T.far.y = lerp(T.far.y, T.fy + 15 * r * Math.sin(f), s);
+        T.far.side = f < -0.5 ? -1 : 1;
+        T.lean = 0.5 * s;
+        break;
+      }
+      case 'haul': { // 배에서 사람을 건질 때: 허리를 숙여 밧줄을 잡고 몸을 젖히며 당긴다
+        const down = haOut(haSeg(k, 0, 0.2));
+        const pull = haSeg(k, 0.26, 0.72);
+        const tug = pull + 0.09 * Math.sin(pull * Math.PI * 4); // 두 번에 나눠 당긴다
+        put(T.near, lerp(lerp(6, 15, down), 1, tug), lerp(lerp(6, 11, down), 6, tug));
+        put(T.far, lerp(lerp(10, 20, down), 6, tug), lerp(lerp(6, 11, down), 5, tug));
+        T.at = 'back';
+        T.lean = lerp(1.5 * down, -1, tug) * (1 - haSeg(k, 0.86, 1));
+        T.pull = haSeg(k, 0.1, 0.2) * (1 - haSeg(k, 0.8, 0.86));
+        T.slack = 1 - haSeg(k, 0.26, 0.4);
+        break;
+      }
+      case 'cheer': { // 등대에 사람을 맡길 때: 무기를 번쩍 들고 주먹을 쥔다
+        const up = haOut(haSeg(k, 0, 0.16)) * (1 - haIn(haSeg(k, 0.84, 1)));
+        const beat = Math.abs(Math.sin(k * Math.PI * 2.5));
+        put(T.near, lerp(-4, -12, up), lerp(4, -13 - 2 * beat, up));
+        put(T.far, lerp(10, 15, up), lerp(4, -13 - 3 * beat, up), up > 0.4 ? -1 : 1);
+        T.a = -1.95 + 0.16 * beat;
+        T.lean = -0.45 * up;
+        T.lift = 4 * beat * up;
+        T.glow = up;
+        break;
+      }
+      case 'ouch': {
+        const s = haOut(haSeg(k, 0, 0.2)) * (1 - haSeg(k, 0.7, 1));
+        put(T.near, -14 * s, lerp(4, -5, s));
+        put(T.far, lerp(10, 17, s), lerp(4, -7, s), -1);
+        T.a = -2.5;
+        T.lean = -1;
+        T.tilt = -0.12 * s;
+        T.shut = k < 0.75;
+        break;
+      }
+      default:
+    }
+  }
+
+  // 이번 프레임의 자세. null = 몸짓 없이 구운 달리기 · 서기를 그린다
+  // player.x · y = 발밑(월드), turn = 걸음이 돈 바퀴 수, swing = 도담의 망치 { th, glow } (휘두르거나 치켜든 각). 한 프레임에 여러 번 불러도 처음 낸 자세를 돌려준다
+  function pose(player, state, { turn = 0, guard = false, swing = null } = {}) {
+    const now = clock;
+    if (now === last) return out;
+    const { x, y } = player;
+    const who = haWho(state);
+    const dt = last < 0 || now - last > 0.3 ? 0.016 : now - last;
+    last = now;
+    if (!hrReady(who) || player.hop !== undefined || player.cheer) { out = null; cur.on = 0; cur.fresh = true; return null; }
+    const sea = Boolean(state.voyage);
+    const moving = player.moving && !sea;
+    const aiming = now < aim.until;
+    const busy = Boolean(act) || Boolean(swing) || aiming;
+    cur.on = sea ? 1 : clamp(cur.on + (busy ? dt / 0.05 : -dt / 0.14), 0, 1);
+    if (!cur.on) { out = null; cur.fresh = true; return null; }
+    // 어느 쪽을 보나: 뭍에서 달리면 가는 쪽, 서 있거나 배 위면 하는 일이 있는 쪽
+    let dir = player.facing < 0 ? -1 : 1;
+    if (!moving && (act || aiming) && !(act && (act.id === 'cheer' || act.id === 'ouch'))) {
+      const side = Math.cos(act ? act.a : aim.a);
+      const want = Math.abs(side) < 0.2 ? face : side < 0 ? -1 : 1;
+      if (want !== face && (now - faceAt > 0.3 || act)) { face = want; faceAt = now; }
+      dir = face;
+    } else if (now - faceAt > 0.25) { if (dir !== face) faceAt = now; face = dir; } else dir = face;
+    if (moving) dir = player.facing < 0 ? -1 : 1;
+    const local = a => wrapAngle(dir > 0 ? a : Math.PI - a);
+    const T = { near: { x: 0, y: 0, side: 1 }, far: { x: 0, y: 0, side: 1 }, a: 0, at: 'hand', lean: 0, tilt: 0, lift: 0, glow: 0, pull: 0, slack: 0, shut: false, both: false };
+    const run = ((Math.floor(turn * 12 + 1e-6) % 12) + 12) % 12;
+    const k = act ? clamp(act.t / act.dur, 0, 1) : 0;
+    // 몸을 먼저 고른다(어깨의 자리가 거기서 나온다)
+    const pick = lean => { let best = 0; for (let i = 1; i < HR_LEANS.length; i++) if (Math.abs(HR_LEANS[i] - lean) < Math.abs(HR_LEANS[best] - lean)) best = i; return best; };
+    const lean = pick(cur.lean);
+    const shutNow = act && act.id === 'ouch' && k < 0.75 && !moving;
+    const body = shutNow ? 'x0' : moving ? `r${run}` : `l${lean}`;
+    const pins = hrBody(who, body);
+    const r = hrReach(who) / 15;
+    const c = { x: (pins.nx + pins.fx) / 2, y: (pins.ny + pins.fy) / 2 };
+    T.fx = pins.fx;
+    T.fy = pins.fy;
+    // 바탕: 무기를 든 채 달리거나 서 있는 몸
+    const [cx, cy, ca] = hsPin(who, moving ? `w${run}` : 'i0');
+    const sway = Math.sin(now * 2.3);
+    Object.assign(T.near, { x: cx, y: cy + (moving ? 0 : sway * 0.5) });
+    Object.assign(T.far, { x: 13 + (moving ? 6 * Math.sin(turn * TAU) : 0), y: -18 + sway * 0.4 });
+    T.a = hrHeadOf(who, ca);
+    let oar = null;
+    let hold = 'none';
+    if (sea) {
+      const { voyage } = state;
+      const v = Math.hypot(player.vx || 0, player.vy || 0);
+      speed = damp(speed, v, 8, dt);
+      const pace = clamp(speed / 170, 0, 1);
+      const sailing = speed > 14;
+      stroke += dt * (sailing ? lerp(0.75, 1.35, pace) : 0.28);
+      const amp = sailing ? lerp(0.6, 1, pace) : 0.22;
+      const p = stroke * TAU;
+      hold = act && HA_BUSY.includes(act.id) ? 'none' : busy || swing ? 'far' : sailing ? 'both' : 'far';
+      if (swing) hold = 'none';
+      const [hx, hy] = vmPoint(voyage.turn, 0, VS_DECK.hero[0], VS_DECK.hero[1]);
+      const [sx, sy] = vmPoint(voyage.turn, ...HA_STERN);
+      const S = { x: ((sx - hx) * dir) / HA_ART, y: (sy - hy) / HA_ART };
+      // 손잡이: 밀 때는 앞으로 낮게, 당길 때는 뒤로 높게 돈다. 놓으면 뱃전에 기대 둔다
+      const H = hold === 'none' ? { x: 4, y: -11 } : { x: 9 - 9 * amp * Math.cos(p), y: -22 + 4 * amp * Math.sin(p) };
+      const d = Math.hypot(H.x - S.x, H.y - S.y) || 1;
+      const ux = (H.x - S.x) / d;
+      const uy = (H.y - S.y) / d;
+      oar = { hx: H.x, hy: H.y, sx: S.x, sy: S.y, dip: hold === 'none' ? 0 : amp * Math.max(0, Math.cos(p + 0.5)), behind: S.y < -12 };
+      if (hold === 'both') {
+        Object.assign(T.near, { x: H.x - ux * 2, y: H.y - uy * 2 });
+        Object.assign(T.far, { x: H.x + ux * 4.5, y: H.y + uy * 4.5 });
+        T.at = 'back';
+        T.both = true;
+      } else if (hold === 'far') { Object.assign(T.far, { x: H.x + ux * 2, y: H.y + uy * 2 }); T.both = true; }
+      T.lean = hold === 'none' ? 0 : -Math.cos(p - 0.35) * (hold === 'both' ? 1.1 : 0.4) * amp + 0.1;
+      if (hold === 'both') { T.tilt = T.lean * 0.06; T.lift = Math.max(0, -T.lean) * 1.2; } // 당길 때 몸이 젖혀지며 발뒤꿈치가 든다
+    }
+    const rowLean = T.lean;
+    if (aiming && (!act || act.rank < 2) && !swing) {
+      const th = clamp(local(aim.a), -1.75, 1);
+      const kick = aim.kick * Math.exp(-(now - aim.kickAt) / 0.07);
+      const reach = (13.2 - 5.2 * kick) * r;
+      const fa = th - 0.2 * kick;
+      T.near.x = pins.nx + 2 + reach * Math.cos(fa);
+      T.near.y = pins.ny + 1.5 + reach * Math.sin(fa);
+      if (hold !== 'far') { T.far.x = T.near.x + 6.5 * Math.cos(fa); T.far.y = T.near.y + 6.5 * Math.sin(fa) + 1; }
+      T.a = fa;
+      T.lean = (hold === 'far' ? rowLean * 0.5 : 0.35) - 0.8 * kick;
+      T.tilt = -0.05 * kick;
+      T.glow = clamp(kick * 1.2, 0, 1);
+      T.at = 'hand';
+    }
+    if (act) {
+      T.at = 'hand';
+      strike(T, k, local(act.a), c, r);
+      if (hold === 'far' && oar) { const d = Math.hypot(oar.hx - oar.sx, oar.hy - oar.sy) || 1; T.far.x = oar.hx + ((oar.hx - oar.sx) / d) * 2; T.far.y = oar.hy + ((oar.hy - oar.sy) / d) * 2; T.far.side = 1; }
+    }
+    if (swing) { // 도담: 두 손으로 자루를 쥐고 머리 위에서 내려친다
+      const th = swing.th;
+      T.near.x = c.x + (3 + 9.5 * Math.cos(th)) * r;
+      T.near.y = c.y + (5 + 9.5 * Math.sin(th)) * r;
+      T.far.x = T.near.x - 7 * Math.cos(th);
+      T.far.y = T.near.y - 7 * Math.sin(th);
+      T.a = th;
+      T.at = 'hand';
+      T.both = true;
+      T.lean = clamp(lerp(-1, 1, (th + 2.6) / 3.2), -1, 1);
+      T.glow = swing.glow || 0;
+    }
+    // 부드럽게 따라간다. 빠른 몸짓은 거의 그대로
+    const quick = act || swing || aiming ? 42 : 18;
+    if (cur.fresh) Object.assign(cur, { nx: cx, ny: cy, fx: pins.fx + 5, fy: pins.fy + 13, a: hrHeadOf(who, ca), lean: sea ? T.lean : 0, tilt: 0, lift: 0, fresh: false }); // 구운 그림의 손에서 시작한다
+    cur.nx = damp(cur.nx, T.near.x, quick, dt);
+    cur.ny = damp(cur.ny, T.near.y, quick, dt);
+    cur.fx = damp(cur.fx, T.far.x, quick, dt);
+    cur.fy = damp(cur.fy, T.far.y, quick, dt);
+    cur.a += wrapAngle(T.a - cur.a) * (1 - Math.exp(-quick * dt));
+    cur.lean = damp(cur.lean, T.lean, quick * 0.75, dt);
+    cur.tilt = damp(cur.tilt, T.tilt + (moving ? cur.lean * 0.07 : (cur.lean - HR_LEANS[lean]) * 0.1), 30, dt);
+    cur.lift = damp(cur.lift, T.lift, 30, dt);
+    let rope = null;
+    if (T.pull > 0.02) {
+      const person = state.line.find(v => v.id === act.who);
+      const px = person ? person.x : act.px;
+      const py = (person ? person.y : act.py) - 12;
+      rope = { x: ((px - x) * dir) / HA_ART, y: (py - y) / HA_ART, slack: T.slack };
+      if (Math.hypot(rope.x, rope.y) > 120) rope = null;
+    }
+    out = {
+      who, dir, tilt: cur.tilt, lift: cur.lift, body, guard, shade: !sea, at: T.at, glow: T.glow, oar, rope,
+      a: T.at === 'back' ? HA_BACK[who] : cur.a, both: T.both,
+      near: { x: cur.nx, y: cur.ny, side: T.near.side }, far: { x: cur.fx, y: cur.fy, side: T.far.side },
+    };
+    return out;
+  }
+
+  function update(dt) {
+    clock += dt;
+    if (act) { act.t += dt; if (act.t >= act.dur) act = null; }
+  }
+  return { reset, handle, update, pose, now: () => clock, doing: () => (act ? act.id : clock < aim.until ? 'aim' : null) };
+}
+
 // ── src/render/armoryPen.js ──
 // v0.36 무기고의 붓: 쇠붙이 색 셋과 먹선 · 빛 줄 · 보석을 긋는 함수. 함께 쓰는 무기(armoryArt.js)와 전용 무기(armoryHero.js)가 같은 붓을 쓴다.
 
@@ -49209,12 +52033,411 @@ const AR_HERO = {
   }],
 };
 
+// ── src/render/newArmsArt.js ──
+// v0.39 셋의 길에 맞춰 새로 만든 무기의 생김새(움직임 core/newTools.js · core/rigTools.js, 판 위에 놓는 일은 newArmsFx.js).
+// 그림 단위와 방향은 armoryArt.js와 같다: 반지름 100, 오른쪽(+x)을 본다. 서 있는 것은 NV_FOOT만큼 아래가 발밑이다.
+// 도담의 것은 나무 · 쇠 · 무쇠솥처럼 마을에서 만들 법한 물건으로 그린다. 총이나 탱크가 아니라 마을을 지키는 기계다.
+
+
+
+
+
+
+const NV_FOOT = Object.freeze({ catabase: 74, millbase: 124, bowbase: 54, coilpost: 140, stake: 88, rampart: 128, drum: 84, furnace: 134, beacon: 156 });
+
+const NV_WOOD = Object.freeze(['#e2a866', '#a86a38', '#6a3c20', '#3a2014']);
+const NV_BRICK = Object.freeze(['#f2ede2', '#c9c0b4', '#8d8296', '#4c4462']);
+const nvPlank = (g, x0, y0, x1, y1, w, M) => { // 나무 기둥 하나
+  const a = Math.atan2(y1 - y0, x1 - x0);
+  const len = Math.hypot(x1 - x0, y1 - y0);
+  g.save();
+  g.translate(x0, y0);
+  g.rotate(a);
+  arBody(g, p => p.roundRect(-3, -w / 2, len + 6, w, w * 0.25), arLin(g, 0, -w / 2, 0, w / 2, NV_WOOD[0], NV_WOOD[1], NV_WOOD[2]), M.ink, 4.4);
+  arLine(g, liRgba(NV_WOOD[3], 0.5), 1.6, 8, w * 0.1, len * 0.6, w * 0.06);
+  g.restore();
+};
+const nvBand = (g, x, y, w, h, M, r = 4) => arBody(g, p => p.roundRect(x, y, w, h, r), arLin(g, x, y, x, y + h, M.top, M.hi, M.mid, M.lo), M.ink, 4);
+const nvGold = (g, x, y, w, h, M, r = 4) => arBody(g, p => p.roundRect(x, y, w, h, r), arLin(g, x, y, x, y + h, M.trim[2], M.trim[1], M.trim[0]), M.ink, 4);
+
+const NV_PAINT = {
+  // ───────── 피오 ─────────
+  // 연발탄: 총신 여섯 줄이 도는 총. 아래에 탄통
+  gatgun: [330, 176, (g, M, E, look) => {
+    arBody(g, arDot(-40, 42, 36), arRad(g, -52, 28, 52, M.trim[2], M.trim[1], M.trim[0]), M.ink, 5);
+    for (let i = 0; i < 7; i++) { const a = (i / 7) * TAU; g.fillStyle = i % 2 ? M.ink : E[3]; g.beginPath(); g.arc(-40 + Math.cos(a) * 22, 42 + Math.sin(a) * 22, 5.4, 0, TAU); g.fill(); }
+    for (const [y, h, k] of [[-28, 14, 0], [28, 14, 0], [-14, 17, 1], [14, 17, 1], [0, 19, 2]]) arBody(g, p => p.roundRect(0, y - h / 2, 138, h, 4), arLin(g, 0, y - h / 2, 0, y + h / 2, k === 2 ? M.top : M.hi, M.mid, M.lo), M.ink, 4.2);
+    for (const x of [30, 84]) nvGold(g, x, -41, 15, 82, M, 5);
+    nvBand(g, 126, -42, 20, 84, M, 6);
+    for (const y of [-27, 0, 27]) { g.fillStyle = M.ink; g.beginPath(); g.ellipse(147, y, 4, 8, 0, 0, TAU); g.fill(); g.fillStyle = E[3]; g.beginPath(); g.ellipse(147, y, 2, 4.6, 0, 0, TAU); g.fill(); }
+    const hull = arPoly(-122, -24, -96, -46, 2, -48, 22, -35, 22, 35, 2, 48, -96, 46, -122, 24);
+    arBody(g, hull, arLin(g, 0, -48, 0, 48, M.hi, M.mid, M.lo), M.ink, 5.5);
+    arInside(g, hull, () => { g.fillStyle = 'rgba(255,255,255,0.3)'; g.beginPath(); arPoly(-122, -24, -96, -46, 2, -48, 10, -38, -90, -35, -114, -16)(g); g.fill(); g.fillStyle = M.trim[1]; g.fillRect(-74, -52, 9, 104); });
+    arBody(g, p => p.roundRect(-150, -15, 34, 30, 7), arLin(g, 0, -15, 0, 15, NV_WOOD[0], NV_WOOD[1], NV_WOOD[2]), M.ink, 4.6);
+    arGlowLine(g, E, look ? 4.2 : 3, -54, -18, -8, -18);
+    arGem(g, -28, 4, look ? 20 : 17, E);
+  }],
+  // 탄막의 빛탄: 꼬리 달린 구슬
+  pellet: [226, 96, (g, M, E) => {
+    g.fillStyle = arLin(g, -108, 0, 40, 0, liRgba(E[2], 0), liRgba(E[2], 0.75), E[3]);
+    g.beginPath(); g.moveTo(-108, 0); g.quadraticCurveTo(-20, -40, 42, -34); g.lineTo(42, 34); g.quadraticCurveTo(-20, 40, -108, 0); g.fill();
+    arBody(g, arDot(48, 0, 37), arRad(g, 40, -6, 42, '#ffffff', '#ffffff', E[3], E[2]), E[1], 4);
+    g.fillStyle = '#ffffff'; g.beginPath(); g.ellipse(6, 0, 46, 11, 0, 0, TAU); g.fill();
+  }],
+  // 고리탄: 사방에 날을 세운 빛 구슬
+  ringorb: [196, 196, (g, M, E, look) => {
+    for (let i = 0; i < 4; i++) { const a = (i / 4) * TAU; g.save(); g.rotate(a); arBody(g, arPoly(34, -22, 88, 0, 34, 22), arLin(g, 30, 0, 88, 0, M.mid, M.hi, M.top), M.ink, 4.4); g.restore(); }
+    arBody(g, arDot(0, 0, 50), arRad(g, -14, -16, 68, '#ffffff', E[3], E[2], E[1]), M.ink, 5);
+    g.strokeStyle = M.trim[1]; g.lineWidth = look ? 9 : 7; g.beginPath(); g.arc(0, 0, 41, 0, TAU); g.stroke();
+    g.fillStyle = '#ffffff'; g.beginPath(); g.arc(-8, -10, 17, 0, TAU); g.fill();
+  }],
+  // 유탄: 쇠 몸통에 날개 넷
+  lob: [224, 176, (g, M, E, look) => {
+    for (const s of [-1, 1]) arBody(g, arPoly(-54, s * 14, -104, s * 52, -94, s * 74, -28, s * 42), arLin(g, -100, 0, -30, 0, M.trim[0], M.trim[1], M.trim[2]), M.ink, 4.6);
+    nvBand(g, -86, -15, 30, 30, M, 6);
+    arBody(g, arOval(14, 0, 82, 58), arRad(g, -8, -26, 108, M.top, M.hi, M.mid, M.lo), M.ink, 5.5);
+    arInside(g, arOval(14, 0, 82, 58), () => { g.fillStyle = M.trim[1]; g.fillRect(-22, -70, 15, 140); g.fillStyle = arLin(g, 42, 0, 98, 0, E[2], E[3], '#ffffff'); g.fillRect(50, -70, 60, 140); g.fillStyle = M.ink; g.fillRect(44, -70, 5, 140); });
+    g.strokeStyle = 'rgba(255,255,255,0.75)'; g.lineWidth = 7; g.beginPath(); g.ellipse(14, 0, 64, 42, 0, 3.7, 4.9); g.stroke();
+    if (look) arGem(g, 16, 2, 14, E);
+  }],
+  // 융단폭격의 폭탄: 길쭉한 쇳덩이, 코가 달아올랐다
+  bigbomb: [330, 190, (g, M, E, look) => {
+    for (const s of [-1, 1]) arBody(g, arPoly(-92, s * 18, -154, s * 66, -142, s * 84, -58, s * 46), arLin(g, -150, 0, -60, 0, M.trim[0], M.trim[1], M.trim[2]), M.ink, 5.5);
+    arBody(g, arPoly(-132, -14, -96, -14, -96, 14, -132, 14), M.lo, M.ink, 5);
+    const body = p => { p.moveTo(-108, -22); p.bezierCurveTo(-60, -72, 62, -78, 148, 0); p.bezierCurveTo(62, 78, -60, 72, -108, 22); p.closePath(); };
+    arBody(g, body, arLin(g, 0, -66, 0, 66, M.top, M.hi, M.mid, M.lo, M.lo), M.ink, 6.5);
+    arInside(g, body, () => {
+      for (const x of [-62, 8]) { g.fillStyle = M.trim[1]; g.fillRect(x, -90, 15, 180); g.fillStyle = liRgba(M.trim[2], 0.9); g.fillRect(x + 2, -90, 4, 180); }
+      g.fillStyle = arLin(g, 54, 0, 150, 0, E[1], E[2], E[3], '#ffffff'); g.fillRect(58, -90, 110, 180); g.fillStyle = M.ink; g.fillRect(50, -90, 8, 180);
+      g.fillStyle = 'rgba(255,255,255,0.34)'; g.beginPath(); g.ellipse(-20, -44, 96, 13, -0.04, 0, TAU); g.fill();
+    });
+    arGem(g, -22, 2, look ? 21 : 17, E);
+  }],
+
+  // ───────── 다올 ─────────
+  // 가위 한쪽: 원점이 축, 날은 오른쪽 위로 가고 손잡이 고리는 왼쪽 아래. 뒤집어(sy = -1) 두 쪽을 겹친다
+  shear: [330, 176, (g, M, E, look) => {
+    g.strokeStyle = M.ink; g.lineWidth = 27; g.beginPath(); g.ellipse(-112, 44, 33, 26, 0.3, 0, TAU); g.stroke();
+    g.strokeStyle = arLin(g, -140, 10, -90, 80, M.trim[2], M.trim[1], M.trim[0]); g.lineWidth = 17; g.stroke();
+    arBody(g, p => { p.moveTo(-90, 22); p.quadraticCurveTo(-40, 0, 2, -24); p.lineTo(10, 12); p.quadraticCurveTo(-40, 30, -78, 44); p.closePath(); }, arLin(g, -90, 40, 0, -10, M.trim[0], M.trim[1], M.trim[2]), M.ink, 5);
+    const blade = p => { p.moveTo(-10, -28); p.quadraticCurveTo(40, -46, 92, -34); p.quadraticCurveTo(136, -22, 162, 4); p.lineTo(-4, 10); p.closePath(); };
+    arBody(g, blade, arLin(g, 0, -42, 0, 10, M.mid, M.hi, M.top), M.ink, 5);
+    arInside(g, blade, () => { g.fillStyle = liRgba(M.lo, 0.55); g.beginPath(); arPoly(-10, -30, 92, -46, 118, -28, 30, -18, -4, -12)(g); g.fill(); g.fillStyle = '#ffffff'; g.beginPath(); arPoly(0, 10, 162, 4, 140, -8, 0, 0)(g); g.fill(); });
+    arGlowLine(g, E, look ? 4 : 2.6, 14, -17, 104, -22);
+    arGem(g, 0, -4, look ? 19 : 16, E);
+  }],
+  // 단죄의 날 한쪽: 축은 왼쪽 끝(-270), 날 끝은 오른쪽. 하늘에서 내려오는 것이라 빛이 날을 따라 흐른다
+  judge: [640, 250, (g, M, E, look) => {
+    const blade = p => { p.moveTo(-282, -62); p.bezierCurveTo(-180, -108, 20, -104, 180, -66); p.quadraticCurveTo(262, -42, 306, 4); p.lineTo(-262, 14); p.closePath(); };
+    arBody(g, blade, arLin(g, 0, -100, 0, 14, M.mid, M.hi, M.top), M.ink, 8);
+    arInside(g, blade, () => {
+      g.fillStyle = arLin(g, 0, -100, 0, -44, M.ink, M.lo, M.mid); g.beginPath(); g.moveTo(-290, -110); g.lineTo(300, -110); g.lineTo(230, -40); g.bezierCurveTo(60, -80, -140, -70, -290, -34); g.closePath(); g.fill();
+      g.fillStyle = arLin(g, 0, -22, 0, 14, liRgba(E[3], 0), E[3], '#ffffff'); g.beginPath(); arPoly(-262, 14, 306, 4, 240, -26, -262, -14)(g); g.fill();
+      for (let i = 0; i < 6; i++) arLine(g, liRgba(M.trim[1], 0.95), 5, -190 + i * 66, -72 - Math.sin(i * 0.6) * 10, -166 + i * 66, -46);
+    });
+    arGlowLine(g, E, look ? 7 : 5.4, -210, -38, -60, -52, 100, -46, 220, -22);
+    arBody(g, p => { p.moveTo(-300, -40); p.lineTo(-250, -72); p.lineTo(-224, -6); p.lineTo(-262, 34); p.closePath(); }, arLin(g, -300, 0, -224, 0, M.trim[0], M.trim[1], M.trim[2]), M.ink, 6);
+    arGem(g, -268, -14, look ? 32 : 28, E);
+  }],
+
+  // ───────── 도담 ─────────
+  // 투석기 받침: 통나무 틀에 쇠바퀴 넷. 오른쪽을 보고 선다
+  catabase: [290, 176, (g, M, E, look) => {
+    nvPlank(g, -112, 34, 112, 34, 22, M);
+    nvPlank(g, -58, 30, 4, -66, 19, M);
+    nvPlank(g, 74, 30, 12, -66, 19, M);
+    nvPlank(g, -46, -8, 62, -8, 13, M);
+    nvGold(g, -9, -82, 34, 27, M, 7);
+    for (const x of [-84, 84]) {
+      arBody(g, arDot(x, 46, 28), arRad(g, x - 8, 36, 40, NV_WOOD[0], NV_WOOD[1], NV_WOOD[2]), M.ink, 5);
+      g.strokeStyle = M.hi; g.lineWidth = 6; g.beginPath(); g.arc(x, 46, 24, 0, TAU); g.stroke();
+      for (let i = 0; i < 3; i++) { const a = i * 1.047 + 0.4; arLine(g, M.ink, 4.4, x - Math.cos(a) * 20, 46 - Math.sin(a) * 20, x + Math.cos(a) * 20, 46 + Math.sin(a) * 20); }
+      arBody(g, arDot(x, 46, 8), M.trim[1], M.ink, 3);
+    }
+    arGem(g, 8, -68, look ? 13 : 11, E);
+    if (look) arGlowLine(g, E, 3, -40, 34, 56, 34);
+  }],
+  // 투석기 팔: 축은 왼쪽(-78), 끝에 바위를 담는 그릇
+  cataarm: [330, 130, (g, M, E) => {
+    nvPlank(g, -128, 0, 96, 0, 21, M);
+    for (const x of [-96, -30, 36]) nvBand(g, x, -14, 13, 28, M, 4);
+    arBody(g, p => { p.moveTo(74, -32); p.quadraticCurveTo(108, 34, 146, -32); p.lineTo(130, 18); p.quadraticCurveTo(108, 40, 88, 18); p.closePath(); }, arLin(g, 0, -30, 0, 36, M.hi, M.mid, M.lo), M.ink, 5);
+    arBody(g, arDot(-124, 0, 24), arRad(g, -132, -8, 34, M.hi, M.mid, M.lo), M.ink, 5);
+    arGem(g, -124, 0, 9, E);
+  }],
+  // 풍차 탑: 나무 탑에 기와 지붕
+  millbase: [196, 268, (g, M, E, look) => {
+    const tower = arPoly(-42, -56, 42, -56, 66, 122, -66, 122);
+    arBody(g, tower, arLin(g, -60, 0, 60, 0, NV_WOOD[0], NV_WOOD[1], NV_WOOD[2]), M.ink, 6);
+    arInside(g, tower, () => {
+      for (const y of [-26, 6, 38, 70, 102]) arLine(g, liRgba(NV_WOOD[3], 0.62), 3.6, -80, y, 80, y);
+      g.fillStyle = 'rgba(20,10,30,0.34)'; g.fillRect(22, -60, 60, 200);
+    });
+    arBody(g, p => { p.moveTo(-20, 122); p.lineTo(-20, 84); p.quadraticCurveTo(0, 62, 20, 84); p.lineTo(20, 122); p.closePath(); }, '#1c1426', M.ink, 4);
+    g.fillStyle = E[3]; g.fillRect(-9, 28, 18, 20); g.strokeStyle = M.ink; g.lineWidth = 4; g.strokeRect(-9, 28, 18, 20);
+    arBody(g, p => { p.moveTo(-72, -50); p.quadraticCurveTo(-34, -66, 0, -116); p.quadraticCurveTo(34, -66, 72, -50); p.lineTo(46, -38); p.lineTo(-46, -38); p.closePath(); }, arLin(g, 0, -110, 0, -38, '#6a86c8', '#3c4f8c', '#212c58'), M.ink, 5.5);
+    nvGold(g, -7, -128, 14, 18, M, 6);
+    nvBand(g, -62, 112, 124, 14, M, 5);
+    if (look) arGlowLine(g, E, 3, -50, 90, -38, 0);
+  }],
+  // 풍차 날개: 굽은 쇠날 넷에 천을 댔다
+  millsail: [330, 330, (g, M, E, look) => {
+    for (let i = 0; i < 4; i++) {
+      g.save();
+      g.rotate((i / 4) * TAU);
+      const sail = p => { p.moveTo(16, -8); p.lineTo(132, -20); p.quadraticCurveTo(160, 14, 128, 50); p.quadraticCurveTo(76, 40, 22, 14); p.closePath(); };
+      arBody(g, sail, arLin(g, 0, -16, 0, 50, '#fffaf0', '#e8dcc8', '#b4a4a8'), M.ink, 5);
+      arInside(g, sail, () => { for (const x of [48, 78, 108]) arLine(g, liRgba(M.lo, 0.4), 3, x, -30, x + 8, 60); g.fillStyle = liRgba(E[2], 0.5); g.beginPath(); arPoly(22, 14, 76, 40, 128, 50, 140, 30, 70, 20)(g); g.fill(); });
+      arBody(g, p => { p.moveTo(8, -14); p.lineTo(136, -30); p.quadraticCurveTo(166, -14, 158, 12); p.lineTo(132, -14); p.lineTo(10, 2); p.closePath(); }, arLin(g, 0, -30, 0, 4, M.top, M.hi, M.mid), M.ink, 4.6);
+      if (look) arGlowLine(g, E, 3, 40, -14, 126, -23);
+      g.restore();
+    }
+    arBody(g, arDot(0, 0, 27), arRad(g, -8, -9, 38, M.trim[2], M.trim[1], M.trim[0]), M.ink, 5);
+    arGem(g, 0, 0, 12, E);
+  }],
+  // 쇠뇌 받침: 세 발 받침대
+  bowbase: [210, 128, (g, M, E, look) => {
+    nvPlank(g, 0, -18, -78, 46, 18, M);
+    nvPlank(g, 0, -18, 78, 46, 18, M);
+    nvPlank(g, 0, -20, 0, 52, 19, M);
+    arBody(g, arOval(0, -24, 42, 21), arLin(g, 0, -45, 0, -3, M.top, M.hi, M.mid), M.ink, 5);
+    arBody(g, arOval(0, -26, 22, 10), M.lo, M.ink, 3);
+    if (look) arGem(g, 0, 8, 10, E);
+  }],
+  // 쇠뇌: 쇠를 덧댄 큰 활이 몸통에 얹혔다
+  crossbow: [300, 330, (g, M, E, look) => {
+    for (const s of [-1, 1]) {
+      const limb = p => { p.moveTo(56, s * 10); p.bezierCurveTo(72, s * 64, 40, s * 116, -22, s * 146); p.lineTo(-34, s * 130); p.bezierCurveTo(8, s * 104, 26, s * 60, 24, s * 14); p.closePath(); };
+      arBody(g, limb, arLin(g, 0, s * 10, 0, s * 146, NV_WOOD[1], NV_WOOD[0], NV_WOOD[2]), M.ink, 5.5);
+      arBody(g, p => { p.moveTo(-14, s * 156); p.lineTo(-44, s * 130); p.lineTo(-24, s * 120); p.lineTo(6, s * 132); p.closePath(); }, arLin(g, -40, 0, 0, 0, M.mid, M.top), M.ink, 4.4);
+      nvGold(g, 36, s > 0 ? 44 : -64, 26, 20, M, 5);
+    }
+    arBody(g, p => p.roundRect(-118, -18, 218, 36, 9), arLin(g, 0, -18, 0, 18, NV_WOOD[0], NV_WOOD[1], NV_WOOD[2]), M.ink, 5.5);
+    nvBand(g, 42, -26, 38, 52, M, 7);
+    nvBand(g, -84, -23, 22, 46, M, 6);
+    arLine(g, M.ink, 8, -100, 0, 96, 0);
+    arLine(g, liRgba(E[3], 0.9), 3, -96, 0, 92, 0);
+    arGem(g, 60, 0, look ? 17 : 14, E);
+  }],
+  // 쇠뇌 화살: 굵은 쇠촉
+  bolt: [330, 90, (g, M, E) => {
+    arBody(g, p => p.roundRect(-130, -7, 200, 14, 4), arLin(g, 0, -7, 0, 7, NV_WOOD[0], NV_WOOD[1], NV_WOOD[2]), M.ink, 4.4);
+    for (const s of [-1, 1]) arBody(g, arPoly(-92, s * 6, -126, s * 33, -152, s * 33, -130, s * 6), arLin(g, -150, 0, -92, 0, E[1], E[2], E[3]), M.ink, 4.4);
+    nvGold(g, 46, -13, 20, 26, M, 4);
+    arBody(g, arPoly(62, -30, 152, 0, 62, 30, 82, 0), arLin(g, 0, -30, 0, 30, M.top, M.hi, M.mid, M.lo), M.ink, 5);
+    arGlowLine(g, E, 2.6, 84, 0, 138, 0);
+  }],
+  // 천궁: 하늘의 큰 활. 시위는 판 위에서 그린다(끝점 (-42, ±262))
+  skybow: [270, 580, (g, M, E, look) => {
+    for (const s of [-1, 1]) {
+      const limb = p => { p.moveTo(94, 0); p.bezierCurveTo(104, s * 84, 74, s * 190, -40, s * 272); p.lineTo(-62, s * 252); p.bezierCurveTo(16, s * 176, 44, s * 84, 42, 0); p.closePath(); };
+      arBody(g, limb, arLin(g, 0, 0, 0, s * 270, M.mid, M.hi, M.top, M.trim[1]), M.ink, 7);
+      arInside(g, limb, () => { g.strokeStyle = liRgba('#ffffff', 0.6); g.lineWidth = 6; g.beginPath(); g.moveTo(88, 0); g.bezierCurveTo(98, s * 84, 66, s * 186, -44, s * 264); g.stroke(); });
+      for (const [x, y, r] of [[74, 74, 0.1], [54, 146, 0.42], [14, 208, 0.7]]) { g.save(); g.translate(x, s * y); g.rotate(s * r); nvGold(g, -30, -8, 54, 16, M, 5); g.restore(); }
+      arGlowLine(g, E, look ? 6 : 4.6, 68, s * 16, 64, s * 100, 26, s * 180);
+      arBody(g, arPoly(-40, s * 272, -84, s * 270, -62, s * 244), M.trim[2], M.ink, 5);
+      // 줌통 위아래로 편 날개
+      arBody(g, p => { p.moveTo(84, s * 18); p.quadraticCurveTo(126, s * 50, 122, s * 108); p.quadraticCurveTo(96, s * 84, 72, s * 62); p.closePath(); }, arLin(g, 70, 0, 126, 0, M.trim[0], M.trim[1], M.trim[2]), M.ink, 5);
+    }
+    arBody(g, p => p.roundRect(46, -34, 50, 68, 12), arLin(g, 46, 0, 96, 0, M.trim[0], M.trim[1], M.trim[2]), M.ink, 6);
+    arGem(g, 72, 0, look ? 25 : 21, E);
+  }],
+  // 벼락탑: 쇠탑 끝에 번개를 머금은 구슬
+  coilpost: [176, 306, (g, M, E, look) => {
+    arBody(g, arPoly(-54, 138, -40, 104, 40, 104, 54, 138), arLin(g, 0, 104, 0, 138, M.hi, M.mid, M.lo), M.ink, 6);
+    const mast = arPoly(-27, 110, 27, 110, 13, -60, -13, -60);
+    arBody(g, mast, arLin(g, -27, 0, 27, 0, M.hi, M.mid, M.lo), M.ink, 5.5);
+    arInside(g, mast, () => { for (const y of [76, 32, -12]) { arLine(g, M.ink, 4, -30, y + 22, 30, y - 16); arLine(g, M.ink, 4, -30, y - 16, 30, y + 22); } });
+    [[70, 46], [22, 40], [-26, 34]].forEach(([y, w]) => { arBody(g, arOval(0, y, w, 12), arLin(g, 0, y - 12, 0, y + 12, M.trim[2], M.trim[1], M.trim[0]), M.ink, 4.6); arLine(g, E[3], 3.4, -w + 9, y + 3, w - 9, y + 3); });
+    for (const s of [-1, 1]) arBody(g, p => { p.moveTo(s * 8, -58); p.quadraticCurveTo(s * 52, -72, s * 46, -116); p.quadraticCurveTo(s * 38, -92, s * 14, -80); p.closePath(); }, arLin(g, 0, -116, 0, -58, M.top, M.hi, M.mid), M.ink, 4.6);
+    arBody(g, arDot(0, -110, 33), arRad(g, -9, -120, 46, '#ffffff', E[3], E[2], E[1]), M.ink, 5);
+    g.strokeStyle = '#ffffff'; g.lineWidth = 4; g.beginPath(); g.moveTo(-14, -124); g.lineTo(-2, -112); g.lineTo(-9, -106); g.lineTo(10, -94); g.stroke();
+    if (look) { g.strokeStyle = M.trim[1]; g.lineWidth = 6; g.beginPath(); g.ellipse(0, -110, 46, 13, 0, 0, TAU); g.stroke(); }
+  }],
+  // 목책 말뚝: 끝을 쇠로 씌운 통나무. 가운데 줄에 밧줄
+  stake: [104, 200, (g, M, E, look) => {
+    const log = arPoly(-27, 90, 27, 90, 24, -30, -24, -30);
+    arBody(g, log, arLin(g, -26, 0, 26, 0, NV_WOOD[0], NV_WOOD[1], NV_WOOD[2]), M.ink, 6);
+    arInside(g, log, () => { arLine(g, liRgba(NV_WOOD[3], 0.55), 4, -7, -30, -9, 90); arLine(g, liRgba(NV_WOOD[3], 0.55), 4, 11, -10, 12, 90); });
+    arBody(g, arPoly(-27, -24, 0, -94, 27, -24, 18, -12, -18, -12), arLin(g, -26, 0, 26, 0, M.top, M.hi, M.mid, M.lo), M.ink, 5.5);
+    for (const y of [22, 36]) { g.strokeStyle = M.ink; g.lineWidth = 13; g.beginPath(); g.moveTo(-30, y); g.lineTo(30, y + 3); g.stroke(); g.strokeStyle = '#f0d9a4'; g.lineWidth = 7; g.stroke(); }
+    if (look) arGlowLine(g, E, 3, 0, -76, 0, -28);
+  }],
+  // 철옹성의 성벽 한 칸: 돌 성가퀴 위로 창 셋
+  rampart: [236, 290, (g, M, E, look) => {
+    for (const x of [-58, 0, 58]) {
+      nvPlank(g, x, 20, x, -84, 13, M);
+      arBody(g, arPoly(x - 19, -76, x, -136, x + 19, -76, x, -62), arLin(g, x - 18, 0, x + 18, 0, M.top, M.hi, M.mid), M.ink, 4.8);
+      arGlowLine(g, E, 2.6, x, -120, x, -80);
+    }
+    const wall = arPoly(-98, 128, -90, -8, -62, -8, -62, -30, -30, -30, -30, -8, -16, -8, -16, -30, 16, -30, 16, -8, 30, -8, 30, -30, 62, -30, 62, -8, 90, -8, 98, 128);
+    arBody(g, wall, arLin(g, 0, -30, 0, 128, NV_BRICK[1], NV_BRICK[2], NV_BRICK[3]), M.ink, 7);
+    arInside(g, wall, () => {
+      for (const [y, off] of [[18, 0], [46, 26], [74, 0], [102, 26]]) { arLine(g, liRgba(NV_BRICK[3], 0.85), 4, -110, y, 110, y); for (let x = -90 + off; x < 110; x += 52) arLine(g, liRgba(NV_BRICK[3], 0.85), 4, x, y, x, y + 28); }
+      g.fillStyle = 'rgba(255,255,255,0.3)'; g.fillRect(-110, -34, 220, 12);
+    });
+    nvGold(g, -102, 32, 204, 15, M, 5);
+    arGem(g, 0, 66, look ? 23 : 20, E);
+  }],
+  // 화염통: 쇠테 두른 기름통. 입은 따로(nozzle) 돈다
+  drum: [214, 184, (g, M, E, look) => {
+    for (const s of [-1, 1]) nvBand(g, s * 52 - 11, 62, 22, 24, M, 5);
+    const body = p => { p.moveTo(-68, -46); p.quadraticCurveTo(-88, 14, -66, 72); p.lineTo(66, 72); p.quadraticCurveTo(88, 14, 68, -46); p.closePath(); };
+    arBody(g, body, arLin(g, -80, 0, 80, 0, '#f0846a', '#c44a3a', '#7c2430', '#3e1224'), M.ink, 6.5);
+    arInside(g, body, () => { g.fillStyle = 'rgba(255,255,255,0.26)'; g.fillRect(-58, -60, 15, 150); });
+    for (const y of [-34, 46]) nvBand(g, -84, y, 168, 16, M, 5);
+    arBody(g, arOval(0, -50, 69, 22), arLin(g, 0, -72, 0, -28, M.hi, M.mid, M.lo), M.ink, 5.5);
+    arBody(g, arOval(0, -52, 34, 10), E[1], M.ink, 3.6);
+    // 불꽃 표
+    arBody(g, p => { p.moveTo(0, -22); p.bezierCurveTo(32, 2, 27, 36, 0, 40); p.bezierCurveTo(-27, 36, -32, 8, -10, -2); p.quadraticCurveTo(-4, -8, 0, -22); p.closePath(); }, arLin(g, 0, -20, 0, 40, '#ffffff', E[3], E[2]), M.ink, 3.6);
+    if (look) for (const x of [-52, 52]) arGem(g, x, 8, 9, E);
+  }],
+  nozzle: [226, 120, (g, M, E, look) => {
+    nvBand(g, -86, -22, 74, 44, M, 9);
+    arBody(g, p => { p.moveTo(-22, -17); p.lineTo(60, -23); p.lineTo(98, -43); p.lineTo(98, 43); p.lineTo(60, 23); p.lineTo(-22, 17); p.closePath(); }, arLin(g, 0, -42, 0, 42, M.trim[2], M.trim[1], M.trim[0]), M.ink, 5.5);
+    arBody(g, arOval(98, 0, 11, 40), arRad(g, 98, 0, 42, '#ffffff', E[3], E[2], E[1]), M.ink, 4.6);
+    for (const x of [-62, -36]) arLine(g, M.ink, 4.4, x, -20, x, 20);
+    arGem(g, 20, 0, look ? 13 : 11, E);
+  }],
+  // 용광로: 다리 셋 달린 무쇠솥에 쇳물이 끓는다
+  furnace: [400, 330, (g, M, E, look) => {
+    for (const x of [-96, 0, 96]) arBody(g, arPoly(x - 20, 84, x + 20, 84, x + 13, 132, x - 13, 132), arLin(g, x - 20, 0, x + 20, 0, M.mid, M.lo), M.ink, 6);
+    const pot = p => { p.moveTo(-166, -62); p.bezierCurveTo(-176, 62, -96, 112, 0, 112); p.bezierCurveTo(96, 112, 176, 62, 166, -62); p.closePath(); };
+    arBody(g, pot, arLin(g, -160, 0, 160, 0, '#8a86a8', '#4c4868', '#2a2642', '#151126'), M.ink, 8);
+    arInside(g, pot, () => {
+      g.fillStyle = 'rgba(255,255,255,0.18)'; g.beginPath(); g.ellipse(-112, 6, 20, 66, 0.2, 0, TAU); g.fill();
+      g.fillStyle = arRad(g, 0, 112, 150, liRgba(E[3], 0.95), liRgba(E[2], 0.55), liRgba(E[2], 0)); g.fillRect(-180, 0, 360, 130);
+    });
+    for (const s of [-1, 1]) { g.strokeStyle = M.ink; g.lineWidth = 24; g.beginPath(); g.ellipse(s * 176, -8, 18, 30, 0, 0, TAU); g.stroke(); g.strokeStyle = M.trim[1]; g.lineWidth = 13; g.stroke(); }
+    nvGold(g, -172, 8, 344, 19, M, 7);
+    for (const x of [-110, 0, 110]) arGem(g, x, 18, look ? 17 : 14, E);
+    arBody(g, arOval(0, -66, 176, 54), arLin(g, 0, -120, 0, -12, M.hi, M.mid, M.lo), M.ink, 7);
+    arBody(g, arOval(0, -68, 147, 40), arRad(g, 0, -62, 150, '#ffffff', E[3], E[2], E[1]), M.ink, 5);
+    for (const [x, y, r] of [[-62, -74, 20], [36, -60, 26], [88, -78, 14], [-16, -88, 13]]) { g.fillStyle = '#ffffff'; g.beginPath(); g.ellipse(x, y, r, r * 0.42, 0, 0, TAU); g.fill(); g.strokeStyle = E[2]; g.lineWidth = 3; g.stroke(); }
+  }],
+  // 탐조등: 작은 등대. 등실에서 빛줄기가 나간다(등실 가운데 = 위로 112)
+  beacon: [186, 340, (g, M, E, look) => { // 나무 망루 위의 둥근 등. 지켜야 할 등대와 헷갈리지 않게 돌탑으로 그리지 않는다
+    nvPlank(g, -30, -40, -58, 150, 15, M);
+    nvPlank(g, 30, -40, 58, 150, 15, M);
+    nvPlank(g, -50, 112, 42, 30, 11, M);
+    nvPlank(g, 50, 112, -42, 30, 11, M);
+    nvPlank(g, -36, 22, 36, 22, 11, M);
+    arBody(g, p => p.roundRect(-56, -54, 112, 20, 5), arLin(g, 0, -54, 0, -34, NV_WOOD[0], NV_WOOD[1], NV_WOOD[2]), M.ink, 5);
+    nvBand(g, -32, -72, 64, 20, M, 6);
+    arBody(g, p => p.arc(0, -106, 38, 0, TAU), arRad(g, 0, -106, 40, '#ffffff', '#ffffff', E[3], E[2]), M.ink, 6);
+    g.strokeStyle = M.ink; g.lineWidth = 4.6;
+    g.beginPath(); g.ellipse(0, -106, 15, 37, 0, 0, TAU); g.moveTo(-37, -106); g.lineTo(37, -106); g.stroke();
+    arBody(g, p => { p.moveTo(-34, -136); p.quadraticCurveTo(0, -166, 34, -136); p.closePath(); }, arLin(g, 0, -160, 0, -134, M.trim[2], M.trim[1], M.trim[0]), M.ink, 5);
+    if (look) arGem(g, 0, -44, 8, E);
+  }],
+};
+
+// ───────── 빛 그림(굽는 것) ─────────
+const nvCache = new Map();
+const nvBake = (key, w, h, paint) => {
+  let canvas = nvCache.get(key);
+  if (canvas) return canvas;
+  canvas = liCanvas(w, h);
+  paint(canvas.getContext('2d'));
+  nvCache.set(key, canvas);
+  return canvas;
+};
+// 빛줄기: 뿌리에서 밝고 끝으로 갈수록 넓게 흩어진다. half = 끝의 반폭
+const nvConeArt = color => nvBake(`cone|${color}`, 384, 128, g => {
+  const P = vxPalette(color);
+  for (const [w0, w1, tint, a] of [[14, 62, P[2], 0.42], [9, 42, P[3], 0.5], [4, 19, '#ffffff', 0.8]]) {
+    const fill = g.createLinearGradient(0, 0, 384, 0);
+    fill.addColorStop(0, liRgba(tint, a));
+    fill.addColorStop(0.55, liRgba(tint, a * 0.72));
+    fill.addColorStop(1, liRgba(tint, 0));
+    g.fillStyle = fill;
+    g.beginPath(); g.moveTo(0, 64 - w0); g.lineTo(384, 64 - w1); g.lineTo(384, 64 + w1); g.lineTo(0, 64 + w0); g.fill();
+  }
+});
+function nvCone(g, x, y, a, len, half, color, alpha = 1) {
+  if (alpha <= 0.02) return;
+  const base = g.globalAlpha;
+  g.save();
+  g.globalAlpha = base * Math.min(1, alpha);
+  g.globalCompositeOperation = 'lighter';
+  g.translate(x, y);
+  g.rotate(a);
+  g.drawImage(nvConeArt(color), 0, -half * 1.06, len, half * 2.12);
+  g.restore();
+}
+// 뿜는 불줄기: 주둥이에서는 가늘고 하얗고, 나갈수록 불덩이로 부푼다. range = 끝까지, half = 벌어지는 반각(라디안)
+function nvJet(g, x, y, a, range, half, t, color, alpha = 1) {
+  if (alpha <= 0.02) return;
+  const frames = vxBoomFrames(color);
+  const base = g.globalAlpha;
+  const wide = range * half;
+  nvCone(g, x, y, a, range * 0.86, wide * 0.72 + 5, color, 0.9 * alpha);
+  g.save();
+  g.translate(x, y);
+  g.rotate(a);
+  for (let i = 0; i < 15; i++) {
+    const k = (t * 2.7 + i / 15) % 1;
+    const d = range * (0.05 + 0.92 * k);
+    const off = (penHash(i, 41) - 0.5) * 1.5 * wide * k;
+    const s = range * 0.1 + (wide * 1.5 + range * 0.16) * k;
+    g.globalAlpha = base * alpha * Math.min(1, 0.5 + k * 3) * (1 - k * k) ** 0.8;
+    g.save();
+    g.translate(d, off);
+    g.rotate(i * 1.9 + t * 3);
+    g.drawImage(frames[1 + Math.min(4, Math.floor(k * 5))], -s / 2, -s / 2, s, s);
+    g.restore();
+  }
+  g.restore();
+}
+// 일식: 검은 해와 흰 금빛 테. 사방으로 뻗는 붉은 햇살은 쓰지 않는다: 테가 고르지 않게 번질 뿐이다
+const nvCorona = (color, n) => nvBake(`corona|${color}|${n}`, 320, 320, g => {
+  const P = vxPalette(color);
+  g.translate(160, 160);
+  g.globalCompositeOperation = 'lighter';
+  for (let i = 0; i < 9; i++) {
+    const a = (i / 9) * TAU + n * 1.3 + Math.sin(i * 2.7 + n) * 0.3;
+    const far = 62 + 17 * Math.sin(i * 1.9 + n * 2);
+    liDisc(g, Math.cos(a) * 34, Math.sin(a) * 34, far, [[0, liRgba('#fff6dc', 0.3)], [0.5, liRgba(P[3], 0.16)], [1, liRgba(P[2], 0)]]);
+  }
+  liDisc(g, 0, 0, 104, [[0, 'rgba(255,255,255,0)'], [0.56, 'rgba(255,255,255,0)'], [0.66, liRgba('#fffdf2', 0.95)], [0.76, liRgba(P[3], 0.5)], [1, liRgba(P[2], 0)]]);
+});
+function nvSun(g, x, y, r, t, color, k = 1, pulse = 0) {
+  if (k <= 0.02) return;
+  const base = g.globalAlpha;
+  const s = r * (1 + 0.08 * pulse);
+  g.globalAlpha = base * k;
+  for (const n of [0, 1]) {
+    const w = s * 4.6 * (1 + 0.05 * Math.sin(t * 2.3 + n * 2) + 0.18 * pulse);
+    g.save();
+    g.translate(x, y);
+    g.rotate((n ? -1 : 1) * t * 0.5 + n);
+    g.drawImage(nvCorona(color, n), -w / 2, -w / 2, w, w);
+    g.restore();
+  }
+  liDisc(g, x, y, s, [[0, '#07040f'], [0.9, '#0b0716'], [0.965, '#120a22'], [1, 'rgba(18,10,34,0)']]);
+  // 다이아몬드 고리: 테 한쪽에 맺힌 빛 한 점
+  const a = -0.9 + t * 0.7;
+  liDisc(g, x + Math.cos(a) * s * 0.97, y + Math.sin(a) * s * 0.97, s * (0.34 + 0.3 * pulse), [[0, '#ffffff'], [0.25, 'rgba(255,255,255,0.9)'], [0.5, liRgba(vxPalette(color)[3], 0.5)], [1, liRgba(vxPalette(color)[2], 0)]]);
+  g.globalAlpha = base;
+}
+// 활시위: 위아래 끝과 당긴 자리
+function nvString(g, x0, y0, x1, y1, mx, my, color, w, alpha = 1) {
+  const P = vxPalette(color);
+  for (const [c, k] of [[P[2], 2.6], ['#ffffff', 1]]) {
+    g.strokeStyle = liRgba(c, (k > 1 ? 0.55 : 0.95) * clamp(alpha, 0, 1));
+    g.lineWidth = w * k;
+    g.lineJoin = 'round';
+    g.beginPath(); g.moveTo(x0, y0); g.lineTo(mx, my); g.lineTo(x1, y1); g.stroke();
+  }
+}
+
 // ── src/render/armoryArt.js ──
 // v0.36 무기고: 무기 한 자루 한 자루의 생김새(설계 docs/design/afterlight-v036-arsenal.md §2).
 // 오너 테스트 #13 "무기이름 디자인등 성능 구림 · 무슨 소독차가뭐냐" → 하얀 빛 스티커였던 무기를 어두운 쇠에 빛나는 날을 세운 물건으로 다시 그린다.
 // 판 안 · 카드 · 가방 · 대장간 · 무기고가 모두 이 그림 하나를 쓴다: 카드에서 본 것이 그대로 떨어진다.
 // 그림 단위: 가운데가 원점, 무기 반지름이 100. 방향이 있는 것은 오른쪽(+x)을 본다(망치 · 바위처럼 떨어지는 것은 아래가 땅).
 // look = 대장간에서 벼린 모습 0 쇠 · 1 은빛 · 2 흑금. 빛 색(color)은 속성에서 온다.
+
 
 
 
@@ -49534,7 +52757,7 @@ const AR_PAINT = {
     arInside(g, rock, () => { g.fillStyle = arLin(g, 20, 0, 98, 0, liRgba(E[2], 0), liRgba(E[2], 0.85), '#ffffff'); g.fillRect(10, -110, 110, 220); });
   }],
 };
-Object.assign(AR_PAINT, AR_HERO); // 피오 · 다올 · 도담 전용 무기
+Object.assign(AR_PAINT, AR_HERO, NV_PAINT); // 피오 · 다올 · 도담 무기 · v0.39 새 무기
 
 // 굽기: 몸을 그린 뒤 둘레에 빛 번짐을 입힌다
 function arBake(id, color, look) {
@@ -49593,6 +52816,19 @@ function arPut(g, id, x, y, r, a = 0, color = arGlow(), look = 0, sx = 1, sy = 1
   g.drawImage(sprite, -w / 2, -h / 2, w, h);
   g.restore();
 }
+// 빛으로만 된 무기(수호진 · 파동 · 장판 · 고리탄)는 밝은 바탕(가방 줄의 폭주 노랑 · 카드의 흰 칸)에서 사라진다: 아이콘에는 어두운 판을 깐다(64칸)
+function arPlate(g) {
+  const dark = g.createRadialGradient(32, 27, 4, 32, 32, 30);
+  dark.addColorStop(0, '#4a4783');
+  dark.addColorStop(1, '#1f1c42');
+  g.fillStyle = dark;
+  g.beginPath();
+  g.arc(32, 32, 29.5, 0, Math.PI * 2);
+  g.fill();
+  g.strokeStyle = '#0e0a20';
+  g.lineWidth = 2.4;
+  g.stroke();
+}
 
 // ── src/render/rosterFx.js ──
 // v0.18 캐릭터별 무기 연출(피오 탄막 · 다올 장판 · 도담 설치). 렌더러가 레이어 순서대로 부른다(threadFx·grazeFx와 같은 방식).
@@ -49604,6 +52840,8 @@ function arPut(g, id, x, y, r, a = 0, color = arGlow(), look = 0, sx = 1, sy = 1
 //   세우기·사라짐·포탑 탄(무쇠 불씨 탄)·지뢰 폭발·불 고리.
 // 성능: 사건 연출은 고정 크기 풀(슬롯 재사용)에 담고, 눈송이·얼음 껍질·불꽃·종이 등은 한 번 구운 캔버스를 drawImage로 그린다.
 //   색은 고정 문자열 + globalAlpha로 바꿔 프레임마다 문자열·객체를 새로 만들지 않는다. 바쁠 때(busy) 입자 수를 줄인다.
+
+
 
 
 
@@ -50161,6 +53399,8 @@ function createRosterFx({ ctx, camera, particles, sprites, strikes }) {
   const fireBorn = new WeakMap(); // 불 자리 → 처음 본 렌더 시각(타오르기 시작)
   let scanStamp = 0;
   const heroWings = createHeroWings(ctx); // v0.31 진화할 때마다 자라는 빛 날개
+  const acts = createHeroAct(); // v0.39 쏘기 · 베기 · 노 젓기 · 끌어올리기 같은 몸짓
+  const putActing = createHeroSlab();
 
   function reset() {
     for (const pool of [booms, pulses, zaps, ghosts]) for (const item of pool) { item.on = false; item.points = null; }
@@ -50168,6 +53408,7 @@ function createRosterFx({ ctx, camera, particles, sprites, strikes }) {
     swing.on = false;
     builtAt.clear();
     heroWings.reset();
+    acts.reset();
     Object.assign(rxPose, { lean: 0, side: 1, turn: 0, foot: -1, stop: 1, on: false });
   }
 
@@ -50462,6 +53703,7 @@ function createRosterFx({ ctx, camera, particles, sprites, strikes }) {
   // ── 갱신 ──
   function update(dt, state, busyNow = 0) {
     clock += dt;
+    acts.update(dt);
     busy = busyNow;
     rxAge(booms, dt);
     rxAge(pulses, dt);
@@ -50822,6 +54064,20 @@ function createRosterFx({ ctx, camera, particles, sprites, strikes }) {
     }
   }
 
+  // v0.39 몸짓: 하는 일이 있거나 배 위에 있으면 두 팔과 무기를 따로 놀리는 그림으로 그린다(자세는 heroAct.js, 그리기는 heroRig.js). 그렸으면 true
+  function drawActing(player, state, alpha, look, glow, turn, wings, guard, blow) {
+    const pose = acts.pose(player, state, { turn, guard, swing: blow });
+    if (!pose) return false;
+    ctx.save();
+    if (state.voyage) ctx.translate(player.x, player.y);
+    else heroBody(player, turn, clock);
+    if (wings) heroWings.draw(state, clock, player.moving, alpha);
+    if (glow > 0) rxGoldHalo(glow);
+    putActing(ctx, pose, look, ((player.moving ? turn : clock * 1.1) % 1) * 8, alpha, glow);
+    ctx.restore();
+    return true;
+  }
+
   // ── 주인공 도담: 이름 있는 주민 외형 1.25배. 망치를 휘두르는 동안은 손에 든 망치를 돌려 그린다. ──
   // v0.19 「멈추면 뚝딱」: 멈춰 고리가 차는 동안(builds.charge.k) 망치를 앞쪽 아래에서 머리 위 뒤로 천천히 치켜든다.
   //   고리가 차면 buildPlaced에서 그대로 내려친다(휘두르기 그림이 치켜든 자세에서 시작하므로 이어진다).
@@ -50833,6 +54089,8 @@ function createRosterFx({ ctx, camera, particles, sprites, strikes }) {
     const ch = state.builds && state.builds.charge;
     const windK = !swinging && !down && ch && ch.k > 0 ? clamp(ch.k, 0, 1) : 0;
     const dir = player.facing < 0 ? -1 : 1;
+    const blow = swinging ? { th: rxSwingAngle(swing.t, 1), glow: 0.3 } : windK > 0 ? { th: lerp(0.62, -Math.PI / 2 - 1.05, easeOutCubic(windK)), glow: clamp((windK - 0.85) / 0.15, 0, 1) } : null;
+    if (!down && drawActing(player, state, alpha, look, glow, turn, wings, false, blow)) return;
     ctx.save();
     if (down) ctx.translate(player.x, player.y);
     else heroBody(player, turn, clock);
@@ -50874,6 +54132,7 @@ function createRosterFx({ ctx, camera, particles, sprites, strikes }) {
       ctx.restore();
       return;
     }
+    if (drawActing(player, state, alpha, look, glow, turn, wings, variant % 2 === 1, null)) return;
     ctx.save();
     heroBody(player, turn, time);
     const runOpts = { time, air: player.hop !== undefined, turn: player.moving ? turn : undefined, moving: player.moving, flip: player.facing < 0, alpha, pose: player.cheer ? 'cheer' : null, variant, look };
@@ -50885,11 +54144,15 @@ function createRosterFx({ ctx, camera, particles, sprites, strikes }) {
 
   // v0.22 진화 순간 0.5초: 같은 그림의 흰 실루엣을 겹쳐 주인공이 빛난다(뒤에 금빛 한 장). 새 모습은 그 아래서 드러난다
   const rxGlowOpts = { time: 0, air: false, turn: undefined, moving: false, flip: false, alpha: 1, pose: null, variant: 0, look: '', white: true };
-  function rxHeroGlow(kind, opts, glow) {
+  function rxGoldHalo(glow) {
     ctx.globalCompositeOperation = 'screen';
     ctx.globalAlpha = 0.7 * glow;
     ctx.drawImage(glowSprite('#ffe08a'), -34, -58, 68, 68);
     ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = 1;
+  }
+  function rxHeroGlow(kind, opts, glow) {
+    rxGoldHalo(glow);
     rxGlowOpts.time = opts.time;
     rxGlowOpts.turn = opts.turn;
     rxGlowOpts.air = opts.air;
@@ -51501,7 +54764,7 @@ function createRosterFx({ ctx, camera, particles, sprites, strikes }) {
     ctx.globalCompositeOperation = 'screen';
   }
 
-  return { reset, prewarm, handle, onKill, update, addLights, collect, drawItem, drawHero, drawRunner, drawUnder, drawWorld, drawShots, drawFx, killCauses };
+  return { reset, prewarm, handle, act: acts.handle, onKill, update, addLights, collect, drawItem, drawHero, drawRunner, drawUnder, drawWorld, drawShots, drawFx, killCauses };
 }
 
 // ── src/render/castArt.js ──
@@ -59006,9 +62269,253 @@ function hvShards(g, x, y, r, k, seed, color, n = 9) {
   g.globalAlpha = base;
 }
 
+// ── src/render/newArmsPut.js ──
+// v0.39 새 무기를 판 위에 놓는 그림(생김새 newArmsArt.js). 판(newArmsFx.js) · 카드 장면(newArmsScenes.js) · 아이콘(armoryIcon.js)이 함께 부른다.
+// 여기 함수는 상태를 모른다: 자리 · 크기 · 진행도만 받는다. u = 그림 단위 100이 되는 크기, look = 대장간 모습 0~2.
+
+
+
+
+
+// 발밑(x, y)에 세운다. 눌리고 늘어나도 발은 땅에 붙는다
+function nvStand(g, id, x, y, u, color, look, sx = 1, sy = 1, tilt = 0) {
+  g.save();
+  g.translate(x, y);
+  if (tilt) g.rotate(tilt);
+  arPut(g, id, 0, -(NV_FOOT[id] / 100) * u * sy, u, 0, color, look, sx, sy);
+  g.restore();
+}
+// 접힌 채 날아오는 꾸러미가 땅에 닿아 펼쳐지는 정도: 0 접힘 → 1 다 섰다(살짝 넘쳤다 돌아온다)
+const nvPop = k => (k <= 0 ? 0 : k >= 1 ? 1 : easeOutBack(k));
+
+// ───────── 도담의 설치물 ───────── kick = 막 쏜 뒤 1 → 0
+// 투석기: 팔이 뒤로 누웠다가 넘어간다. load = 바위가 담긴 정도
+function nvCatapult(g, x, y, u, a, kick, load, color, look, pop = 1) {
+  const face = Math.cos(a) < 0 ? -1 : 1;
+  nvStand(g, 'catabase', x, y, u, color, look, face * (1 + 0.05 * kick), pop * (1 - 0.06 * kick));
+  const px = x + face * 0.08 * u;
+  const py = y - 1.42 * u * pop;
+  const turn = lerp(2.72, 5.16, kick > 0.72 ? 1 : easeOutCubic(kick / 0.72)); // 넘어간 팔은 잠깐 머물다 돌아온다
+  const arm = face > 0 ? turn : Math.PI - turn;
+  const cos = Math.cos(arm);
+  const sin = Math.sin(arm);
+  arPut(g, 'cataarm', px + cos * 0.56 * u, py + sin * 0.56 * u * pop, u, arm, color, look, 1, face);
+  if (load > 0.35) arPut(g, 'boulder', px + cos * 1.62 * u + sin * face * 0.16 * u, py + sin * 1.62 * u - Math.abs(cos) * 0.2 * u, u * 0.3 * clamp((load - 0.35) / 0.3, 0, 1), 0, color, look);
+}
+// 풍차: 날개가 돈다
+function nvMill(g, x, y, u, turn, color, look, pop = 1, sail = 0.74) {
+  nvStand(g, 'millbase', x, y, u, color, look, 1, pop);
+  arPut(g, 'millsail', x, y - 1.84 * u * pop, u * sail * pop, turn, color, look);
+}
+// 쇠뇌: 시위를 당겼다가 쏜다. load = 당긴 정도 0~1
+function nvCrossbow(g, x, y, u, a, kick, load, color, look, pop = 1) {
+  nvStand(g, 'bowbase', x, y, u, color, look, 1, pop);
+  const back = kick * u * 0.18;
+  const bx = x - Math.cos(a) * back;
+  const by = y - 0.84 * u * pop - Math.sin(a) * back;
+  const s = u * 0.84 * pop;
+  const cos = Math.cos(a);
+  const sin = Math.sin(a);
+  const at = (lx, ly) => [bx + (cos * lx - sin * ly) * (s / 100), by + (sin * lx + cos * ly) * (s / 100)];
+  arPut(g, 'crossbow', bx, by, s, a, color, look);
+  const draw = -34 - 62 * load;
+  const [x0, y0] = at(-34, -142);
+  const [x1, y1] = at(-34, 142);
+  const [mx, my] = at(draw, 0);
+  nvString(g, x0, y0, x1, y1, mx, my, color, Math.max(1, s * 0.03));
+  if (load > 0.2) { const [ox, oy] = at(draw + 104, 0); arPut(g, 'bolt', ox, oy, s * 0.72, a, color, look); }
+}
+// 벼락탑 · 탐조등: 세로로 선 것
+const nvPost = (g, x, y, u, color, look, pop = 1) => nvStand(g, 'coilpost', x, y, u, color, look, 1, pop);
+const nvBeacon = (g, x, y, u, color, look, pop = 1) => nvStand(g, 'beacon', x, y, u, color, look, 1, pop);
+// 목책 말뚝: a = 막아선 쪽. 그쪽으로 기운다. jab = 막 찌른 뒤 1 → 0
+function nvStake(g, x, y, u, a, color, look, pop = 1, jab = 0) {
+  const cos = Math.cos(a);
+  nvStand(g, 'stake', x + cos * jab * 7, y + Math.sin(a) * jab * 7, u, color, look, 1, pop * (1 + 0.08 * jab), cos * 0.52);
+}
+// 화염통: 통은 서 있고 입만 돈다
+function nvDrum(g, x, y, u, a, hot, t, color, look, pop = 1) {
+  const shake = hot * Math.sin(t * 46) * 0.012;
+  nvStand(g, 'drum', x, y, u, color, look, 1 + shake, pop * (1 - shake));
+  const cos = Math.cos(a);
+  const sin = Math.sin(a);
+  arPut(g, 'nozzle', x + cos * u * 0.54, y - 1.24 * u * pop + sin * u * 0.4, u * 0.72 * pop, a, color, look, 1, cos < 0 ? -1 : 1);
+}
+// 화염통의 입 끝
+const nvMuzzle = (x, y, u, a) => ({ x: x + Math.cos(a) * u * 1.24, y: y - 1.24 * u + Math.sin(a) * u * 1.08 });
+
+// ───────── 다올의 가위 ───────── (x, y) = 축, open = 벌어진 각
+function nvShears(g, x, y, u, a, open, color, look) {
+  arPut(g, 'shear', x, y, u, a + open, color, look, 1, -1);
+  arPut(g, 'shear', x, y, u, a - open, color, look);
+}
+// 말뚝과 말뚝을 잇는 새끼줄
+function nvRope(g, x0, y0, x1, y1, w) {
+  const mx = (x0 + x1) / 2;
+  const my = (y0 + y1) / 2 + w * 1.6;
+  g.lineCap = 'round';
+  for (const [k, tone] of [[2.1, '#2a1a14'], [1, '#e8cf98']]) {
+    g.strokeStyle = tone;
+    g.lineWidth = w * k;
+    g.beginPath();
+    g.moveTo(x0, y0);
+    g.quadraticCurveTo(mx, my, x1, y1);
+    g.stroke();
+  }
+}
+// 단죄: 하늘의 큰 가위. len = 날 길이, slim = 날의 너비(판 위에서는 좁게: 넓은 날이 화면을 통째로 가렸다)
+function nvJudge(g, x, y, len, a, open, color, look, alpha = 1, slim = 1) {
+  if (alpha <= 0.02) return;
+  const u = (len / 574) * 100;
+  const off = (268 / 100) * u;
+  const base = g.globalAlpha;
+  g.globalAlpha = base * alpha;
+  for (const s of [1, -1]) { const to = a + open * s; arPut(g, 'judge', x + Math.cos(to) * off, y + Math.sin(to) * off, u, to, color, look, 1, -s * slim); }
+  g.globalAlpha = base;
+}
+
+// ───────── 진화한 설치물 ─────────
+// 천궁: pull = 당긴 정도 0~1, 놓으면 시위가 앞으로 튕긴다(pull < 0)
+function nvSkybow(g, x, y, u, a, pull, color, look, alpha = 1, arrows = 1, fan = 0) {
+  if (alpha <= 0.02) return;
+  const base = g.globalAlpha;
+  g.globalAlpha = base * alpha;
+  const cos = Math.cos(a);
+  const sin = Math.sin(a);
+  const s = u / 100;
+  const at = (lx, ly) => [x + (cos * lx - sin * ly) * s, y + (sin * lx + cos * ly) * s];
+  const mid = -46 - 104 * pull;
+  const [x0, y0] = at(-50, -262);
+  const [x1, y1] = at(-50, 262);
+  const [mx, my] = at(mid, 0);
+  arPut(g, 'skybow', x, y, u, a, color, look, 1, 1 - 0.07 * Math.max(0, pull));
+  nvString(g, x0, y0, x1, y1, mx, my, color, Math.max(1.4, u * 0.03));
+  if (pull > 0.02) for (let i = 0; i < arrows; i++) {
+    const to = a + (i - (arrows - 1) / 2) * fan * 0.4;
+    const far = ((mid + 168) / 100) * u;
+    arPut(g, 'arrow', x + Math.cos(to) * far, y + Math.sin(to) * far, u * 1.3, to, color, look);
+  }
+  g.globalAlpha = base;
+}
+// 성벽 한 칸: a = 바깥쪽. 앞(아래)에 선 것일수록 크게 보인다
+function nvRampart(g, x, y, u, a, color, look, rise = 1, thrust = 0) {
+  if (rise <= 0.02) return;
+  nvStand(g, 'rampart', x + Math.cos(a) * thrust * 20, y + Math.sin(a) * thrust * 15, u, color, look, 1, rise * (1 + 0.14 * thrust), Math.cos(a) * 0.16);
+}
+// 용광로
+function nvFurnace(g, x, y, u, t, color, look, rise = 1) {
+  const boil = Math.sin(t * 21) * 0.016;
+  nvStand(g, 'furnace', x, y, u, color, look, 1 + boil, rise * (1 - boil));
+}
+// 뇌옥의 기둥: 하늘에서 떨어져 박힌다. fall = 1(하늘) → 0(땅)
+function nvBar(g, x, y, u, fall, color, look, alpha = 1) {
+  if (alpha <= 0.02) return;
+  const base = g.globalAlpha;
+  const h = 360 * fall * fall;
+  if (fall > 0.02) avPlunge(g, x, y - h - u * 1.4, u * 0.9, 170, color, alpha * 0.9);
+  g.globalAlpha = base * alpha;
+  nvStand(g, 'coilpost', x, y - h, u, color, look, 1, 1);
+  g.globalAlpha = base;
+}
+const nvRing = (n, off = 0) => Array.from({ length: n }, (_, i) => off + (i / n) * TAU);
+
+// ── src/render/newArmsIcon.js ──
+// v0.39 새 무기의 아이콘(64×64 칸, 가운데 32, 32): 판 위의 그림(newArmsArt.js · newArmsPut.js)을 그대로 쓴다. armoryIcon.js가 제 표에 합친다.
+// NI_BASE = 진화 전(대장간 모습 look 0~2), NI_EVO = 진화 뒤(속성 색 c, t = 움직이는 때).
+
+
+
+
+
+
+
+
+const niC = (look = 0) => VX_FORGED[look];
+const niIn = (g, x, y, s, draw) => { g.save(); g.translate(x, y); g.scale(s, s); draw(); g.restore(); };
+const niRing = (n, r, off, flat = 1) => Array.from({ length: n }, (_, i) => { const a = off + (i / n) * TAU; return [32 + Math.cos(a) * r, 32 + Math.sin(a) * r * flat, a]; });
+
+const NI_BASE = Object.freeze({
+  // ── 피오 ──
+  gatling(g, look) {
+    for (const [x, y, r] of [[49, 15, 9], [40, 9, 6.5], [56, 24, 6.5]]) arPut(g, 'bullet', x, y, r, -0.79, niC(look), look);
+    arPut(g, 'gatgun', 27, 37, 27, -0.79, niC(look), look);
+  },
+  ringshot(g, look) {
+    arPlate(g);
+    for (const [x, y, a] of niRing(8, 20.5, 0.2)) arPut(g, 'ringorb', x, y, 8, a, niC(look), look);
+    arPut(g, 'ringorb', 32, 32, 9.5, 0.3, niC(look), look);
+  },
+  grenade(g, look) {
+    avTrail(g, 38, 26, -0.79, 46, 13, 0.3, niC(look), 0.95);
+    arPut(g, 'lob', 39, 25, 22, -0.79, niC(look), look);
+  },
+  // ── 다올 ──
+  scissors: (g, look) => nvShears(g, 28, 36, 24, -0.79, 0.4, niC(look), look),
+  // ── 도담 ──
+  anvil: (g, look) => nvCatapult(g, 30, 58, 20, -0.5, 0, 1, niC(look), look),
+  top: (g, look) => nvMill(g, 32, 61, 20, 0.3, niC(look), look, 1, 0.9),
+  ballista: (g, look) => nvCrossbow(g, 29, 59, 25, -0.62, 0, 1, niC(look), look),
+  pylon(g, look) {
+    const P = vxPalette(niC(look));
+    for (const [x, s] of [[14, 15.5], [50, 15.5]]) nvPost(g, x, 59, s, niC(look), look);
+    niIn(g, 0, 0, 0.5, () => { for (const seed of [3, 8]) afChain(g, [{ x: 28, y: 44 }, { x: 64, y: 50 + seed * 2 }, { x: 100, y: 44 }], 0.25, seed, P[2], 0.9); });
+  },
+  spikes(g, look) {
+    for (const [x, y, u, a] of [[47, 45, 18, -0.2], [32, 53, 20, -0.2], [15, 60, 18, -0.2]]) nvStake(g, x, y, u, a, niC(look), look);
+  },
+  flamer(g, look) {
+    const m = nvMuzzle(20, 58, 18, -0.62);
+    nvJet(g, m.x - 2, m.y + 1, -0.72, 32, 0.34, 0.37, niC(look), 1);
+    nvDrum(g, 20, 58, 18, -0.62, 1, 0.2, niC(look), look);
+  },
+  lamp(g, look) {
+    arPlate(g);
+    nvCone(g, 24, 21, 0.28, 36, 11, niC(look), 1);
+    nvBeacon(g, 24, 59, 16.5, niC(look), look);
+  },
+});
+
+const NI_EVO = Object.freeze({
+  gatling(g, t, c) { // 탄막: 소용돌이치는 빛탄
+    for (let arm = 0; arm < 4; arm++) for (let i = 1; i < 6; i++) { const a = (arm / 4) * TAU + i * 0.42 + t * 0.8; arPut(g, 'pellet', 32 + Math.cos(a) * i * 5.3, 32 + Math.sin(a) * i * 5.3, 2.6 + i * 1.05, a + 1.1, c); }
+  },
+  ringshot: (g, t, c) => nvSun(g, 32, 32, 17.5, t, c, 1, 0.3),
+  grenade(g, t, c, look) { // 융단폭격: 줄지어 떨어지는 폭탄
+    for (const [x, y, r] of [[13, 22, 12], [31, 34, 14.5], [50, 45, 12]]) { avTrail(g, x, y - 4, Math.PI / 2, 26, 9, t, c, 0.9); arPut(g, 'bigbomb', x, y, r, Math.PI / 2, c, look); }
+  },
+  scissors: (g, t, c, look) => nvJudge(g, 10, 54, 62, -0.79, 0.36, c, look),
+  ballista: (g, t, c, look) => nvSkybow(g, 34, 30, 15.5, -0.79, 0.82, c, look),
+  pylon(g, t, c, look) { // 뇌옥: 벼락으로 이은 기둥
+    const P = vxPalette(c);
+    const at = [[12, 42], [25, 32], [40, 32], [53, 42]];
+    for (const [x, y] of [at[1], at[2], at[0], at[3]]) nvBar(g, x, y + 14, 12, 0, c, look);
+    niIn(g, 0, 0, 0.5, () => afChain(g, at.map(([x, y]) => ({ x: x * 2, y: y * 2 - 26 })), 0.25, Math.floor(t * 14), P[2], 0.9));
+  },
+  spikes(g, t, c, look) { // 철옹성
+    for (const [x, y, a] of niRing(7, 18, -Math.PI / 2, 0.66).sort((p, q) => p[1] - q[1])) nvRampart(g, x, y + 11, 8.6, a, c, look, 1, 0.35);
+  },
+  flamer: (g, t, c, look) => nvFurnace(g, 32, 58, 15.5, t, c, look),
+  lamp(g, t, c) { // 백야: 사방으로 뻗는 빛줄기
+    for (let i = 0; i < 6; i++) { const a = (i / 6) * TAU + 0.26 + t * 0.3; niIn(g, 32, 32, 0.24, () => avBeam(g, Math.cos(a) * 12, Math.sin(a) * 12, a, 112, 15, t, c, 1)); }
+    nvSunCore(g, c);
+  },
+});
+function nvSunCore(g, c) {
+  const P = vxPalette(c);
+  const glow = g.createRadialGradient(32, 32, 1, 32, 32, 11);
+  glow.addColorStop(0, '#ffffff');
+  glow.addColorStop(0.55, P[3]);
+  glow.addColorStop(1, `${P[2]}00`);
+  g.fillStyle = glow;
+  g.beginPath();
+  g.arc(32, 32, 11, 0, TAU);
+  g.fill();
+}
+
 // ── src/render/armoryIcon.js ──
 // v0.36 무기 아이콘(64×64 칸, 가운데 32, 32): 판 위의 무기와 같은 그림을 그대로 쓴다. 카드 · 가방 · HUD · 대장간 · 진화 연출이 모두 kitIcon.js를 거쳐 여기 그림을 본다.
 // AI_BASE = 진화 전(대장간 모습 look 0~2), AI_EVO = 진화 뒤(속성 색 color, t = 움직이는 때).
+
 
 
 
@@ -59025,33 +62532,19 @@ const aiIn = (g, x, y, s, draw) => { g.save(); g.translate(x, y); g.scale(s, s);
 const aiFan = (g, x, y, far, r, list, look, id = 'bullet') => { for (const a of list) arPut(g, id, x + Math.cos(a) * far, y + Math.sin(a) * far, r, a, aiC(look), look); };
 
 const aiC = (look = 0) => VX_FORGED[look]; // 벼린 모습의 빛(0 그대로 · 1 은빛 · 2 흑금)
-// 빛으로만 된 무기(수호진 · 파동 · 장판)는 밝은 바탕(가방 줄의 폭주 노랑 · 카드의 흰 칸)에서 사라진다: 어두운 판을 깐다
-function aiPlate(g) {
-  const dark = g.createRadialGradient(32, 27, 4, 32, 32, 30);
-  dark.addColorStop(0, '#4a4783');
-  dark.addColorStop(1, '#1f1c42');
-  g.fillStyle = dark;
-  g.beginPath();
-  g.arc(32, 32, 29.5, 0, TAU);
-  g.fill();
-  g.strokeStyle = '#0e0a20';
-  g.lineWidth = 2.4;
-  g.stroke();
-}
 const AI_BASE = Object.freeze({
-  // ── 함께 쓰는 무기 ──
+  ...NI_BASE, // v0.39 새 무기(newArmsIcon.js)
   swatter: (g, look) => arPut(g, 'swatter', 32, 32, 30, -0.79, aiC(look), look),
   coil(g, look) {
-    aiPlate(g);
+    arPlate(g);
     if (look) eaGlow(g, vxPalette(aiC(look))[2], 32, 32, 30, 0.5);
     for (let i = 0; i < 2; i++) aiIn(g, 32, 32, 0.29, () => avMagic(g, 0, 0, 92, 0.4, aiC(look), 1, 0.3));
   },
   spray(g, look) {
-    aiPlate(g);
+    arPlate(g);
     aiIn(g, 30, 33, 0.3, () => avWave(g, -28, 0, -0.35, 62, 70, aiC(look), 0.7, false, 0.1));
     aiIn(g, 32, 33, 0.3, () => avWave(g, 42, -14, -0.35, 88, 92, aiC(look), 1, false, 0.5));
   },
-  top: (g, look) => arPut(g, 'top', 32, 32, 27, 0.2, aiC(look), look),
   boomerang: (g, look) => arPut(g, 'boomerang', 32, 32, 28, 0.35, aiC(look), look),
   hoop: (g, look) => arPut(g, 'hoop', 32, 32, 27, 0.2, aiC(look), look),
   flail: (g, look) => arPut(g, 'flail', 33, 32, 28, 0.2, aiC(look), look),
@@ -59088,7 +62581,7 @@ const AI_BASE = Object.freeze({
   },
   // ── 다올 ──
   blaze(g, look) {
-    aiPlate(g);
+    arPlate(g);
     hvBed(g, 32, 32, 26, 0.2, aiC(look), 1, look);
   },
   needle(g, look) {
@@ -59101,7 +62594,6 @@ const AI_BASE = Object.freeze({
   turret: (g, look) => hvTurret(g, 30, 56, 23, -0.42, 0, aiC(look), look),
   totem: (g, look) => arPut(g, 'totem', 32, 32, 19.5, 0, aiC(look), look),
   scarecrow: (g, look) => arPut(g, 'knight', 32, 32, 22.5, 0, aiC(look), look),
-  anvil: (g, look) => arPut(g, 'boulder', 32, 32, 27, 0, aiC(look), look),
   cart: (g, look) => arPut(g, 'ram', 32, 32, 23, -0.4, aiC(look), look),
 });
 
@@ -59117,6 +62609,7 @@ const AI_DRAGON = (() => { // 똬리를 튼 용: 머리(오른쪽 위) → 가�
 const AI_STARS = Object.freeze(Array.from({ length: 5 }, (_, i) => Object.freeze({ x: 32 + Math.cos(-Math.PI / 2 + (i / 5) * TAU) * 23, y: 33 + Math.sin(-Math.PI / 2 + (i / 5) * TAU) * 23 })));
 
 const AI_EVO = Object.freeze({
+  ...NI_EVO,
   swatter(g, t, c, look) {
     avCut(g, 32, 32, -0.79, 82, 9, 0.24, c);
     arPut(g, 'swatter', 36, 28, 22, -0.79, c, look);
@@ -67421,7 +70914,6 @@ function createToolFx({ ctx, camera, particles, strikes }) {
       if (fusedEl(state, id)) return;
       for (let i = 0; i < list.length && i < 5; i++) if (near(list[i].x, list[i].y, 70)) lighting.add(list[i].x, list[i].y, r, 0.6);
     };
-    lit('top', tools.top.list, 46);
     lit('boomerang', tools.boomerang.list, 46);
     lit('hoop', tools.hoop.list, 58);
     lit('flail', tools.flail.balls, 50);
@@ -67436,7 +70928,6 @@ function createToolFx({ ctx, camera, particles, strikes }) {
     const { tools } = state;
     if (!state.draft || !tools || state.phase === 'fallen') return;
     if (!fusedEl(state, 'hoop')) for (const hoop of tools.hoop.list) if (near(hoop.x, hoop.y)) push(hoop.y, hoop, 0);
-    if (!fusedEl(state, 'top')) for (const top of tools.top.list) if (near(top.x, top.y)) push(top.y, top, 1);
     if (!fusedEl(state, 'boomerang')) for (const b of tools.boomerang.list) if (near(b.x, b.y)) push(b.y + 6, b, 2);
   }
   // 우리 무기가 주인공 몸에 겹치면 옅게(갓 던진 것 · 돌아온 것이 주인공 자리에 쌓인다)
@@ -67464,16 +70955,10 @@ function createToolFx({ ctx, camera, particles, strikes }) {
       return;
     }
     ctx.globalAlpha = offHero(state.player, ref.x, ref.y, 8, 26);
-    if (item.a === 1) {
-      const look = lookOf(state, 'top');
-      smear('top', ref.x, ref.y, ref.r * 1.24, clock * 19 + ref.id, ref.vx, ref.vy, look, 2, ref.r * 0.55);
-      arPut(ctx, 'top', ref.x, ref.y, ref.r * 1.24, clock * 19 + ref.id, VX_FORGED[look], look);
-    } else {
-      const look = lookOf(state, 'boomerang');
-      const spin = clock * 17 * (ref.side || 1) + ref.id;
-      arPut(ctx, 'boomerang', ref.x, ref.y, ref.r * 1.3, spin - 0.55 * (ref.side || 1), VX_FORGED[look], look, 1.04, 1.04);
-      arPut(ctx, 'boomerang', ref.x, ref.y, ref.r * 1.3, spin, VX_FORGED[look], look);
-    }
+    const look = lookOf(state, 'boomerang');
+    const spin = clock * 17 * (ref.side || 1) + ref.id;
+    arPut(ctx, 'boomerang', ref.x, ref.y, ref.r * 1.3, spin - 0.55 * (ref.side || 1), VX_FORGED[look], look, 1.04, 1.04);
+    arPut(ctx, 'boomerang', ref.x, ref.y, ref.r * 1.3, spin, VX_FORGED[look], look);
     ctx.globalAlpha = 1;
   }
 
@@ -67636,8 +71121,9 @@ const GF_PX = 384; // 굽는 크기(폰 2.6배 화면에서 230쯤으로 보인�
 // 아이콘은 비스듬히 놓여 있다: 날 · 총구 · 부리가 아래를 보게 돌리는 각. spin = 돌며 떨어지는 것
 const GF_TURN = Object.freeze({
   swatter: 2.36, snipe: 2.29, firefly: 2.27, needle: 2.36, split: 2.36, scatter: 2.36, kite: 2.27, spray: 1.92, meteor: 0.78, cart: 0.4,
+  gatling: 2.36, grenade: 2.36, scissors: 2.36, ballista: 2.36, spikes: Math.PI,
 });
-const GF_SPIN = Object.freeze(['top', 'boomerang', 'hoop', 'pong', 'coil', 'lasso', 'blaze']);
+const GF_SPIN = Object.freeze(['ringshot', 'boomerang', 'hoop', 'pong', 'coil', 'lasso', 'blaze']);
 const gfArt = weapon => kiCanvas(weapon, null, GF_PX, true, 2);
 const gfWarm = weapon => { gfArt(weapon); };
 
@@ -68057,7 +71543,7 @@ function createCastFx({ ctx, camera, particles, strikes }) {
         const color = colorOf(state, 'top');
         const look = lookOf(state, 'top');
         ctx.globalAlpha = 0.96 * k * offHero(player, s.x, s.y, 26, 60, 0.4);
-        avCyclone(ctx, s.x, s.y + 8, s.core * 0.96, 168, clock, color, 1, (g, px, py, a, size) => arPut(g, 'top', px, py, 15 * size, clock * 14 + a, color, look));
+        avCyclone(ctx, s.x, s.y + 8, s.core * 0.96, 168, clock, color, 1, (g, px, py, a, size) => arPut(g, 'millsail', px, py, 15 * size, clock * 14 + a, color, look));
         ctx.globalAlpha = 1;
       }
     }
@@ -68381,9 +71867,9 @@ function buPuff(g, x, y, k, color) {
 }
 
 // ── src/render/charFx.js ──
-// 캐릭터마다 따로 나오는 무기와 그 진화를 판 위에 놓는다(움직임 core/charTools.js · armory.js · builder.js, 생김새 armoryHero.js, 놓는 그림 heroVfx.js, 때리는 순간 strikeFx.js).
+// 사람 · 새 · 기계가 나오는 무기와 그 진화를 판 위에 놓는다(v0.39에 새로 생긴 무기는 newArmsFx.js. 움직임 core/charTools.js · armory.js · builder.js, 생김새 armoryHero.js, 놓는 그림 heroVfx.js, 때리는 순간 strikeFx.js).
 // 피오: 탄환 → 섬광포(castFx.js) · 산탄 → 초신성(castFx.js) · 저격 → 빛의 창 · 연쇄탄 → 성좌 · 분신 → 수호신
-// 다올: 실 → 오로라 · 장판 → 연꽃 · 은침 → 만천화우 · 올가미 → 천라지망 · 송골매 → 봉황 / 도담: 포탑 → 공성포 · 토템 → 대장군 · 철갑병 → 거신 · 바위 → 태산 · 충차 → 철마
+// 다올: 실 → 오로라 · 장판 → 연꽃 · 은침 → 만천화우 · 올가미 → 천라지망 · 송골매 → 봉황 / 도담: 포탑 → 공성포 · 토템 → 대장군 · 철갑병 → 거신 · (투석기 →) 태산 · 충차 → 철마
 // v0.36 오너 테스트 #13 "저격나가고 그거 창형태로되는거?말곤 무기진화해도 멋도없고" → 모두 몸이 있는 무기로 새로 그리고, 때리는 순간 굵고 하얀 것 하나가 지나간다.
 // 층: 눕는 것(장판 · 연꽃 · 철길 · 그림자)은 인물 아래, 서 있는 것(분신 · 설치물 · 바위)은 몹과 앞뒤를 가리고, 나머지는 조명 위.
 // evoFx.js가 castFx.js와 함께 부른다. 인터페이스도 castFx와 같다. 상태는 읽기만 한다.
@@ -68405,14 +71891,13 @@ function buPuff(g, x, y, k, color) {
 
 const HX_MAX = 40;
 const HX_NOVA = 4; // 한꺼번에 온전히 그리는 큰 폭발
-const HX_KINDS = new Set(['snipe', 'spear', 'guardian', 'field', 'lotus', 'petals', 'embers', 'rain', 'drop', 'post', 'lasso', 'cradle', 'feather', 'anvil', 'house', 'cart', 'flare', 'phoenix', 'train']);
-const HX_IDS = Object.freeze(KIT_WEAPONS.filter(weapon => weapon.chars).map(weapon => weapon.id));
+const HX_KINDS = new Set(['snipe', 'spear', 'guardian', 'field', 'lotus', 'petals', 'embers', 'rain', 'drop', 'post', 'lasso', 'cradle', 'feather', 'house', 'cart', 'flare', 'phoenix', 'train']);
 const HX_ELEMENTS = Object.freeze(KIT_ELEMENTS.map(el => el.id));
 // 미리 구울 그림: [진화 전, 진화 뒤]
 const HX_ART = Object.freeze({
   split: [['bullet'], []], scatter: [['bullet'], []], snipe: [['rifle'], ['spear']], pong: [['chainorb'], ['star']], twin: [['bullet'], ['guardian', 'swatter']],
   silk: [[], []], blaze: [['lotus'], ['lotus', 'petal']], needle: [['needle'], ['needle']], lasso: [['snare'], ['hook']], kite: [['falcon'], ['phoenix', 'petal']],
-  turret: [['gunBase', 'gun'], ['siegeBase', 'siege', 'bullet']], totem: [['totem'], ['general']], scarecrow: [['knight'], ['titan']], anvil: [['boulder'], ['mountain']], cart: [['ram'], ['loco', 'wagon']],
+  turret: [['gunBase', 'gun'], ['siegeBase', 'siege', 'bullet']], totem: [['totem'], ['general']], scarecrow: [['knight'], ['titan']], anvil: [[], ['mountain']], cart: [['ram'], ['loco', 'wagon']],
 });
 const hxDrop = k => 1 - k * k; // 떨어지는 높이: 천천히 떨어지기 시작해 바닥에서 가장 빠르다
 const HX_SIEGE = 0.55; // 공성포 포탄이 나는 시간(WEAPON_FORMS.turret.flight)
@@ -68578,12 +72063,6 @@ function createCharFx({ ctx, camera, particles, strikes }) {
         push({ kind: 'pop', dur: 0.32, x, y: y - 4, r: r * 1.05, color, seed: Math.floor(x) % 90 });
         strikes.strike(x, y, r * 0.78, color, { power, ground: false, dust: 2, rays: false });
         break;
-      case 'anvil':
-        push({ kind: 'roar', dur: 0.36, x, y, r: r * 1.24, color });
-        push({ kind: 'shards', dur: 0.56, x, y, r: r * 1.3, color, seed: Math.floor(x) % 90 });
-        strikes.strike(x, y, r, color, { power: power * 1.1, dust: 10 });
-        punchCamera(camera, 0, 1, 2.8 * power);
-        break;
       case 'house':
         if (event.second) push({ kind: 'roar', dur: 0.46, x, y, r: r * 1.04, color });
         else {
@@ -68635,7 +72114,7 @@ function createCharFx({ ctx, camera, particles, strikes }) {
   function warm(state) {
     const { owned } = state.cards;
     const char = itemChar(state);
-    for (const id of HX_IDS) {
+    for (const id in HX_ART) {
       if (!kitFor(kitDef(id), char)) continue;
       const mine = fusedEl(state, id);
       const list = [];
@@ -68708,7 +72187,6 @@ function createCharFx({ ctx, camera, particles, strikes }) {
         case 'rain':
           if (!it.burst) target(it.x, it.y, it.r, clamp((state.t - it.t0) / 0.3, 0, 1), color);
           break;
-        case 'anvil':
         case 'house':
           if (!it.hit) target(it.x, it.y, it.r, windup(state, it), color);
           break;
@@ -68769,7 +72247,6 @@ function createCharFx({ ctx, camera, particles, strikes }) {
         case 'cradle': lit(it.x, it.y, it.r * 1.25, 0.85, color, 0.12); break;
         case 'phoenix': lit(it.x, it.y, 220, 1, color, 0.26); break;
         case 'feather': lit(it.x, it.y - 20, 50, 0.7, color, 0.1); break;
-        case 'anvil': lit(it.x, it.y - 20, it.r * 1.6, 0.85, color, 0.12); break;
         case 'house': lit(it.x, it.y - 60, it.r * 1.7, 0.95, color, 0.18); break;
         case 'cart': lit(it.x, it.y - 10, 90, 0.9, color); break;
         case 'train':
@@ -68813,7 +72290,7 @@ function createCharFx({ ctx, camera, particles, strikes }) {
     if (!state.draft || !tools || state.phase === 'fallen') return;
     if (tools.twin && bare(state, 'twin')) for (const twin of tools.twin.list) if (near(twin.x, twin.y)) add(twin.y - 0.4, twin, 0);
     for (const it of tools.casts) {
-      if (it.kind === 'anvil') { if (near(it.x, it.y, 340)) add(it.y + it.r * 0.3, it, 1); } else if (it.kind === 'house' && near(it.x, it.y, 420)) add(it.y + it.r * 0.4, it, 2);
+      if (it.kind === 'house' && near(it.x, it.y, 420)) add(it.y + it.r * 0.4, it, 2);
     }
     if (!builds) return;
     for (const item of builds.turrets) if (near(item.x, item.y - 20, 90)) add(item.y - 0.5, item, 5);
@@ -68848,12 +72325,6 @@ function createCharFx({ ctx, camera, particles, strikes }) {
         const name = it.moving ? `w${Math.floor((((turn % 1) + 1) % 1) * 12) % 12}` : `i${Math.floor(clock * 2.4 + it.id) % 4}`;
         const kick = clamp(1 - (state.t - it.shotAt) / 0.1, 0, 1);
         chSpiritPut(ctx, 'pio', name, it.x - it.facing * kick * 2.4, it.y, 0.9, colorOf(state, 'twin'), it.facing < 0, 0.78 * offHero(state.player, it.x, it.y - 18, 8, 30, 0.35), true);
-        break;
-      }
-      case 1: {
-        const k = windup(state, it);
-        const after = state.t - it.at;
-        hvFalling(ctx, 'boulder', it.x, it.y + it.r * 0.2, it.r * 0.78, it.hit ? 0 : 330 * hxDrop(k), it.hit ? 0 : (1 - k) * 1.4, it.hit ? after : 0, colorOf(state, 'anvil'), lookOf(state, 'anvil'), it.hit ? 1 - clamp((after - 0.2) / 0.22, 0, 1) : clamp(k * 4, 0, 1));
         break;
       }
       case 2: {
@@ -69181,9 +72652,746 @@ function createCharFx({ ctx, camera, particles, strikes }) {
   return { reset, handle, update, drawUnder, collect, drawItem, addLights, drawWorld, drawFx };
 }
 
+// ── src/render/newArmsFx.js ──
+// v0.39 새 무기를 판 위에 그린다(움직임 core/newTools.js · core/rigTools.js, 생김새 newArmsArt.js, 놓는 법 newArmsPut.js, 큰 한 방 armoryVfx.js).
+// 피오: 연발탄 → 탄막 · 고리탄 → 일식 · 유탄 → 융단폭격 / 다올: 가위 → 단죄
+// 도담의 설치물: 투석기 · 풍차 · 쇠뇌 → 천궁 · 벼락탑 → 뇌옥 · 목책 → 철옹성 · 화염통 → 용광로 · 탐조등 → 백야
+// 인터페이스는 charFx.js와 같다(evoFx.js가 부른다). 상태는 읽기만 한다.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+const NX_MAX = 44;
+const NX_NOVA = 4; // 한꺼번에 온전히 그리는 큰 폭발
+const NX_KINDS = new Set(['nSnip', 'nBolt', 'nLob', 'nBit', 'nSun', 'nCarpet', 'nShear', 'nRock', 'nBow', 'nJail', 'nWall', 'nPot', 'nBlob', 'nBeams', 'nVortex']);
+const NX_RIGS = Object.freeze(['anvil', 'top', 'ballista', 'pylon', 'spikes', 'flamer', 'lamp']);
+const NX_SIZE = Object.freeze({ anvil: 31, top: 33, ballista: 32, pylon: 27, spikes: 21, flamer: 29, lamp: 29 }); // 1단계의 크기
+const NX_SHADE = Object.freeze({ anvil: 36, top: 27, ballista: 29, pylon: 18, spikes: 0, flamer: 27, lamp: 22 });
+const NX_ELEMENTS = Object.freeze(KIT_ELEMENTS.map(el => el.id));
+// 미리 구울 그림: [진화 전, 진화 뒤]
+const NX_ART = Object.freeze({
+  gatling: [['gatgun', 'bullet'], ['pellet']], ringshot: [['ringorb'], []], grenade: [['lob'], ['bigbomb']], scissors: [['shear'], ['judge']],
+  anvil: [['catabase', 'cataarm', 'boulder'], []], top: [['millbase', 'millsail'], ['millsail']], ballista: [['bowbase', 'crossbow', 'bolt'], ['skybow', 'arrow']],
+  pylon: [['coilpost'], ['coilpost']], spikes: [['stake'], ['rampart']], flamer: [['drum', 'nozzle'], ['furnace']], lamp: [['beacon'], []],
+});
+const NX_HEAD = 50; // 일식이 떠 있는 높이
+const nxTurn = it => (it.id % 13) * 0.29; // 기둥과 성벽이 둘러선 방향(하나마다 조금씩 다르다)
+
+function createNewArmsFx({ ctx, camera, particles, strikes }) {
+  let clock = 0;
+  let items = []; // 때린 뒤의 여운 { kind, t, dur, … }
+  let pool = []; // 깊이 정렬에 넣는 조각(말뚝 · 기둥 · 성벽)을 돌려 쓴다
+  let pooled = 0;
+  const warmed = new Set();
+
+  function reset() {
+    items = [];
+    pooled = 0;
+  }
+  const near = (x, y, r = 60) => isOnScreen(camera, x, y, r);
+  function push(item) {
+    if (items.length >= NX_MAX) items.shift();
+    if (item.kind === 'nova' && items.reduce((n, it) => n + (it.kind === 'nova' && it.t < 0.3 ? 1 : 0), 0) >= NX_NOVA) return;
+    if (item.t === undefined) item.t = 0;
+    items.push(item);
+  }
+  const lookOf = (state, weapon) => forgeLook(forgeStar(state, weapon));
+  const colorOf = (state, weapon) => taTint(state, weapon) || VX_FORGED[lookOf(state, weapon)];
+  const has = (state, weapon) => state.cards.owned[weapon] > 0;
+  const bare = (state, weapon) => has(state, weapon) && !fusedEl(state, weapon);
+  const offHero = (player, x, y, inner, span, least = 0.3) => clamp((Math.hypot(x - player.x, y - player.y + 18) - inner) / span, least, 1);
+  const chips = (x, y, n, color, speed = 280) => particles.burst(x, y, n, { kind: 'spark', speed, life: 0.36, size: 2.6, color, gravity: 260 });
+  const smoke = (x, y, n, speed = 70) => particles.burst(x, y, n, { kind: 'smoke', color: 'rgba(150,140,140,0.4)', speed, life: 0.6, size: 7, endSize: 18, additive: false, gravity: -20 });
+  const sizeOf = (state, id) => NX_SIZE[id] * (1 + 0.05 * ((state.cards.owned[id] || 1) - 1));
+  const rigsOf = (state, id) => (state.tools[id] && state.tools[id].list) || null;
+
+  // ── 사건 ──
+  function handle(event, state) {
+    if (!state || !state.draft) return false;
+    const { type, kind } = event;
+    switch (type) {
+      case 'rigSet':
+        if (near(event.x, event.y)) {
+          particles.burst(event.x, event.y, 6, { kind: 'smoke', color: 'rgba(206,196,180,0.5)', speed: 90, life: 0.45, size: 6, endSize: 15, additive: false });
+          if (event.id !== 'spikes') strikes.strike(event.x, event.y - 6, 24, colorOf(state, event.id), { power: 0.35, dust: 3, rays: false });
+        }
+        return true;
+      case 'rigGone':
+        if (near(event.x, event.y)) smoke(event.x, event.y - 10, 4, 60);
+        return true;
+      case 'rigShot': {
+        if (!near(event.x, event.y)) return true;
+        const color = colorOf(state, event.id);
+        const u = sizeOf(state, event.id);
+        if (event.id === 'ballista') {
+          const mx = event.x + Math.cos(event.a) * u * 1.1;
+          const my = event.y - u * 0.84 + Math.sin(event.a) * u * 1.1;
+          push({ kind: 'flash', dur: 0.12, x: mx, y: my, r: 20, a: event.a, color });
+        } else if (event.id === 'anvil') particles.burst(event.x, event.y - u * 1.6, 4, { kind: 'dot', color: '#e2c49a', speed: 120, life: 0.3, size: 2.4, gravity: 300, angle: event.a, spread: 1 });
+        else if (event.id === 'pylon') push({ kind: 'spark', dur: 0.16, x: event.x, y: event.y - u * 2.5, r: 17, color });
+        return true;
+      }
+      case 'castHit':
+      case 'castStart':
+        break;
+      default:
+        return false;
+    }
+    if (!NX_KINDS.has(kind)) return false;
+    if (type === 'castStart') {
+      if (kind === 'nVortex' && near(event.x, event.y)) chips(event.x, event.y - 14, 8, '#ffffff', 300);
+      return true;
+    }
+    const { x, y, r } = event;
+    if (!near(x, y, r + 80)) return true;
+    const color = colorOf(state, event.weapon);
+    const power = event.power || 1;
+    const seed = Math.floor(Math.abs(x) + Math.abs(y)) % 90;
+    switch (kind) {
+      case 'nSnip': // 두 날이 만난 줄이 하얗게 갈라진다
+        push({ kind: 'cut', dur: 0.24, x, y, a: event.a, len: r * 2.2, w: 11, r, color });
+        if (event.hits) strikes.strike(x, y, r * 0.5, color, { power, ground: false, dust: 2, a: event.a, rays: false });
+        break;
+      case 'nBolt':
+        strikes.strike(x, y, r * 1.2, color, { power: power * 1.5, ground: false, dust: 2, a: event.a });
+        break;
+      case 'nLob':
+        push({ kind: 'nova', dur: 0.4, x, y: y - 5, r: r * 1.02, color, seed: seed * 0.1 });
+        strikes.strike(x, y, r * 0.86, color, { power, dust: 6 });
+        break;
+      case 'nBit':
+        push({ kind: 'pop', dur: 0.26, x, y: y - 3, r: r * 0.95, color, seed: seed * 0.1 });
+        strikes.strike(x, y, r * 0.6, color, { power, ground: false, dust: 1, rays: false });
+        break;
+      case 'nSun':
+        if (event.last) {
+          push({ kind: 'nova', dur: 0.62, x, y: y - 8, r: r * 1.02, color, seed: 1 });
+          push({ kind: 'roar', dur: 0.5, x, y, r: r * 1.15, color });
+          push({ kind: 'shards', dur: 0.7, x, y: y - 10, r: r * 1.05, color, seed, n: 14 });
+          strikes.strike(x, y, r * 0.9, color, { power, dust: 14 });
+          chips(x, y - NX_HEAD, 18, '#fffdf2', 520);
+          punchCamera(camera, 0, 1, 4);
+        } else push({ kind: 'shrink', dur: 0.3, x, y, r: r * 1.1, color });
+        break;
+      case 'nCarpet':
+        if (event.n % 2 === 0) push({ kind: 'nova', dur: 0.44, x, y: y - 6, r: r * 1.1, color, seed: event.n });
+        else push({ kind: 'pop', dur: 0.36, x, y: y - 6, r, color, seed: event.n });
+        strikes.strike(x, y, r * 0.95, color, { power, dust: 8, rays: event.n % 2 === 0 });
+        punchCamera(camera, Math.cos(event.a), Math.sin(event.a), 1.4);
+        break;
+      case 'nShear':
+        push({ kind: 'cut', dur: 0.46, x, y, a: event.a, len: r * 2.3, w: 30, r, color });
+        for (const s of [-0.62, 0, 0.62]) push({ kind: 'nova', t: -0.03 * Math.abs(s), dur: 0.42, x: x + Math.cos(event.a) * r * s, y: y + Math.sin(event.a) * r * s, r: 84 * (s ? 0.86 : 1.2), color, seed: s + 2 });
+        strikes.strike(x, y, 120, color, { power, dust: 9, a: event.a });
+        for (let i = -2; i <= 2; i++) chips(x + Math.cos(event.a) * i * 100, y + Math.sin(event.a) * i * 100, 4, '#ffffff', 360);
+        punchCamera(camera, Math.cos(event.a), Math.sin(event.a), 4);
+        break;
+      case 'nRock':
+        push({ kind: 'roar', dur: 0.34, x, y, r: r * 1.18, color });
+        push({ kind: 'shards', dur: 0.54, x, y, r: r * 1.3, color, seed });
+        strikes.strike(x, y, r, color, { power: power * 1.1, dust: 10 });
+        punchCamera(camera, 0, 1, 2);
+        break;
+      case 'nBow':
+        strikes.strike(x, y, 90, color, { power, ground: false, dust: 0, a: event.a });
+        punchCamera(camera, -Math.cos(event.a), -Math.sin(event.a), 4);
+        break;
+      case 'nJail':
+        if (event.last) {
+          push({ kind: 'nova', dur: 0.52, x, y: y - 6, r: r * 1.1, color, seed: 2 });
+          push({ kind: 'shards', dur: 0.6, x, y, r: r * 1.3, color, seed, n: 12 });
+          strikes.strike(x, y, r, color, { power, dust: 10 });
+          chips(x, y - 20, 14, '#ffffff', 460);
+          punchCamera(camera, 0, 1, 3);
+        } else strikes.strike(x, y, r * 0.8, color, { power, dust: 10, rays: false });
+        break;
+      case 'nWall':
+        if (event.last) {
+          push({ kind: 'spears', dur: 0.34, x, y, r, color, look: lookOf(state, 'spikes') });
+          push({ kind: 'roar', dur: 0.42, x, y, r: r * 1.04, color });
+          strikes.strike(x, y, r * 0.84, color, { power: power * 0.9, dust: 12, rays: false });
+          punchCamera(camera, 0, 1, 3);
+        } else strikes.strike(x, y, r, color, { power, dust: 12, rays: false, ground: false });
+        break;
+      case 'nPot':
+        if (event.last) {
+          push({ kind: 'nova', dur: 0.5, x, y: y - 20, r: r * 1.15, color, seed: 3 });
+          strikes.strike(x, y, r, color, { power, dust: 10 });
+          chips(x, y - 50, 16, vxPalette(color)[3], 460);
+        } else strikes.strike(x, y, r * 0.8, color, { power, dust: 10, rays: false });
+        break;
+      case 'nBlob':
+        push({ kind: 'pop', dur: 0.34, x, y: y - 4, r: r * 1.02, color, seed: seed * 0.1 });
+        strikes.strike(x, y, r * 0.8, color, { power, dust: 3, rays: false });
+        break;
+      case 'nBeams':
+        push({ kind: 'nova', dur: 0.56, x, y, r: r * 0.94, color, seed: 0.5 });
+        push({ kind: 'roar', dur: 0.5, x, y: y + 20, r: r * 1.05, color });
+        strikes.strike(x, y, r * 0.7, color, { power, ground: false, dust: 6 });
+        chips(x, y, 16, '#ffffff', 560);
+        break;
+      default:
+        break;
+    }
+    return true;
+  }
+
+  function update(dt, state) {
+    clock += dt;
+    for (let i = items.length - 1; i >= 0; i--) {
+      items[i].t += dt;
+      if (items[i].t >= items[i].dur) items.splice(i, 1);
+    }
+    if (state && state.tools && state.draft) warm(state);
+  }
+  // 가진 무기의 그림을 미리 굽는다(한 프레임에 하나씩). 곧 진화할 짝은 그 속성의 빛으로도
+  function warm(state) {
+    const { owned } = state.cards;
+    for (const id in NX_ART) {
+      if (!owned[id]) continue;
+      const mine = fusedEl(state, id);
+      const look = lookOf(state, id);
+      const list = mine ? [taColor(mine), ...(fusePlus(state, id) >= KIT_AWAKE.at - 1 ? [vxAwake(taColor(mine))] : [])]
+        : [VX_FORGED[look], ...(owned[id] >= 4 ? NX_ELEMENTS.filter(el => (owned[el] || 0) >= 2).map(taColor) : [])];
+      for (const color of list) {
+        for (const art of NX_ART[id][vxPlain(color) ? 0 : 1]) {
+          const key = `${art}|${color}|${look}`;
+          if (warmed.has(key)) continue;
+          warmed.add(key);
+          arSprite(art, color, look);
+          return;
+        }
+        const key = `${id}|${color}`;
+        if (warmed.has(key)) continue;
+        if (!avWarm(id, color)) warmed.add(key);
+        return;
+      }
+    }
+  }
+
+  // ── 인물 아래 ──
+  function shade(x, y, rx, a) {
+    ctx.fillStyle = `rgba(6,8,18,${a})`;
+    ctx.beginPath();
+    ctx.ellipse(x, y, rx, rx * 0.4, 0, 0, TAU);
+    ctx.fill();
+  }
+  // 떨어질 자리: 짙어지는 그림자에 빛 테가 좁아 든다
+  function target(x, y, r, k, color) {
+    const P = vxPalette(color);
+    ctx.globalAlpha = 0.24 + 0.3 * k;
+    ctx.fillStyle = '#080a16';
+    ctx.beginPath();
+    ctx.ellipse(x, y, r * (0.36 + 0.64 * k), r * (0.36 + 0.64 * k) * 0.72, 0, 0, TAU);
+    ctx.fill();
+    ctx.globalAlpha = 0.9 * k;
+    ctx.strokeStyle = P[3];
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.ellipse(x, y, r * (1.5 - 0.5 * k), r * (1.5 - 0.5 * k) * 0.72, 0, 0, TAU);
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
+  const riseK = (state, it) => clamp((state.t - it.t0) / Math.max(0.05, it.on - it.t0), 0, 1);
+  function drawUnder(state) {
+    if (!state.draft || !state.tools || state.phase === 'fallen') return;
+    const { tools, player } = state;
+    for (const id of NX_RIGS) {
+      const list = bare(state, id) && rigsOf(state, id);
+      if (!list) continue;
+      const color = colorOf(state, id);
+      for (const rig of list) {
+        if (!near(rig.x, rig.y, 110) || state.t < rig.up) continue;
+        if (NX_SHADE[id]) shade(rig.x, rig.y - 1, NX_SHADE[id] * (sizeOf(state, id) / NX_SIZE[id]), 0.34);
+        if (id === 'top') hvDraw(ctx, rig.x, rig.y, (rig.r || 76) * 1.12, clock * 1.5, color, 0.7 * clamp((state.t - rig.up) / 0.3, 0, 1) * clamp((rig.until - state.t) / 0.5, 0, 1));
+      }
+    }
+    for (const it of tools.casts) {
+      if (!NX_KINDS.has(it.kind)) continue;
+      const color = colorOf(state, it.weapon);
+      switch (it.kind) {
+        case 'nRock':
+          if (!it.hit && near(it.x, it.y, it.r)) target(it.x, it.y, it.r, clamp(1 - (it.at - state.t) / TOOL_SPEC.anvil.flight, 0, 1), color);
+          break;
+        case 'nLob':
+          if (near(it.x, it.y, it.r) && state.t >= it.t0) target(it.x, it.y, it.r, clamp((state.t - it.t0) / Math.max(0.05, it.at - it.t0), 0, 1), color);
+          break;
+        case 'nBlob':
+          if (near(it.x, it.y, it.r)) target(it.x, it.y, it.r * 0.9, clamp(1 - (it.at - state.t) / 0.4, 0, 1), color);
+          break;
+        case 'nSun': {
+          if (!near(it.x, it.y, it.r)) break;
+          const k = clamp((state.t - it.t0) / 0.3, 0, 1);
+          if (!it.end) { shade(it.x, it.y, it.r * 0.9 * k, 0.5); avMagic(ctx, it.x, it.y, it.r * k, clock, color, 0.75 * k, clamp(1 - (state.t - it.ringAt) / 0.25, 0, 1)); }
+          break;
+        }
+        case 'nCarpet': { // 폭탄이 떨어질 줄
+          if (state.t >= it.at + it.n * it.gap || !near(it.x, it.y, it.len / 2)) break;
+          const k = clamp((state.t - it.t0) / Math.max(0.05, it.at - it.t0), 0, 1);
+          for (let i = it.done; i < it.n; i++) { const q = it.n > 1 ? i / (it.n - 1) - 0.5 : 0; target(it.x + Math.cos(it.a) * it.len * q, it.y + Math.sin(it.a) * it.len * q, it.r * 0.62, k, color); }
+          break;
+        }
+        case 'nJail': {
+          if (!near(it.x, it.y, it.r + 20) || it.end || state.t < it.t0) break;
+          const k = riseK(state, it);
+          avMagic(ctx, it.x, it.y, it.r * (0.5 + 0.5 * k), clock, color, 0.9 * k, clamp(1 - (state.t - (it.tickAt ?? -9)) / 0.16, 0, 1));
+          break;
+        }
+        case 'nWall':
+          if (!it.end && near(it.x, it.y, it.r)) avMagic(ctx, player.x, player.y, it.r * 0.96, clock, color, 0.45 * riseK(state, it), 0);
+          break;
+        case 'nPot':
+          if (near(it.x, it.y, 120) && !it.end) shade(it.x, it.y, 84 * riseK(state, it), 0.5);
+          break;
+        default:
+          break;
+      }
+    }
+  }
+
+  function addLights(lighting, state) {
+    if (!state.draft || !state.tools) return;
+    const { tools, player } = state;
+    let used = 0;
+    const lit = (x, y, r, a, color, warmth = 0.18) => {
+      if (used >= 26 || !near(x, y, r)) return;
+      used++;
+      lighting.add(x, y, r, a, vxPalette(color)[2], warmth);
+    };
+    for (const it of items) if (it.kind === 'nova' || it.kind === 'pop') lit(it.x, it.y, it.r * 1.6, 0.95 * (1 - Math.max(0, it.t) / it.dur), it.color, 0.24 * (1 - Math.max(0, it.t) / it.dur));
+    for (const id of NX_RIGS) {
+      const list = bare(state, id) && rigsOf(state, id);
+      if (!list) continue;
+      const color = colorOf(state, id);
+      const up = sizeOf(state, id) * (id === 'lamp' || id === 'pylon' ? 2.5 : 1);
+      for (const rig of list) {
+        if (state.t < rig.up) continue;
+        lit(rig.x, rig.y - up, id === 'lamp' ? 90 : id === 'flamer' ? 70 + 40 * (rig.hot || 0) : 62, 0.85, color, 0.14);
+        if (id === 'lamp') for (const k of [0.4, 0.8]) lit(rig.x + Math.cos(rig.a) * (rig.len || 236) * k, rig.y - 30 + Math.sin(rig.a) * (rig.len || 236) * k, 76, 0.9, color, 0.1);
+        if (id === 'flamer' && rig.hot > 0.3) lit(rig.x + Math.cos(rig.a) * 90, rig.y - 14 + Math.sin(rig.a) * 90, 100, 0.9 * rig.hot, color, 0.24);
+      }
+    }
+    for (const list of [tools.gatling && bare(state, 'gatling') && tools.gatling.list, tools.ringshot && bare(state, 'ringshot') && tools.ringshot.list, tools.gatlingEvo && fusedEl(state, 'gatling') && tools.gatlingEvo.list]) {
+      if (list) for (let i = 0; i < list.length; i += 5) lit(list[i].x, list[i].y, 52, 0.6, colorOf(state, list === (tools.ringshot && tools.ringshot.list) ? 'ringshot' : 'gatling'), 0.08);
+    }
+    for (const it of tools.casts) {
+      const color = colorOf(state, it.weapon);
+      switch (it.kind) {
+        case 'nRock': if (!it.hit) lit(it.x, it.y, it.r * 1.3, 0.5, color, 0.06); break;
+        case 'nSun': lit(it.x, it.y, it.r * 1.5, 0.95, color, 0.2); break;
+        case 'nShear': lit(it.x + Math.cos(it.a) * it.len * 0.3, it.y + Math.sin(it.a) * it.len * 0.3, 170, 0.9, color, 0.14); lit(it.x + Math.cos(it.a) * it.len * 0.75, it.y + Math.sin(it.a) * it.len * 0.75, 170, 0.9, color, 0.14); break;
+        case 'nBow': lit(player.x, player.y - 16, 170, 0.95, color, 0.16); break;
+        case 'nJail': lit(it.x, it.y - 20, it.r * 1.5, 0.95, color, 0.14); break;
+        case 'nWall': lit(player.x, player.y, it.r * 1.5, 0.85, color, 0.12); break;
+        case 'nPot': lit(it.x, it.y - 50, 220, 0.95, color, 0.26); break;
+        case 'nBlob': lit(it.x, it.y, 60, 0.7, color, 0.14); break;
+        case 'nBeams': for (let i = 0; i < it.beams; i += 1) lit(it.x + Math.cos(it.a + (i / it.beams) * TAU) * it.len * 0.55, it.y + Math.sin(it.a + (i / it.beams) * TAU) * it.len * 0.55, 130, 0.9, color, 0.12); break;
+        default: break;
+      }
+    }
+  }
+
+  // ── 몹과 앞뒤를 가리는 것 ── 조각은 돌려 쓰는 그릇에 담는다
+  function piece() {
+    if (pooled >= pool.length) pool.push({});
+    return pool[pooled++];
+  }
+  function collect(add, state) {
+    pooled = 0;
+    const { tools, player } = state;
+    if (!state.draft || !tools || state.phase === 'fallen') return;
+    NX_RIGS.forEach((id, n) => {
+      const list = bare(state, id) && rigsOf(state, id);
+      if (!list) return;
+      for (const rig of list) {
+        if (!near(rig.x, rig.y - 20, 130)) continue;
+        if (id !== 'spikes' || state.t < rig.up) { add(rig.y - 0.5, rig, n); continue; }
+        for (let i = 0; i < rig.n; i++) {
+          const at = rigStake(rig, i, rig.n, TOOL_SPEC.spikes.step, rig.r);
+          const part = piece();
+          Object.assign(part, { x: at.x, y: at.y, a: at.a, rig, jab: rig.hitN === i ? clamp(1 - (state.t - rig.shotAt) / 0.16, 0, 1) : 0, n: i });
+          const next = i + 1 < rig.n ? rigStake(rig, i + 1, rig.n, TOOL_SPEC.spikes.step, rig.r) : null;
+          part.nx = next ? next.x : null; // 옆 말뚝(새끼줄로 잇는다)
+          part.ny = next ? next.y : 0;
+          add(part.y, part, 7);
+        }
+      }
+    });
+    for (const it of tools.casts) {
+      if (it.kind === 'nJail' && near(it.x, it.y, it.r + 60) && state.t >= it.t0 - 0.02 && !it.end) {
+        for (let i = 0; i < it.poles; i++) {
+          const a = nxTurn(it) + (i / it.poles) * TAU;
+          const part = piece();
+          Object.assign(part, { x: it.x + Math.cos(a) * it.r, y: it.y + Math.sin(a) * it.r * 0.84, a, it, n: i });
+          add(part.y, part, 8);
+        }
+      } else if (it.kind === 'nWall') {
+        const n = Math.max(7, Math.round(it.r / 15));
+        for (let i = 0; i < n; i++) {
+          const a = nxTurn(it) + (i / n) * TAU;
+          const part = piece();
+          Object.assign(part, { x: player.x + Math.cos(a) * it.r, y: player.y + Math.sin(a) * it.r * 0.84, a, it, n: i });
+          add(part.y, part, 9);
+        }
+      } else if (it.kind === 'nPot' && near(it.x, it.y, 160)) add(it.y, it, 10);
+    }
+  }
+  // v0.36 바다에 세운 것은 발치를 거품이 두른다
+  function seaFoot(state, x, y, wide, seed) {
+    if (!state.voyage) return;
+    const was = ctx.globalAlpha;
+    ctx.globalAlpha = was * 0.92;
+    for (let i = -1; i <= 1; i++) {
+      const r = wide * (i ? 0.44 : 0.54) * (1 + 0.08 * Math.sin(clock * 5 + seed + i * 2));
+      ctx.drawImage(vqFoam(seed + i + 4), x + i * wide * 0.56 - r, y - r * 0.62 + (i ? -2 : 2), r * 2, r * 1.5);
+    }
+    ctx.globalAlpha = was;
+  }
+  // 사라지기 전 1.4초 동안 깜박인다
+  const blink = (state, rig) => { const left = rig.until - state.t; return left < 1.4 && Math.floor(clock * (left < 0.6 ? 16 : 8)) % 2 ? 0.45 : 1; };
+  const jailFade = (state, it) => (it.end ? clamp((it.end - state.t) / 0.5, 0, 1) : 1);
+  function drawItem(item, state) {
+    const it = item.ref;
+    const id = NX_RIGS[item.a];
+    if (id) { drawRig(state, id, it); ctx.globalAlpha = 1; return; }
+    switch (item.a) {
+      case 7: { // 말뚝 하나
+        const { rig } = it;
+        const pop = nvPop(clamp((state.t - rig.up - it.n * 0.025) / 0.2, 0, 1));
+        ctx.globalAlpha = blink(state, rig);
+        const u = sizeOf(state, 'spikes');
+        if (it.nx !== null && pop > 0.9) for (const up of [0.34, 0.78]) nvRope(ctx, it.x, it.y - u * up, it.nx, it.ny - u * up, 2);
+        nvStake(ctx, it.x, it.y, u, it.a, colorOf(state, 'spikes'), lookOf(state, 'spikes'), pop, it.jab);
+        seaFoot(state, it.x, it.y, 11, it.n);
+        break;
+      }
+      case 8: { // 뇌옥의 기둥: 하나씩 내리꽂힌다
+        const { it: jail } = it;
+        const from = jail.t0 + it.n * 0.022;
+        const fall = 1 - clamp((state.t - from) / Math.max(0.05, jail.on - from), 0, 1);
+        nvBar(ctx, it.x, it.y, 30, fall, colorOf(state, 'pylon'), lookOf(state, 'pylon'), clamp((state.t - from) / 0.08, 0, 1) * jailFade(state, jail));
+        break;
+      }
+      case 9: { // 철옹성의 성벽 한 칸
+        const wall = it.it;
+        const up = nvPop(clamp((state.t - (wall.on - 0.24) - it.n * 0.008) / 0.22, 0, 1));
+        const out = wall.end ? clamp((wall.end - state.t) / 0.34, 0, 1) : 1;
+        const thrust = wall.end ? clamp(1 - (0.4 - (wall.end - state.t)) / 0.2, 0, 1) : 0;
+        ctx.globalAlpha = out * (Math.sin(it.a) > 0.2 ? 0.94 : 1);
+        nvRampart(ctx, it.x, it.y, 27 * (wall.r > 150 ? 1.12 : 1), it.a, colorOf(state, 'spikes'), lookOf(state, 'spikes'), up * (0.3 + 0.7 * out), thrust);
+        break;
+      }
+      case 10: { // 용광로
+        const up = nvPop(clamp((state.t - it.t0) / Math.max(0.05, it.on - it.t0), 0, 1));
+        const out = it.end ? clamp((it.end - state.t) / 0.4, 0, 1) : 1;
+        ctx.globalAlpha = out;
+        nvFurnace(ctx, it.x, it.y + 14, 46, clock, colorOf(state, 'flamer'), lookOf(state, 'flamer'), up * (0.5 + 0.5 * out));
+        break;
+      }
+      default:
+        break;
+    }
+    ctx.globalAlpha = 1;
+  }
+  function drawRig(state, id, rig) {
+    const color = colorOf(state, id);
+    const look = lookOf(state, id);
+    const u = sizeOf(state, id);
+    if (state.t < rig.up) { // 접힌 꾸러미가 빙글 돌며 날아간다
+      const k = clamp((state.t - rig.t0) / RIG_FLY, 0, 1);
+      const x = lerp(rig.x0, rig.x, k);
+      const y = lerp(rig.y0, rig.y - 8, k) - Math.sin(k * Math.PI) * 46;
+      arPut(ctx, id === 'lamp' ? 'beacon' : id === 'pylon' ? 'coilpost' : id === 'top' ? 'millsail' : id === 'spikes' ? 'stake' : id === 'anvil' ? 'catabase' : id === 'ballista' ? 'crossbow' : 'drum', x, y, u * 0.5, k * 9 * (rig.x < rig.x0 ? -1 : 1), color, look);
+      return;
+    }
+    const pop = nvPop(clamp((state.t - rig.up) / 0.26, 0, 1));
+    ctx.globalAlpha = blink(state, rig);
+    const since = state.t - rig.shotAt;
+    switch (id) {
+      case 'anvil': nvCatapult(ctx, rig.x, rig.y, u, rig.a, clamp(1 - since / 0.5, 0, 1), clamp(since / 0.8, 0, 1), color, look, pop); break;
+      case 'top': nvMill(ctx, rig.x, rig.y, u, clock * 9 + rig.id, color, look, pop, 0.62 + (rig.r || 76) / 420); break;
+      case 'ballista': nvCrossbow(ctx, rig.x, rig.y, u, rig.a, clamp(1 - since / 0.14, 0, 1), clamp((since - 0.12) / 0.4, 0, 1), color, look, pop); break;
+      case 'pylon': nvPost(ctx, rig.x, rig.y, u * (1 + 0.06 * clamp(1 - since / 0.12, 0, 1)), color, look, pop); break;
+      case 'flamer': nvDrum(ctx, rig.x, rig.y, u, rig.a, rig.hot || 0, clock + rig.id, color, look, pop); break;
+      case 'lamp': nvBeacon(ctx, rig.x, rig.y, u, color, look, pop); break;
+      default: break;
+    }
+    seaFoot(state, rig.x, rig.y, NX_SHADE[id] * 1.05, rig.id);
+  }
+
+  // ── 조명 위 ──
+  function shots(list, id, u, color, look, tail) {
+    for (const it of list) {
+      if (!near(it.x, it.y, 40)) continue;
+      const a = Math.atan2(it.vy, it.vx);
+      const k = clamp(it.left / 40, 0, 1);
+      if (tail) avTrail(ctx, it.x, it.y, a, u * tail, u * 0.44, clock + it.id * 0.1, color, k * 0.85);
+      ctx.globalAlpha = k;
+      arPut(ctx, id, it.x, it.y, u, id === 'ringorb' ? clock * 9 + it.id : a, color, look);
+      ctx.globalAlpha = 1;
+    }
+  }
+  function drawWorld(state) {
+    if (!state.draft || !state.tools || state.phase === 'fallen') return;
+    const { tools, player, t } = state;
+    const { gatling, gatlingEvo, ringshot, scissors, ballista, pylon, flamer, lamp } = tools;
+    if (gatling && bare(state, 'gatling')) {
+      const color = colorOf(state, 'gatling');
+      const look = lookOf(state, 'gatling');
+      shots(gatling.list, 'bullet', 11, color, look, 2.6);
+      const since = t - gatling.shotAt;
+      if (since < 0.34) { // 쏘는 동안 손에 든 총이 보인다
+        const kick = clamp(1 - since / 0.05, 0, 1);
+        const a = gatling.to;
+        ctx.globalAlpha = 1 - clamp((since - 0.16) / 0.18, 0, 1);
+        arPut(ctx, 'gatgun', player.x + Math.cos(a) * (19 - kick * 4), player.y - 15 + Math.sin(a) * (19 - kick * 4), 26, a, color, look, 1, Math.cos(a) < 0 ? -1 : 1);
+        if (since < 0.05) avCut(ctx, player.x + Math.cos(a) * 54, player.y - 15 + Math.sin(a) * 54, a, 40, 7, 0.16 + since * 10, color); // 총구의 불
+        ctx.globalAlpha = 1;
+      }
+    }
+    if (ringshot && bare(state, 'ringshot')) shots(ringshot.list, 'ringorb', 13, colorOf(state, 'ringshot'), lookOf(state, 'ringshot'), 0);
+    if (gatlingEvo && fusedEl(state, 'gatling')) {
+      const color = colorOf(state, 'gatling');
+      shots(gatlingEvo.list, 'pellet', evoSpec(state, 'gatling').r * 2, color, 0, 0);
+      if (t < gatlingEvo.until) avCharge(ctx, player.x, player.y - 14, 34, 0.5 + 0.3 * Math.sin(clock * 30), clock, color);
+    }
+    // 가위: 벌어졌다가 물린다
+    if (scissors && bare(state, 'scissors')) {
+      const color = colorOf(state, 'scissors');
+      const look = lookOf(state, 'scissors');
+      for (const snip of scissors.snips) {
+        if (t < snip.t0) continue;
+        const k = clamp((t - snip.t0) / Math.max(0.05, snip.at - snip.t0), 0, 1);
+        const after = clamp((t - snip.at) / 0.2, 0, 1);
+        const open = snip.hit ? 0.03 : k < 0.7 ? 0.62 * easeOutCubic(k / 0.7) : 0.62 * (1 - easeInCubic((k - 0.7) / 0.3));
+        const u = snip.len * 0.37; // 손잡이는 내 손에, 날끝은 닿는 데까지
+        ctx.globalAlpha = Math.min(1, k * 5) * (1 - after);
+        nvShears(ctx, player.x + Math.cos(snip.a) * snip.len * 0.42, player.y - 12 + Math.sin(snip.a) * snip.len * 0.42, u, snip.a, open, color, look);
+        ctx.globalAlpha = 1;
+      }
+    }
+    if (ballista && bare(state, 'ballista')) for (const bolt of ballista.bolts) if (near(bolt.x, bolt.y, 60)) {
+      const color = colorOf(state, 'ballista');
+      avTrail(ctx, bolt.x, bolt.y, bolt.a, 150, 9, clock, color, clamp(bolt.left / 60, 0, 1) * 0.9);
+      arPut(ctx, 'bolt', bolt.x, bolt.y, 22, bolt.a, color, lookOf(state, 'ballista'));
+    }
+    if (pylon && bare(state, 'pylon')) drawPylons(state, pylon);
+    if (flamer && bare(state, 'flamer')) for (const rig of flamer.list) if (rig.hot > 0.05 && t >= rig.up && near(rig.x, rig.y, 200)) {
+      const u = sizeOf(state, 'flamer');
+      const from = nvMuzzle(rig.x, rig.y, u, rig.a);
+      const tx = rig.x + Math.cos(rig.a) * rig.range;
+      const ty = rig.y - 14 + Math.sin(rig.a) * rig.range;
+      nvJet(ctx, from.x, from.y, Math.atan2(ty - from.y, tx - from.x), Math.hypot(tx - from.x, ty - from.y) * 1.04, rig.half, clock + rig.id, colorOf(state, 'flamer'), rig.hot);
+    }
+    if (lamp && bare(state, 'lamp')) for (const rig of lamp.list) if (t >= rig.up && near(rig.x, rig.y, 300)) {
+      const color = colorOf(state, 'lamp');
+      const u = sizeOf(state, 'lamp');
+      const y0 = rig.y - u * 2.62;
+      const len = rig.len || 236;
+      const tx = rig.x + Math.cos(rig.a) * len;
+      const ty = rig.y - 30 + Math.sin(rig.a) * len;
+      const a = Math.atan2(ty - y0, tx - rig.x);
+      const on = clamp((t - rig.up) / 0.3, 0, 1) * clamp((rig.until - t) / 0.3, 0, 1);
+      nvCone(ctx, rig.x, y0, a, Math.hypot(tx - rig.x, ty - y0) * 1.04, 34, color, 0.95 * on);
+      nvCone(ctx, rig.x, y0, a, Math.hypot(tx - rig.x, ty - y0), 15, color, on);
+    }
+    for (const it of tools.casts) if (NX_KINDS.has(it.kind)) drawCast(it, state);
+  }
+  function drawPylons(state, fx) {
+    const color = colorOf(state, 'pylon');
+    const P = vxPalette(color);
+    const up = sizeOf(state, 'pylon') * 2.5;
+    for (const [a, b] of fx.wires) {
+      if (!near((a.x + b.x) / 2, (a.y + b.y) / 2, 190)) continue;
+      const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 - up + 12 };
+      ctx.globalAlpha = 0.62 + 0.3 * Math.sin(clock * 23 + a.id);
+      afChain(ctx, [{ x: a.x, y: a.y - up }, mid, { x: b.x, y: b.y - up }], 0.3, Math.floor(clock * 16) + a.id, P[2], 0.62);
+      ctx.globalAlpha = 1;
+    }
+    for (const arc of fx.arcs) {
+      const k = clamp((state.t - arc.t) / 0.2, 0.02, 0.98);
+      if (near((arc.x0 + arc.x1) / 2, (arc.y0 + arc.y1) / 2, 130)) afChain(ctx, [{ x: arc.x0, y: arc.y0 }, { x: arc.x1, y: arc.y1 }], k, arc.id, P[2], 0.7 + 0.5 * arc.k);
+    }
+  }
+  function drawCast(it, state) {
+    const color = colorOf(state, it.weapon);
+    const look = lookOf(state, it.weapon);
+    const { player, t } = state;
+    switch (it.kind) {
+      case 'nLob': {
+        if (t < it.t0) break;
+        const k = clamp((t - it.t0) / Math.max(0.05, it.at - it.t0), 0, 1);
+        const x = lerp(it.x0, it.x, k);
+        const y = lerp(it.y0, it.y, k) - Math.sin(k * Math.PI) * 88;
+        if (!near(x, y, 60)) break;
+        const a = Math.atan2((it.y - it.y0) - Math.cos(k * Math.PI) * 88 * Math.PI, it.x - it.x0);
+        avTrail(ctx, x, y, a, 54, 9, clock, color, 0.9);
+        arPut(ctx, 'lob', x, y, 15, a, color, look);
+        break;
+      }
+      case 'nBit': {
+        const k = clamp((t - it.t0) / Math.max(0.05, it.at - it.t0), 0, 1);
+        const y = lerp(it.y0, it.y, k) - Math.sin(k * Math.PI) * 34;
+        arPut(ctx, 'lob', lerp(it.x0, it.x, k), y, 8, k * 9 + it.id, color, look);
+        break;
+      }
+      case 'nRock': {
+        if (it.hit) break;
+        const k = clamp(1 - (it.at - t) / TOOL_SPEC.anvil.flight, 0, 1);
+        const high = 130;
+        const x = lerp(it.x0, it.x, k);
+        const y = lerp(it.y0, it.y - 8, k) - Math.sin(k * Math.PI) * high;
+        if (near(x, y, 60)) hvFalling(ctx, 'boulder', x, y + 14, it.r * 0.34, 0, k * 7, 0, color, look, 1);
+        break;
+      }
+      case 'nSun': {
+        if (!near(it.x, it.y, 200)) break;
+        const open = clamp((t - it.t0) / 0.34, 0, 1);
+        const out = it.end ? clamp((it.end - t - 0.32) / 0.18, 0, 1) : 1;
+        const beat = clamp(1 - (t - it.ringAt) / 0.22, 0, 1);
+        const swell = 1 + 0.06 * it.ring;
+        if (out > 0) nvSun(ctx, it.x, it.y - NX_HEAD, 44 * easeOutCubic(open) * swell * (it.end ? 1 + (1 - out) * 0.9 : 1), clock, color, open * out * offHero(player, it.x, it.y - NX_HEAD, 20, 40, 0.6), beat);
+        break;
+      }
+      case 'nCarpet': {
+        for (let i = it.done; i < it.n; i++) {
+          const left = it.at + i * it.gap - t;
+          if (left > 0.34 || left < 0) continue;
+          const q = it.n > 1 ? i / (it.n - 1) - 0.5 : 0;
+          const x = it.x + Math.cos(it.a) * it.len * q;
+          const y = it.y + Math.sin(it.a) * it.len * q;
+          const h = 430 * (left / 0.34);
+          if (!near(x, y, 140)) continue;
+          avPlunge(ctx, x, y - h - 34, 26, 130, color, 0.85);
+          arPut(ctx, 'bigbomb', x, y - h - 26, 27, Math.PI / 2, color, look);
+        }
+        break;
+      }
+      case 'nShear': { // 하늘에서 내려온 큰 가위가 닫힌다
+        const show = clamp((t - it.t0) / 0.14, 0, 1);
+        const k = clamp((t - it.from) / Math.max(0.05, it.shut - it.from), 0, 1);
+        const out = it.hit ? clamp(1 - (t - it.shut - 0.14) / 0.28, 0, 1) : 1;
+        if (t < it.t0 || !near(it.x + Math.cos(it.a) * it.len * 0.5, it.y + Math.sin(it.a) * it.len * 0.5, it.len * 0.6)) break;
+        if (!it.hit) avCutLine(ctx, it.x + Math.cos(it.a) * it.len * 0.5, it.y + Math.sin(it.a) * it.len * 0.5, it.a, it.len, 0.3 + 0.5 * k, color);
+        nvJudge(ctx, it.x, it.y - (1 - show) * 60, it.len, it.a, it.wide * (1 - k * k) + (it.hit ? 0.012 : 0), color, look, show * out * 0.94, 0.6);
+        break;
+      }
+      case 'nBow': {
+        const pull = it.hit ? -0.34 * Math.exp(-(t - it.at) * 14) * Math.cos((t - it.at) * 60) : easeOutCubic(clamp((t - it.t0) / Math.max(0.05, it.at - it.t0), 0, 1));
+        const out = it.hit ? 1 - clamp((t - it.at - 0.2) / 0.3, 0, 1) : clamp((t - it.t0) / 0.12, 0, 1);
+        const cos = Math.cos(it.a);
+        const sin = Math.sin(it.a);
+        if (!it.hit) for (let i = 0; i < it.arrows; i++) { const a = it.a + (i - (it.arrows - 1) / 2) * it.fan; avCutLine(ctx, player.x + Math.cos(a) * 250, player.y - 16 + Math.sin(a) * 250, a, 420, 0.25 + 0.5 * clamp(pull, 0, 1), color); }
+        else for (let i = 0; i < it.arrows; i++) { // 놓은 화살은 빛줄기가 되어 끝까지 간다
+          const a = it.a + (i - (it.arrows - 1) / 2) * it.fan;
+          const k = clamp((t - it.at) / 0.36, 0.001, 0.999);
+          avCut(ctx, it.x + Math.cos(a) * it.len * 0.5, it.y + Math.sin(a) * it.len * 0.5, a, it.len * 1.05, it.half * 0.8, k, color);
+          const head = Math.min(1, (t - it.at) / 0.14) * it.len;
+          if (head < it.len) arPut(ctx, 'arrow', it.x + Math.cos(a) * head, it.y + Math.sin(a) * head, 58, a, color, look);
+        }
+        nvSkybow(ctx, player.x + cos * 20, player.y - 18 + sin * 20, 47, it.a, pull, color, look, out * 0.96, it.arrows, it.fan);
+        break;
+      }
+      case 'nJail': {
+        if (it.end || t < it.on || !near(it.x, it.y, it.r + 60)) break;
+        const P = vxPalette(color);
+        const beat = clamp(1 - (t - (it.tickAt ?? -9)) / 0.16, 0, 1);
+        const top = i => { const a = nxTurn(it) + (i / it.poles) * TAU; return { x: it.x + Math.cos(a) * it.r, y: it.y + Math.sin(a) * it.r * 0.84 - 74 }; };
+        for (let i = 0; i < it.poles; i++) afChain(ctx, [top(i), top((i + 1) % it.poles)], 0.28, Math.floor(clock * 15) + i * 3, P[2], 0.75);
+        if (beat > 0) for (let i = 0; i < it.poles; i++) afChain(ctx, [top(i), { x: it.x, y: it.y - 20 }, top((i + 2) % it.poles)], 1 - beat * 0.8, Math.floor(it.tickAt * 60) + i, P[2], 1.1);
+        break;
+      }
+      case 'nPot': {
+        if (t < it.on || it.end || !near(it.x, it.y, it.len + 40)) break;
+        const on = clamp((t - it.on) / 0.16, 0, 1);
+        for (let i = 0; i < it.jets; i++) {
+          const a = it.a + (i / it.jets) * TAU;
+          const tx = it.x + Math.cos(a) * it.len;
+          const ty = it.y - 22 + Math.sin(a) * it.len;
+          const sx = it.x + Math.cos(a) * 40;
+          const sy = it.y - 74 + Math.sin(a) * 14;
+          nvJet(ctx, sx, sy, Math.atan2(ty - sy, tx - sx), Math.hypot(tx - sx, ty - sy) * 1.06, it.half / it.len, clock * 1.2 + i * 0.3, color, on);
+        }
+        break;
+      }
+      case 'nBlob': {
+        const k = clamp((t - it.t0) / Math.max(0.05, it.at - it.t0), 0, 1);
+        const x = lerp(it.x0, it.x, k);
+        const y = lerp(it.y0, it.y, k) - Math.sin(k * Math.PI) * 90;
+        if (near(x, y)) caFireball(ctx, x, y, 13, Math.atan2((it.y - it.y0) - Math.cos(k * Math.PI) * 280, it.x - it.x0), clock, color);
+        break;
+      }
+      case 'nBeams': {
+        const warm0 = clamp((t - it.t0) / Math.max(0.05, it.on - it.t0), 0, 1);
+        if (t < it.on) { avCharge(ctx, player.x, player.y - 24, 70, warm0, clock, color); break; }
+        const k = it.end ? clamp((it.end - t) / 0.45, 0, 1) ** 2 : clamp((t - it.on) / 0.1, 0, 1);
+        if (it.end) break;
+        for (let i = 0; i < it.beams; i++) {
+          const a = it.a + (i / it.beams) * TAU;
+          nvCone(ctx, player.x, player.y - 24, a, it.len * 1.08, it.half * 2.5, color, 0.5 * k);
+          avBeam(ctx, player.x + Math.cos(a) * 16, player.y - 24 + Math.sin(a) * 16, a, it.len, it.half * 0.62, clock + i, color, k);
+        }
+        break;
+      }
+      default:
+        break;
+    }
+  }
+
+  // ── 폭발 층 ──
+  function drawFx(state) {
+    if (!state.draft || !state.tools) return;
+    for (const it of items) {
+      if (it.t <= 0 || !near(it.x, it.y, it.r + 80)) continue;
+      const k = clamp(it.t / it.dur, 0.001, 0.999);
+      switch (it.kind) {
+        case 'nova':
+        case 'pop': avNova(ctx, it.x, it.y, it.r, k, it.color, it.seed); break;
+        case 'roar': avRoar(ctx, it.x, it.y, it.r, k, it.color); break;
+        case 'shrink': // 일식의 고리: 바깥에서 안으로 조인다
+          avRoar(ctx, it.x, it.y, it.r, 1 - k * 0.86, it.color);
+          break;
+        case 'cut': avCut(ctx, it.x, it.y, it.a, it.len, it.w, k, it.color); break;
+        case 'shards': hvShards(ctx, it.x, it.y, it.r, k, it.seed, it.color, it.n || 9); break;
+        case 'flash': {
+          avCut(ctx, it.x + Math.cos(it.a) * it.r * 0.5, it.y + Math.sin(it.a) * it.r * 0.5, it.a, it.r * 2.4, it.r * 0.4, 0.16 + k * 0.8, it.color);
+          avCut(ctx, it.x, it.y, it.a + Math.PI / 2, it.r * 1.5, it.r * 0.24, 0.16 + k * 0.8, it.color);
+          break;
+        }
+        case 'spark': avNova(ctx, it.x, it.y, it.r, k, it.color, 0.5); break;
+        case 'spears': { // 성벽에서 창이 사방으로 내지른다
+          const n = 18;
+          const far = it.r * (0.42 + 0.6 * easeOutCubic(Math.min(1, k * 2.4)));
+          for (let i = 0; i < n; i++) {
+            const a = (i / n) * TAU + 0.1;
+            ctx.globalAlpha = 1 - k * k;
+            arPut(ctx, 'spear', it.x + Math.cos(a) * far * 0.86, it.y + Math.sin(a) * far * 0.74, 40, a, it.color, it.look);
+          }
+          ctx.globalAlpha = 1;
+          break;
+        }
+        default: break;
+      }
+    }
+  }
+  return { reset, handle, update, drawUnder, collect, drawItem, addLights, drawWorld, drawFx };
+}
+
 // ── src/render/evoFx.js ──
 // 진화하는 순간의 연출(v0.30)을 판 안에 그린다. 그림 조각 armoryIcon.js.
-// 함께 쓰는 무기 열셋의 진화(일섬 · 용 · 화산 …)는 castFx.js, 캐릭터마다 따로 나오는 무기(도담 설치물까지)와 그 진화는 charFx.js가 그린다. 여기서 불러 렌더러에는 한 덩어리로 보인다.
+// 일섬 · 용 · 화산 …은 castFx.js, 사람과 기계가 나오는 무기와 그 진화는 charFx.js, v0.39에 새로 생긴 무기는 newArmsFx.js가 그린다. 여기서 불러 렌더러에는 한 덩어리로 보인다.
 // 바탕 무기는 toolFx · rosterFx · arsenalFx · threadFx가 그리고, 진화한 무기는 여기서만 그린다(그쪽은 fusedEl이면 건너뛴다).
 // 도는 빛 · 포탄 · 솟는 기둥처럼 state.formFx에 있는 것은 formFx.js가 같은 조각으로 그린다.
 // 인터페이스(renderer.js): reset · handle(event, state) → 이 모듈만 쓰는 사건이면 true · update(dt, state) · drawUnder · collect(push, state) · drawItem(item, state)
@@ -69203,8 +73411,10 @@ function createCharFx({ ctx, camera, particles, strikes }) {
 
 
 
-const EF_CAST = 10; // collect의 a: 10부터는 castFx, 20부터는 charFx의 것
+
+const EF_CAST = 10; // collect의 a: 10부터는 castFx, 20부터는 charFx, 40부터는 newArmsFx의 것
 const EF_CHAR = 20;
+const EF_NEW = 40;
 // 진화하는 순간(초): 속성이 날아들고 → 하얀 그림자가 번갈아 바뀌고 → 새 모습이 튀어나온다 → 멎은 시간이 풀리며 물결이 화면을 쓴다
 const EF_JOIN = 0.36;
 const EF_SHOW = 0.84;
@@ -69217,6 +73427,7 @@ const EF_SHAPES = Object.freeze({ thunder: 'spark', flame: 'dot', frost: 'spark'
 function createEvoFx({ ctx, camera, particles, strikes }) {
   const casts = createCastFx({ ctx, camera, particles, strikes });
   const chars = createCharFx({ ctx, camera, particles, strikes });
+  const fresh = createNewArmsFx({ ctx, camera, particles, strikes });
   let clock = 0;
   let wipes = []; // 진화한 순간 화면을 쓸어 가는 물결 { t, dur, x, y, r, el }
   let crowns = []; // 각성한 무기가 크게 때린 자리의 금빛 고리 { t, x, y, r }
@@ -69228,6 +73439,7 @@ function createEvoFx({ ctx, camera, particles, strikes }) {
     fusing = null;
     casts.reset();
     chars.reset();
+    fresh.reset();
   }
   // 각성한 무기의 한 방: 속성의 그림은 그대로 두고 금빛 고리와 불티를 얹는다. 작은 것(깃털 · 화살)은 불티 몇 개만
   function gild({ x, y, r, kind }) {
@@ -69238,7 +73450,7 @@ function createEvoFx({ ctx, camera, particles, strikes }) {
   }
   function handle(event, state) {
     if (event.type === 'castHit' && event.weapon && isAwake(state, event.weapon)) gild(event);
-    if (chars.handle(event, state) || casts.handle(event, state)) return true;
+    if (fresh.handle(event, state) || chars.handle(event, state) || casts.handle(event, state)) return true;
     switch (event.type) {
       case 'fused':
         fusing = { weapon: event.weapon, el: event.el, t: 0, popped: false, stop: EF_STOP, awake: false };
@@ -69277,10 +73489,12 @@ function createEvoFx({ ctx, camera, particles, strikes }) {
     }
     casts.update(dt, state);
     chars.update(dt, state);
+    fresh.update(dt, state);
   }
 
   function drawUnder(state) {
     chars.drawUnder(state);
+    fresh.drawUnder(state);
     casts.drawUnder(state);
   }
 
@@ -69288,6 +73502,7 @@ function createEvoFx({ ctx, camera, particles, strikes }) {
     if (!state.draft || !state.tools) return;
     casts.addLights(lighting, state);
     chars.addLights(lighting, state);
+    fresh.addLights(lighting, state);
     for (const it of wipes) {
       const k = 1 - it.t / it.dur;
       lighting.add(it.x, it.y, it.r * 1.4, k, taColor(it.el), 0.22 * k);
@@ -69299,9 +73514,11 @@ function createEvoFx({ ctx, camera, particles, strikes }) {
     if (!state.draft || state.phase === 'fallen') return;
     casts.collect((y, ref, a) => add(y, ref, EF_CAST + a), state);
     chars.collect((y, ref, a) => add(y, ref, EF_CHAR + a), state);
+    fresh.collect((y, ref, a) => add(y, ref, EF_NEW + a), state);
   }
   function drawItem(item, state) {
-    if (item.a >= EF_CHAR) chars.drawItem({ ref: item.ref, a: item.a - EF_CHAR }, state);
+    if (item.a >= EF_NEW) fresh.drawItem({ ref: item.ref, a: item.a - EF_NEW }, state);
+    else if (item.a >= EF_CHAR) chars.drawItem({ ref: item.ref, a: item.a - EF_CHAR }, state);
     else casts.drawItem({ ref: item.ref, a: item.a - EF_CAST }, state);
   }
 
@@ -69310,6 +73527,7 @@ function createEvoFx({ ctx, camera, particles, strikes }) {
     if (!state.draft || state.phase === 'fallen') return;
     chars.drawWorld(state);
     casts.drawWorld(state);
+    fresh.drawWorld(state);
   }
 
   // ── 폭발 층 ──
@@ -69317,6 +73535,7 @@ function createEvoFx({ ctx, camera, particles, strikes }) {
     if (!state.draft) return;
     casts.drawFx(state);
     chars.drawFx(state);
+    fresh.drawFx(state);
     for (const it of crowns) {
       const k = it.t / EF_CROWN_FOR;
       vxBand(ctx, it.x, it.y, it.r * (0.72 + 0.5 * (1 - (1 - k) ** 2.2)), 9 * (1 - k * 0.7), EF_GOLD, (1 - k) * 0.9);
@@ -69464,8 +73683,8 @@ const KL_POSE = Object.freeze({ fish: 1 }); // 날치는 물보라가 없는 자
 const KL_PUNCH = Object.freeze({ toolSwat: 2.6, toolMine: 2.6, bigStarFall: 4.2, shellBoom: 2.4, bombletBoom: 1.8, crowStomp: 2.4, meteorFall: 2.4, firePillar: 1.8, hammer: 3.2 });
 // 위에서 내리친 것에 맞으면 날아가지 않고 납작해진다. 한 번에 여섯까지만: 서른 마리가 한꺼번에 눌리면 화면이 가는 줄로 뒤덮였다
 const KL_FLAT = new Set(['flail', 'anvil', 'totem']);
-// v0.36 칼에 맞으면 몸이 두 동강으로 갈라진다(대검 · 수리검 · 칼바퀴와 그 진화 · 진화 전의 톱날)
-const KL_BLADE = new Set(['swatter', 'boomerang', 'hoop']);
+// v0.36 칼에 맞으면 몸이 두 동강으로 갈라진다(대검 · 수리검 · 칼바퀴 · 가위와 그 진화)
+const KL_BLADE = new Set(['swatter', 'boomerang', 'hoop', 'scissors']);
 const KL_FLAT_MAX = 6;
 const KL_HEAVY = Object.freeze({ lump: 0.42, boar: 0.5, owl: 0.75, spider: 0.7, burr: 0.8, apple: 0.85, starbug: 0.6, spiderEgg: 0.6, octo: 0.7 });
 // 바다의 몹(날치 · 주꾸미 · 해파리)은 제 모습으로 쓰러진다
@@ -69544,7 +73763,7 @@ function createKillFx({ ctx, particles, camera }) {
     slot.vx = (dx / d) * push;
     slot.vy = (dy / d) * push * 0.8;
     slot.flat = flat;
-    slot.cut = !flat && (KL_BLADE.has(event.cause) || (stamp && event.cause === 'top'));
+    slot.cut = !flat && KL_BLADE.has(event.cause);
     slot.lift = flat ? 0 : 90 + Math.random() * 80;
     slot.spin = flat ? 0 : (dx >= 0 ? 1 : -1) * (6 + Math.random() * 7) * (KL_HEAVY[kind] || 1);
     slot.flip = dx > 0 ? -1 : 1; // 맞은 쪽을 보며 밀려난다
@@ -69800,11 +74019,163 @@ function createHitNumbers({ ctx, camera }) {
   };
 }
 
+// ── src/render/twisterArt.js ──
+// v0.39 회오리바람(과수원 2단계, 움직임은 core/twister.js): 흙먼지를 감아올린 깔때기.
+// 우리 것(바람 속성의 하얀 회오리)과 갈리게 흙빛이고 먹선을 둘렀다. 밑동에는 붉은 테(붉은색 = 닿으면 아프다)를 stepFx.js가 깐다.
+// 여덟 장을 구워 돌린다: 들쭉날쭉한 깔때기를 바람 줄기 넷이 감아 오르고, 꼭대기는 흩어져 사라진다.
+
+
+
+const TW_ART = Object.freeze({ w: 168, h: 216, ox: 84, oy: 190, frames: 8 });
+const TW_PX = 2;
+let twCache = null;
+
+// 높이 t(0 밑동 → 1 꼭대기)에서 깔때기의 가운데 x · y · 반지름. 허리가 바람에 휘고 위로 갈수록 크게 흔들린다
+function twRing(t, ph) {
+  return { x: Math.sin(ph + t * 3.4) * (2 + 13 * t) + 6 * t, y: -4 - t * 164, r: (8 + 54 * t ** 1.5) * (1 + 0.05 * Math.sin(ph * 2 + t * 13)) };
+}
+const TW_FLAT = 0.27;
+// 깔때기의 겉모양: 왼쪽으로 올라가 오른쪽으로 내려온다. 가장자리는 바람에 찢긴 듯 들쭉날쭉하다
+function twShape(g, ph, grow) {
+  const n = 22;
+  g.beginPath();
+  for (const side of [-1, 1]) for (let i = 0; i <= n; i++) {
+    const t = side < 0 ? i / n : 1 - i / n;
+    const ring = twRing(t, ph);
+    const tear = (Math.sin(t * 31 + ph * 2 + side) * 0.5 + Math.sin(t * 17 - ph * 3)) * (1 + 3.4 * t);
+    g.lineTo(ring.x + side * (ring.r + tear * 0.7 + grow), ring.y);
+  }
+  g.closePath();
+}
+// 몸을 감아 오르는 바람 한 줄기: 앞쪽으로 도는 데만 보인다. 마디마다 겹치면 얼룩지므로 비치지 않는 색으로 긋는다
+function twRibbon(g, ph, off, turns, width, color) {
+  g.strokeStyle = color;
+  let last = null;
+  for (let i = 0; i <= 80; i++) {
+    const t = i / 80;
+    const ring = twRing(t, ph);
+    const a = ph + off - t * turns;
+    const front = Math.sin(a);
+    const at = { x: ring.x + Math.cos(a) * ring.r * 0.97, y: ring.y + front * ring.r * TW_FLAT };
+    if (last && front > -0.2) {
+      g.lineWidth = width * (0.4 + 0.95 * t) * Math.min(1, (front + 0.2) * 2.6);
+      g.beginPath();
+      g.moveTo(last.x, last.y);
+      g.lineTo(at.x, at.y);
+      g.stroke();
+    }
+    last = at;
+  }
+}
+function twPaint(g, f) {
+  const ph = (f / TW_ART.frames) * TAU;
+  g.lineJoin = 'round';
+  g.lineCap = 'round';
+  twShape(g, ph, 2.6);
+  g.fillStyle = PEN_INK;
+  g.fill();
+  const body = g.createLinearGradient(0, 0, 0, -172);
+  body.addColorStop(0, '#6d5138');
+  body.addColorStop(0.5, '#8a6c4c');
+  body.addColorStop(1, '#a98f6a');
+  twShape(g, ph, 0);
+  g.fillStyle = body;
+  g.fill();
+  g.save();
+  twShape(g, ph, 0);
+  g.clip();
+  for (let k = 0; k < 4; k++) twRibbon(g, ph, k * 1.571 + 0.42, 15, 5.6, '#5a412d');
+  for (let k = 0; k < 4; k++) twRibbon(g, ph, k * 1.571, 15, 4.8, '#cdb287');
+  for (let k = 0; k < 4; k++) twRibbon(g, ph, k * 1.571 - 0.15, 15, 1.9, '#fff3d8');
+  // 둥근 몸: 오른쪽은 그늘, 왼쪽은 빛
+  const round = g.createLinearGradient(-58, 0, 66, 0);
+  round.addColorStop(0, 'rgba(255,238,200,0.22)');
+  round.addColorStop(0.42, 'rgba(255,238,200,0)');
+  round.addColorStop(1, 'rgba(34,18,24,0.46)');
+  g.fillStyle = round;
+  g.fillRect(-90, -190, 190, 200);
+  g.restore();
+  // 몸 밖으로 풀려 나가는 바람
+  for (const [off, from, to, w] of [[0.6, 0.6, 0.98, 2.8], [3.1, 0.7, 1, 2.4], [4.9, 0.38, 0.8, 2.2]]) {
+    g.strokeStyle = '#efe0bd';
+    let last = null;
+    for (let i = 0; i <= 30; i++) {
+      const q = i / 30;
+      const ring = twRing(from + (to - from) * q, ph);
+      const a = ph * 2 + off + q * 3.2;
+      const at = { x: ring.x + Math.cos(a) * (ring.r + 7 + 7 * q), y: ring.y + Math.sin(a) * (ring.r + 7) * TW_FLAT };
+      if (last && Math.sin(a) > -0.5) {
+        g.lineWidth = w * Math.sin(q * Math.PI);
+        g.beginPath(); g.moveTo(last.x, last.y); g.lineTo(at.x, at.y); g.stroke();
+      }
+      last = at;
+    }
+  }
+  // 꼭대기는 먼지가 되어 흩어진다
+  const fade = g.createLinearGradient(0, -96, 0, -172);
+  fade.addColorStop(0, 'rgba(0,0,0,0.94)');
+  fade.addColorStop(0.5, 'rgba(0,0,0,0.62)');
+  fade.addColorStop(1, 'rgba(0,0,0,0)');
+  g.globalCompositeOperation = 'destination-in';
+  g.fillStyle = fade;
+  g.fillRect(-TW_ART.ox, -TW_ART.oy, TW_ART.w, TW_ART.h);
+  g.globalCompositeOperation = 'source-over';
+  // 휩쓸린 잎과 잔가지
+  [['#e0a04a', 0.26, 0.4], ['#8fae4e', 0.5, 2.5], ['#d57f3e', 0.7, 4.4], ['#6b4a2c', 0.84, 1.3], ['#b9cf6a', 0.95, 3.4], ['#6b4a2c', 0.4, 5.4]].forEach(([color, t, off], k) => {
+    const ring = twRing(t, ph);
+    const a = ph * (k % 2 ? 1 : 2) + off;
+    if (Math.sin(a) < -0.2) return;
+    g.save();
+    g.translate(ring.x + Math.cos(a) * (ring.r + 6), ring.y + Math.sin(a) * ring.r * TW_FLAT + 3);
+    g.rotate(a * 1.5);
+    g.fillStyle = color;
+    g.strokeStyle = PEN_INK;
+    g.lineWidth = 1.8;
+    g.beginPath();
+    if (k === 3 || k === 5) g.rect(-7, -1.3, 14, 2.6);
+    else { g.moveTo(-6.4, 0); g.quadraticCurveTo(0, -5.4, 6.4, 0); g.quadraticCurveTo(0, 5.4, -6.4, 0); }
+    g.stroke();
+    g.fill();
+    g.restore();
+  });
+  // 밑동에서 피어오르는 흙먼지
+  const dust = [[-30, -3, 10, 0], [-17, 1, 12, 1.4], [18, 1, 12.5, 2.3], [31, -3, 10, 3.9], [0, 4, 13, 5.1]];
+  for (const pass of [0, 1, 2]) for (const [dx, dy, r, k] of dust) {
+    const puff = 1 + 0.2 * Math.sin(ph + k);
+    const x = dx * (1 + 0.12 * Math.cos(ph + k));
+    g.globalAlpha = pass ? 0.92 : 0.8;
+    g.fillStyle = pass === 0 ? PEN_INK : pass === 1 ? '#a88d68' : 'rgba(246,230,198,0.5)';
+    g.beginPath();
+    if (pass < 2) g.ellipse(x, dy, r * puff + (pass ? 0 : 2), r * 0.66 * puff + (pass ? 0 : 2), 0, 0, TAU);
+    else g.ellipse(x - r * 0.24, dy - r * 0.24, r * 0.56 * puff, r * 0.32 * puff, 0, 0, TAU);
+    g.fill();
+  }
+  g.globalAlpha = 1;
+}
+function twFrames() {
+  if (twCache) return twCache;
+  twCache = Array.from({ length: TW_ART.frames }, (_, f) => {
+    const canvas = document.createElement('canvas');
+    canvas.width = TW_ART.w * TW_PX;
+    canvas.height = TW_ART.h * TW_PX;
+    const g = canvas.getContext('2d');
+    g.scale(TW_PX, TW_PX);
+    g.translate(TW_ART.ox, TW_ART.oy);
+    twPaint(g, f);
+    return canvas;
+  });
+  return twCache;
+}
+
 // ── src/render/stepFx.js ──
 // v0.27 스테이지 단계의 규칙을 그린다(움직임은 core/stepRules.js): 돌풍 · 별똥별 · 꺼져 가는 등대.
 // 규칙은 글로 설명하기 전에 보여야 한다: 바람은 부는 쪽으로 잎과 바람결이 흐르고, 별은 떨어질 자리(빨간 원)로 내려오고, 등대는 정말로 어두워진다.
 // 인터페이스(renderer.js): reset · handle(event, state) → 이 모듈만 쓰는 사건이면 true · update(dt, state) · tint(state, out) · beaconK(state)
 //   · addLights(lighting, state) · drawWorld(state)(조명 위). 상태는 읽기만 한다.
+
+
+
+
 
 
 
@@ -69819,7 +74190,8 @@ const SF_LEAF = Object.freeze(['#e9a64e', '#b9cf6a', '#d9824a', '#8fbf72']);
 const SF_FALL = 0.95; // 별이 보이기 시작해 땅에 닿기까지(초)
 const SF_STARS = Object.freeze({ skyStar: 1, starRow: 0.72 }); // 떨어지는 별의 크기: 하늘의 별 · 보스가 부른 별 줄
 const SF_SIGHT = Object.freeze([232, 150]); // 깜깜한 밤에 보이는 반지름: 등대가 온전할 때 · 꺼져 갈 때
-const SF_DRIFT = 0.3; // 바람 부는 밤에는 돌풍이 쉬는 동안에도 잎이 이만큼 날린다
+const SF_DRIFT = 0.3; // 폭풍우 치는 밤에는 돌풍이 쉬는 동안에도 잎이 이만큼 날린다
+const SF_DROPS = 26; // 땅에 튀는 빗방울
 
 // ── 장수풍뎅이가 지나간 자리의 불(core/stepBoss.js state.fires): 붉은 불꽃 여섯 장을 구워 돌려 쓴다. 우리 불(주황 · 금빛)과 갈리게 밑이 검고 심이 붉다 ──
 let sfFireCache = null;
@@ -69949,6 +74321,12 @@ function createStepFx({ ctx, camera, particles }) {
   const streaks = Array.from({ length: SF_STREAKS }, () => sfStreak());
   const leaves = Array.from({ length: SF_LEAVES }, (_, i) => ({ u: Math.random() - 0.5, v: Math.random() - 0.5, spin: Math.random() * TAU, rate: 3 + Math.random() * 5, speed: 0.7 + Math.random() * 0.6, size: 4.4 + Math.random() * 4.4, color: SF_LEAF[i % SF_LEAF.length] }));
   let scars = []; // 별이 떨어진 자리의 남은 빛
+  // v0.39 폭풍우 치는 밤: 비(0~1) · 번개가 비친 정도 · 다음 번개까지
+  let rain = 0;
+  let bolt = 0;
+  let boltNext = 5;
+  const drops = Array.from({ length: SF_DROPS }, (_, i) => ({ x: 0, y: 0, t: i / SF_DROPS, d: 0.34 + Math.random() * 0.2, r: 4 + Math.random() * 4 }));
+  const spotAt = { x: 0, y: 0 };
 
   function sfStreak() {
     return { u: Math.random() - 0.5, v: Math.random() - 0.5, speed: 0.75 + Math.random() * 0.7, len: 70 + Math.random() * 110, wave: Math.random() * TAU, thick: 1.1 + Math.random() * 1.5 };
@@ -69958,6 +74336,8 @@ function createStepFx({ ctx, camera, particles }) {
     warnT = 0;
     glow = 1;
     scars = [];
+    rain = bolt = 0;
+    boltNext = 5;
   }
 
   function handle(event) {
@@ -69974,6 +74354,8 @@ function createStepFx({ ctx, camera, particles }) {
         return true;
       case 'windEnd':
       case 'starFall':
+      case 'twisterAim':
+      case 'twisterGo':
         return true;
       case 'starHit':
         scars.push({ x: event.x, y: event.y, r: event.r, t: 0 });
@@ -70021,6 +74403,20 @@ function createStepFx({ ctx, camera, particles }) {
     const now = state ? windNow(state) : null;
     leaning = Boolean(state) && stepInfo(state).id === 'wind';
     const drift = leaning ? SF_DRIFT : 0;
+    const wet = leaning && !state.voyage && state.phase !== 'dawn';
+    rain += ((wet ? 1 : 0) - rain) * (1 - Math.exp(-1.4 * dt));
+    bolt = Math.max(0, bolt - dt * 3.2);
+    if (wet) {
+      boltNext -= dt;
+      if (boltNext <= 0) { boltNext = 6 + Math.random() * 8; bolt = 1; addFlash(camera, 0.14, '#dfeaff'); }
+      for (const drop of drops) {
+        drop.t += dt / drop.d;
+        if (drop.t < 1) continue;
+        drop.t %= 1;
+        drop.x = camera.x + (Math.random() - 0.5) * camera.viewW;
+        drop.y = camera.y + (Math.random() - 0.5) * camera.viewH;
+      }
+    }
     const want = now ? (now.warn ? 0.34 : 0.4 + 0.6 * now.k) : drift;
     wind += (want - wind) * (1 - Math.exp(-(want > wind ? 6 : 2.6) * dt));
     if (now) {
@@ -70064,6 +74460,7 @@ function createStepFx({ ctx, camera, particles }) {
     out.b = lerp(out.b, look.b, look.k);
     out.dark += look.dark;
     if (stepInfo(state).id === 'dim') out.dark += 0.06 * (1 - glow);
+    if (bolt > 0) out.dark -= 0.3 * bolt; // 번개가 치면 한순간 환하다
   }
   // 등대 빛 세기 배율(깜깜한 밤: 남은 불빛만큼)
   const beaconK = state => (stepInfo(state).id === 'dim' ? 0.28 + 0.72 * glow : 1);
@@ -70095,7 +74492,9 @@ function createStepFx({ ctx, camera, particles }) {
     }
     for (const piece of (state.stepRun && state.stepRun.pieces) || []) lighting.add(piece.x, piece.y - 10, 74, 0.85, '#ffe08a', 0.3);
     for (const fire of state.fires || []) lighting.add(fire.x, fire.y - 8, 58, 0.8 * sfFade(state, fire));
+    for (const tw of sfTwisters(state)) if (tw.on) lighting.add(tw.x, tw.y - 50, 120, 0.8, '#ffe6c0', 0.06);
   }
+  const sfTwisters = state => (!state.voyage && state.stepRun && state.stepRun.twisters) || [];
 
   // 남은 시간에 따라: 붙는 0.2초 · 꺼지는 0.6초
   const sfFade = (state, o) => clamp((o.until - state.t) / 0.6, 0, 1);
@@ -70105,7 +74504,101 @@ function createStepFx({ ctx, camera, particles }) {
     drawFires(state);
     drawPieces(state);
     drawStars(state);
+    drawTwisters(state);
     drawWind(state);
+    drawRain();
+  }
+
+  // 회오리바람: 지나갈 길(붉은 띠) → 흙먼지 깔때기. 길은 물결치고, 지나간 데는 지워진다
+  function drawTwisters(state) {
+    const list = sfTwisters(state);
+    if (!list.length) return;
+    const frames = twFrames();
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    for (const tw of list) {
+      const from = tw.on ? tw.s : 0;
+      const shown = tw.on ? 1 : clamp(1 - (tw.go - state.t) / 1.5, 0, 1);
+      const until = tw.on ? Math.min(tw.len, tw.s + 460) : tw.len * Math.min(1, shown * 1.9);
+      if (until - from < 12) continue;
+      const line = side => {
+        ctx.beginPath();
+        for (let s = from; s <= until; s += 18) {
+          twisterAt(tw, s, spotAt);
+          ctx.lineTo(spotAt.x - tw.dy * side, spotAt.y + tw.dx * side);
+        }
+      };
+      const edge = STEP_TWISTER.r + 6;
+      ctx.globalAlpha = tw.on ? 0.15 : 0.16 + 0.12 * shown;
+      ctx.strokeStyle = '#ff2f3c';
+      ctx.lineWidth = edge * 2;
+      line(0);
+      ctx.stroke();
+      ctx.globalAlpha = tw.on ? 0.55 : 0.5 + 0.4 * shown;
+      ctx.lineWidth = 1.8;
+      ctx.strokeStyle = '#ff5a5e';
+      line(-edge);
+      ctx.stroke();
+      line(edge);
+      ctx.stroke();
+      // 가는 쪽 갈매기
+      ctx.lineWidth = 3.4;
+      ctx.strokeStyle = '#ff8a86';
+      for (let s = from + 70 + ((clock * 120) % 110); s < until - 20; s += 110) {
+        twisterAt(tw, s, spotAt);
+        if (!isOnScreen(camera, spotAt.x, spotAt.y, 20)) continue;
+        ctx.beginPath();
+        ctx.moveTo(spotAt.x - tw.dx * 8 - tw.dy * 9, spotAt.y - tw.dy * 8 + tw.dx * 9);
+        ctx.lineTo(spotAt.x + tw.dx * 3, spotAt.y + tw.dy * 3);
+        ctx.lineTo(spotAt.x - tw.dx * 8 + tw.dy * 9, spotAt.y - tw.dy * 8 - tw.dx * 9);
+        ctx.stroke();
+      }
+    }
+    for (const tw of list) {
+      if (!tw.on || !isOnScreen(camera, tw.x, tw.y - 80, 130)) continue;
+      const grow = clamp(tw.s / 90, 0, 1) * clamp((tw.len - tw.s) / 90, 0, 1);
+      const r = STEP_TWISTER.r + 7;
+      ctx.globalAlpha = 0.5 * grow;
+      ctx.fillStyle = '#2a0d12';
+      ctx.beginPath();
+      ctx.ellipse(tw.x, tw.y, r * 1.5, r * 0.9, 0, 0, TAU);
+      ctx.fill();
+      ctx.globalAlpha = (0.8 + 0.2 * Math.sin(clock * 14)) * grow;
+      ctx.strokeStyle = '#ff3f46';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.ellipse(tw.x, tw.y, r, r * 0.66, 0, 0, TAU);
+      ctx.stroke();
+      ctx.globalAlpha = grow;
+      const k = 0.55 + 0.45 * grow;
+      const frame = frames[Math.floor(clock * 15 + tw.ph * 3) % TW_ART.frames];
+      ctx.drawImage(frame, tw.x - TW_ART.ox * k, tw.y + 4 - TW_ART.oy * k, TW_ART.w * k, TW_ART.h * k);
+      if (Math.random() < 0.34) particles.spawn({ kind: 'spark', x: tw.x + (Math.random() - 0.5) * 40, y: tw.y - Math.random() * 10, vx: tw.dx * 60 + (Math.random() - 0.5) * 120, vy: -30 - Math.random() * 90, life: 0.5, size: 2.4, color: '#d8bd8c', additive: false });
+    }
+    ctx.restore();
+  }
+  // 비: 빗줄기 한 장을 깔아 흘리고, 땅에는 튀는 물 고리
+  function drawRain() {
+    if (rain < 0.02) return;
+    ctx.save();
+    ctx.strokeStyle = '#d6e6f2';
+    ctx.lineWidth = 1.3;
+    for (const drop of drops) {
+      const r = drop.r * (0.35 + drop.t);
+      ctx.globalAlpha = 0.5 * rain * (1 - drop.t);
+      ctx.beginPath();
+      ctx.ellipse(drop.x, drop.y, r, r * 0.5, 0, 0, TAU);
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 0.62 * rain;
+    const tile = vqRain();
+    const ox = camera.x - ((clock * (228 + 120 * wind)) % VQ_RAIN);
+    const oy = camera.y + ((clock * 760) % VQ_RAIN);
+    const x0 = Math.floor((camera.x - camera.viewW / 2 - ox) / VQ_RAIN) * VQ_RAIN + ox;
+    const y0 = Math.floor((camera.y - camera.viewH / 2 - oy) / VQ_RAIN) * VQ_RAIN + oy;
+    for (let y = y0; y < camera.y + camera.viewH / 2; y += VQ_RAIN) for (let x = x0; x < camera.x + camera.viewW / 2; x += VQ_RAIN) ctx.drawImage(tile, x, y, VQ_RAIN, VQ_RAIN);
+    ctx.restore();
   }
 
   function drawScars() {
@@ -71801,6 +76294,7 @@ function createBossStage({ ctx, camera, particles }) {
 
 
 
+
 const TITLE_WORLD = NIGHTS.orchard.world; // 타이틀(마을)은 언제나 과수원
 const CAMERA_LIFT = 40; // 화면 가운데 = 발에서 이만큼 위(위쪽 HUD 몫을 뺀 싸움터의 가운데에 몸이 선다)
 const GHOST_ALPHA = 0.84; // 등대 · 나무 · 보스 뒤에 있거나 예고 안에 선 주인공. 0.6은 진화 무기가 여럿일 때 묻혔다
@@ -72266,6 +76760,7 @@ function createRenderer(canvas) {
   function handleEvent(event, state) {
     const p = particles;
     numbers.handle(event, state);
+    if (state) roster.act(event, state); // v0.39 주인공의 몸짓(뒤의 모듈이 사건을 삼키기 전에 본다)
     if (state && stageEvent(event, state)) return; // v0.27 보스 처치 · 등장
     if (stepFx.handle(event)) return; // v0.27 단계 규칙(돌풍 · 별똥별)
     if (state && seaBoss && seaBoss.handle(event, state)) return; // v0.35 바다의 보스
@@ -73595,7 +78090,7 @@ function createRenderer(canvas) {
   // 이펙트를 다 그린 뒤 같은 그림을 제 색으로 한 번 더 그린다. 적의 예고는 그 뒤에 그리므로 여전히 맨 위다.
   // 나무 · 집 · 등대 · 보스 뒤에 선 사람은 건너뛴다(앞으로 튀어나와 보이지 않게. 주인공은 drawPlayerGhost가 반투명으로 비춘다)
   const caravanCovers = [];
-  let sailZoom = 1; // 바다에서는 조금 넓게 본다(VOYAGE.zoom)
+  let sailZoom = 1; // 바다에서는 조금 넓게 보고, 배가 등대에서 멀리 나가면 둘이 함께 들게 더 물러난다(voyageHelm.seaZoom)
   function drawCaravanTop(state) {
     if (state.voyage) { // v0.38 갯마을: 내 배와 줄에 매단 함지박. 배는 언제나 등대 불빛 한가운데에 있어 다시 그리지 않으면 하얗게 묻힌다
       for (let i = 0; i < drawCount; i++) {
@@ -73965,11 +78460,32 @@ function createRenderer(canvas) {
     }
   }
 
+  // 바다에서 화면 밖에 모여 있는 사람들(가까운 셋까지): 몇 명인지 배지에 적는다. 등대를 비우고 다녀올지 스스로 고른다
+  const crowdSeen = new Map();
+  function seaCrowds(state) {
+    const { player, lost } = state;
+    const { home, room } = VOYAGE;
+    crowdSeen.clear();
+    for (const v of lost) {
+      if (!v.crowd || v.status === 'hiding') continue;
+      const at = crowdSeen.get(v.crowd);
+      if (at) { at.x += v.x; at.y += v.y; at.n += 1; } else crowdSeen.set(v.crowd, { look: 'folk', color: '#ffc860', x: v.x, y: v.y, n: 1 });
+    }
+    const list = [];
+    for (const at of crowdSeen.values()) {
+      at.x /= at.n;
+      at.y /= at.n;
+      if (at.n < 3 || Math.abs(at.x - home.x) > room.side + 260 || at.y > home.y + room.down || at.y < home.y - room.up - 420) continue; // 배가 닿지 못할 데는 가리키지 않는다
+      at.d = Math.hypot(at.x - player.x, at.y - player.y);
+      list.push(at);
+    }
+    return list.sort((a, b) => a.d - b.d).slice(0, 3);
+  }
   function drawIndicators(state, w, h) {
     const margin = 28;
     const top = 70;
     const lh = state.lighthouse;
-    const sea = Boolean(state.voyage); // v0.38 바다에서는 등대가 언제나 화면 안에 있고, 화면 밖으로 흘러간 것은 되돌아가 줍지 않는다: 보스만 가리킨다
+    const sea = Boolean(state.voyage); // 바다에서는 등대가 언제나 화면 안에 있다: 보스와 먼바다에 모여 있는 사람들을 가리킨다
     // 등대 화살표는 화면 밖이면 항상 보인다. 첫 맡기기 전(줄이 있을 때) 맥동하고,
     // v0.12: 등대가 충전됐고 맡기기 인원이 금빛 문턱(n) 이상이면 금빛으로 맥동한다(v0.11의 5명 기준 대체).
     const firstBankPending = state.stats.banks === 0 && state.line.length > 0;
@@ -73978,7 +78494,7 @@ function createRenderer(canvas) {
     const gnawed = bestiary.gnawCount() > 0 || raidOn(state); // v0.31 등대 습격은 예고부터
     // v0.28 진화할 준비가 되면 등대 화살표가 속성 색으로 뛰고 진화할 무기 그림이 붙는다
     const fuse = nextFuse(state);
-    const items = sea ? [] : [{ look: 'lamp', x: lh.x, y: lh.y - 40, color: gnawed ? '#ff6a4a' : fuse ? taColor(fuse.el) : goldReady || firstBankPending ? '#ffd27a' : '#7fe8d0', pulse: gnawed || Boolean(fuse) || goldReady || firstBankPending, gold: goldReady && !gnawed && !fuse, danger: gnawed, fuse }];
+    const items = sea ? seaCrowds(state) : [{ look: 'lamp', x: lh.x, y: lh.y - 40, color: gnawed ? '#ff6a4a' : fuse ? taColor(fuse.el) : goldReady || firstBankPending ? '#ffd27a' : '#7fe8d0', pulse: gnawed || Boolean(fuse) || goldReady || firstBankPending, gold: goldReady && !gnawed && !fuse, danger: gnawed, fuse }];
     const seen = new Set();
     if (!sea) for (const villager of state.lost) {
       if (villager.status === 'hiding' || villager.status === 'homing') continue;
@@ -74018,6 +78534,17 @@ function createRenderer(canvas) {
       }
       // v0.29 민무늬 점 · 화살 대신 그 모습이 든 배지(markerArt.js)
       bdDraw(ctx, item.look, item.color, x, y, Math.atan2(dy, dx), pulse * (item.dot && !item.named ? 0.84 : 1));
+      if (item.n) { // 몇 명
+        ctx.font = '800 13px Afterlight, "Noto Sans KR", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.lineWidth = 4;
+        ctx.lineJoin = 'round';
+        ctx.strokeStyle = '#150c1d';
+        ctx.strokeText(`${item.n}명`, x, y + 19);
+        ctx.fillStyle = '#ffe9a8';
+        ctx.fillText(`${item.n}명`, x, y + 19);
+      }
       if (item.fuse && !item.danger) {
         const d = Math.hypot(dx, dy) || 1;
         const s = 40 * (1 + 0.08 * Math.sin(clock * 8));
@@ -74125,8 +78652,9 @@ function createRenderer(canvas) {
     const calmDawn = prefersReduced || shakeOff || Boolean(options.reduceMotion);
     const dawnShot = night && dawnScene.active() ? dawnScene.shot(state.player, clock, cssHeight, camera.baseZoom, calmDawn) : null;
     const atSea = night && Boolean(state.voyage); // 바다에서는 멀리 본다: 배가 크고, 앞에서 오는 배를 먼저 봐야 한다
-    sailZoom += ((atSea ? VOYAGE.zoom : 1) - sailZoom) * Math.min(1, dt * 2.2);
-    zoomCamera(camera, night ? Math.max(0.78, cine.fight * cine.zoom * (dawnShot ? dawnShot.zoom : 1) * sailZoom) : 1);
+    const seaK = atSea ? (dawnShot || state.phase === 'dawn' ? VOYAGE.zoom : seaZoom(camera.baseW / 2, camera.baseH / 2, VOYAGE.fit.hud / camera.baseZoom, state.player.x - VOYAGE.home.x, state.player.y - VOYAGE.home.y)) : 1;
+    sailZoom += (seaK - sailZoom) * Math.min(1, dt * VOYAGE.cam.ease);
+    zoomCamera(camera, night ? Math.max(Math.min(0.78, sailZoom), cine.fight * cine.zoom * (dawnShot ? dawnShot.zoom : 1) * sailZoom) : 1);
     // 깬 순간 다가가는 동안에는 사람을 그 배율로 다시 굽는다(키운 그림은 흐리다). 다음 판이 시작되면 되돌린다
     if (Boolean(dawnShot) !== dawnSharp) {
       dawnSharp = Boolean(dawnShot);
@@ -74602,6 +79130,7 @@ function createQuality(limit, Q = QUALITY) {
 const VA_SAME = ['beamCatch', 'voyDry', 'voyLatch', 'voyKnock', 'voyCling', 'voySharkAim', 'voyFlinch', 'voySharkDash', 'voySharkBite', 'voyPuff', 'voyBurst', 'voyZap', 'voySpit', 'voyInk', 'voySwallow',
   'voyFreed', 'voyRise', 'voyChomp', 'voyPop', 'voySchool', 'voySiege', 'voyLure', 'turtleGrow', 'voyPart', 'voyLeg', 'voyFront', 'voyFork', 'voyTurn', 'voyWhirl', 'voyCrumble', 'voySurge', 'voyDive', 'voyFire',
   'voyCannon', 'voyShellHit', 'voyRocket', 'voyRocketHit', 'voyThorn', 'voyFlame', 'voyDrum', 'voyBombs', 'voyBombHit',
+  'voyWaveWarn', 'voyWaveGo', 'voyPodAim', 'voyPodGo', 'voyUnmask',
   'voyGripAim', 'voyWrapAim', 'voyLungeAim', 'voyLunge', 'voyBossBite', 'voyBossPart', 'voyBossCut', 'voyBossDown'];
 const VOYAGE_CUES = Object.freeze(Object.fromEntries(VA_SAME.map(name => [name, name])));
 
@@ -74711,6 +79240,8 @@ function voyageSounds(kit) {
       const pan = sidePan(detail, listenerX) * 0.6;
       if (kind === 'crab') { stone(0, 0.09, 0.05, pan, 1); stone(0.11, 0.11, 0.12, pan, 1); return; }
       if (kind === 'eel') { stone(0, 0.09, 0.2, pan, 1); clack(0.01, 0.06, 1.5, pan, 1); return; }
+      if (kind === 'marlin') { stone(0, 0.11, 0.3, pan, 1); clack(0, 0.07, 1.25, pan, 1); return; }
+      if (kind === 'lurker') { stone(0, 0.1, 0.22, pan, 1); clack(0.01, 0.06, 1.1, pan, 1); return; }
       stone(0, kind === 'angler' ? 0.22 : 0.19, 0.62, pan, 2);
       thump(104, 40, 0.24, 0.32, 0, 2);
       if (kind === 'angler') clack(0.01, 0.12, 0.6, pan, 2);
@@ -74899,6 +79430,45 @@ function voyageSounds(kit) {
       if (!canPlay('voyBombHit', 80)) return;
       blast(0, 0.45, sidePan(detail, listenerX) * 0.8, 2);
     },
+    // ── 단계마다 하나씩(voyageNight.js) ──
+    voyWaveWarn: detail => { // 큰 파도가 온다: 먼바다가 낮게 울고 물이 빠진다
+      if (!canPlay('voyWaveWarn', 2500)) return;
+      const dur = Math.max(0.8, Math.min(2.4, Number(detail?.dur) || 1.7));
+      hiss({ dur, vol: 0.13, type: 'bandpass', freq: 190, to: 720, q: 0.8, attack: dur * 0.9, pri: 3 });
+      growl(0, 62, 118, dur, 0.06, 700, 0, 3);
+      boatHorn(0.06, { dur: 0.9, vol: 0.05, pan: 0, echo: true, pri: 3 });
+    },
+    voyWaveGo: () => { // 물벽이 내려온다: 콰아아. 다 지나갈 때까지 낮게 깔린다
+      if (!canPlay('voyWaveGo', 2500)) return;
+      hiss({ dur: 2.6, vol: 0.2, type: 'lowpass', freq: 2600, to: 420, q: 0.5, attack: 0.28, wobble: { rate: 3.1, depth: 260 }, pri: 3 });
+      hiss({ dur: 1.5, vol: 0.09, type: 'bandpass', freq: 3400, to: 1300, q: 0.6, attack: 0.2, delay: 0.08, pri: 2 });
+      growl(0, 120, 52, 1.9, 0.11, 1500, 0, 3);
+    },
+    voyPodAim: (detail, listenerX) => { // 청새치 떼의 붉은 길: 물을 가르는 지느러미가 가까워진다
+      if (!canPlay('voyPodAim', 260)) return;
+      const pan = sidePan(detail, listenerX);
+      const dur = Math.max(0.5, Math.min(1.5, Number(detail?.dur) || 1.1));
+      hiss({ dur, vol: 0.09, type: 'bandpass', freq: 900, to: 3200, q: 1.5, attack: dur * 0.85, trem: { rate: 19, depth: 0.55 }, pan, pri: 2 });
+      [0, 0.16, 0.32].forEach((d, i) => tone({ freq: noteHz(-5 + i * 3), type: 'triangle', dur: 0.14, vol: 0.05, attack: 0.002, delay: d, pan, pri: 2 }));
+    },
+    voyPodGo: (detail, listenerX) => { // 줄지어 튀어나온다
+      if (!canPlay('voyPodGo', 240)) return;
+      const pan = sidePan(detail, listenerX);
+      hiss({ dur: 0.9, vol: 0.14, type: 'bandpass', freq: 2600, to: 700, q: 0.7, attack: 0.02, pan, panTo: -pan, pri: 2 });
+      [0, 0.13, 0.26, 0.39].forEach(d => { slosh(d, 0.24, 0.07, pan * (1 - d * 2), 1); });
+    },
+    voyUnmask: (detail, listenerX) => { // 사람인 척하던 것이 드러난다. 불빛에 들켰으면 기가 꺾인 소리, 덥석 물 때는 이를 부딪는 소리
+      if (!canPlay('voyUnmask', 160)) return;
+      const pan = sidePan(detail, listenerX);
+      if (detail?.lit) {
+        tone({ freq: 760, to: 210, type: 'triangle', dur: 0.3, vol: 0.09, attack: 0.002, vib: { rate: 24, depth: 30 }, pan, pri: 2 });
+        hiss({ dur: 0.24, vol: 0.05, type: 'highpass', freq: 4200, to: 2400, attack: 0.004, trem: { rate: 40, depth: 0.6 }, pan, pri: 1 });
+        return;
+      }
+      tone({ freq: 150, to: 420, type: 'sawtooth', dur: 0.34, vol: 0.07, attack: 0.03, filter: { freq: 700, to: 2200 }, pan, pri: 3 });
+      slosh(0, 0.4, 0.13, pan, 2);
+      clack(0.5, 0.15, 0.85, pan, 3);
+    },
     // ── 길 ──
     voyLeg: detail => {
       if (!canPlay('voyLeg', 1500)) return;
@@ -75031,6 +79601,142 @@ function voyageSounds(kit) {
   };
 }
 
+// ── src/audio/newArmsSound.js ──
+// v0.39 새 무기 소리(움직임 core/newTools.js · rigTools.js). 재료(쇠 · 돌 · 전기 · 터짐)는 armorySound.js의 것을 받아 쓴다.
+// 피오는 잇달아 쏘는 총소리, 다올은 쇠가 맞물리는 소리, 도담은 나무와 태엽이 철컥거리는 기계 소리: 귀로도 셋이 갈린다.
+function newArmsSounds({ tone, hiss, thump, vary, noteHz, snap, smack, boom, clang, swish, zap, rubble }) {
+  // 나무 기계가 철컥
+  const clack = (vol, pan, delay = 0, pri = 0) => {
+    hiss({ dur: 0.05, hold: 0.008, vol, type: 'bandpass', freq: vary(1500, 0.12), q: 1.6, attack: 0.001, delay, pan, pri });
+    tone({ freq: vary(330, 0.08), to: 170, type: 'square', dur: 0.06, vol: vol * 0.24, attack: 0.001, filter: { freq: 1400 }, delay, pan, pri });
+  };
+  // 시위가 튕긴다
+  const twang = (from, vol, dur, pan, pri = 0) => tone({ freq: vary(from, 0.03), to: from * 0.42, type: 'sawtooth', dur, vol, attack: 0.001, filter: { type: 'bandpass', freq: 1500, to: 700, q: 1.6 }, vib: { rate: 34, depth: from * 0.05 }, pan, pri });
+  return {
+    start: {
+      nVortex: pan => { // 탄막: 드르르르
+        for (let i = 0; i < 12; i++) hiss({ dur: 0.04, hold: 0.006, vol: 0.15, type: 'bandpass', freq: vary(1900, 0.1), q: 1.1, attack: 0.001, delay: i * 0.075, pan: pan + (i % 2 ? 0.25 : -0.25), pri: 0 });
+        tone({ freq: 220, to: 520, type: 'sawtooth', dur: 0.95, vol: 0.03, attack: 0.1, filter: { type: 'bandpass', freq: 1500, q: 1.2 }, vib: { rate: 19, depth: 30 }, pan, pri: 1 });
+      },
+      nSun: pan => { // 일식: 소리가 가라앉으며 어두워진다
+        for (const [from, to] of [[330, 110], [262, 87]]) tone({ freq: from, to, type: 'triangle', dur: 1.3, vol: 0.05, attack: 0.2, vib: { rate: 5, depth: 6 }, pan, pri: 1 });
+        hiss({ dur: 1.1, vol: 0.05, type: 'bandpass', freq: 2600, to: 420, q: 1, attack: 0.3, pan, pri: 0 });
+      },
+      nCarpet: pan => { // 피유우웅
+        for (const d of [0, 0.1]) tone({ freq: 2100 - d * 2200, to: 480, type: 'sine', dur: 0.52, vol: 0.03, attack: 0.06, delay: d, pan: -pan + d * 2, pri: 1 });
+        hiss({ dur: 0.6, vol: 0.06, type: 'bandpass', freq: 3000, to: 620, q: 0.9, attack: 0.3, pan, pri: 0 });
+      },
+      nShear: pan => { // 큰 날이 벌어진다
+        swish(480, 4400, 0.13, 0.42, pan, 0, 1);
+        clang(1380, 0.026, 0.6, pan, 0.06, 1);
+      },
+      nBow: pan => { // 시위를 당긴다: 끼이익
+        tone({ freq: 150, to: 310, type: 'sawtooth', dur: 0.5, vol: 0.036, attack: 0.1, filter: { type: 'bandpass', freq: 800, to: 1700, q: 2.2 }, trem: { rate: 26, depth: 0.7 }, pan, pri: 1 });
+        tone({ freq: 392, to: 1175, type: 'sine', dur: 0.5, vol: 0.022, attack: 0.42, pan, pri: 0 });
+      },
+      nJail: pan => { // 기둥이 잇달아 박힌다
+        for (let i = 0; i < 6; i++) { clang(vary(980 - i * 46, 0.02), 0.02, 0.3, pan + (i % 2 ? 0.3 : -0.3), i * 0.05); smack(0.24, pan, i * 0.05, 0); }
+      },
+      nWall: pan => { // 성벽이 솟는다
+        hiss({ dur: 0.42, vol: 0.2, type: 'lowpass', freq: 480, to: 1300, attack: 0.05, trem: { rate: 21, depth: 0.5 }, pan, pri: 1 });
+        for (const d of [0, 0.09, 0.18]) clack(0.16, pan, d);
+      },
+      nPot: pan => { // 보글보글 솟는다
+        hiss({ dur: 0.4, vol: 0.14, type: 'lowpass', freq: 260, to: 900, attack: 0.2, pan, pri: 1 });
+        for (let i = 0; i < 5; i++) tone({ freq: vary(260, 0.2), to: 620, type: 'sine', dur: 0.07, vol: 0.035, delay: i * 0.07, pan: pan + (i % 2 ? 0.2 : -0.2), pri: 0 });
+      },
+      nBeams: pan => { // 빛이 차올라 사방으로 뻗는다
+        tone({ freq: 262, to: 1047, type: 'triangle', dur: 0.26, vol: 0.036, attack: 0.22, pan, pri: 1 });
+        for (const semi of [0, 7, 12]) tone({ freq: noteHz(semi), type: 'sawtooth', dur: 1.5, vol: 0.013, attack: 0.05, hold: 0.9, delay: 0.24, filter: { freq: 2200 }, vib: { rate: 6, depth: 5 }, pan, pri: 1 });
+      },
+    },
+    hit: {
+      nSnip: pan => { // 싹둑
+        for (const d of [0, 0.03]) clang(3000 + d * 9000, 0.017, 0.14, pan, d);
+        swish(2600, 900, 0.16, 0.08, pan);
+        smack(0.5, pan, 0.02, 0);
+      },
+      nBolt: pan => { // 퍽: 굵은 화살이 꽂힌다
+        smack(0.55, pan, 0, 0);
+        tone({ freq: vary(420, 0.06), to: 130, type: 'triangle', dur: 0.1, vol: 0.1, attack: 0.001, pan, pri: 0 });
+      },
+      nLob: pan => boom(0.7, pan, 0, 0),
+      nBit: pan => {
+        tone({ freq: vary(540, 0.1), to: 170, type: 'triangle', dur: 0.07, vol: 0.09, attack: 0.001, pan, pri: 0 });
+        hiss({ dur: 0.09, vol: 0.1, type: 'bandpass', freq: 1600, to: 600, q: 0.7, attack: 0.001, pan, pri: 0 });
+      },
+      nSun: (pan, detail) => {
+        if (detail.last) {
+          boom(1.5, pan);
+          [0, 7, 12, 19].forEach((semi, i) => tone({ freq: noteHz(semi), type: 'triangle', dur: 0.8, vol: 0.024, attack: 0.002, delay: 0.03 + i * 0.03, pan, pri: 0 }));
+        } else { // 고리가 조일 때마다 한 음씩 오른다
+          const step = Number(detail.ring) || 1;
+          tone({ freq: noteHz(step * 3), to: noteHz(step * 3 + 7), type: 'triangle', dur: 0.2, vol: 0.06, attack: 0.004, pan, pri: 0 });
+          smack(0.4, pan, 0, 0);
+        }
+      },
+      nCarpet: (pan, detail) => boom(0.85 + 0.05 * Math.min(4, Number(detail.n) || 0), pan),
+      nShear: pan => { // 철커덕, 쾅
+        clang(1720, 0.05, 0.7, pan, 0, 1);
+        swish(4600, 700, 0.3, 0.16, pan, 0, 1);
+        boom(1.25, pan, 0.03);
+      },
+      nRock: pan => { // 바위: 쿵, 와르르
+        thump(vary(116, 0.05), 36, 0.2, 0.32, 0, 1);
+        smack(0.72, pan);
+        rubble(0.09, pan);
+      },
+      nBow: pan => { // 퉁, 쐐액
+        twang(620, 0.1, 0.32, pan, 1);
+        swish(5200, 900, 0.3, 0.3, pan, 0, 1);
+        boom(1.2, pan, 0.04);
+      },
+      nJail: (pan, detail) => {
+        if (detail.last) { boom(1.3, pan); zap(0.16, pan, 0, 1); } else { clang(740, 0.034, 0.5, pan, 0, 1); zap(0.1, pan, 0.04); }
+      },
+      nWall: (pan, detail) => {
+        if (detail.last) { // 창이 한꺼번에 나간다
+          for (const d of [0, 0.03, 0.06]) clang(2100 + d * 6000, 0.02, 0.3, pan, d, 1);
+          swish(1200, 4800, 0.24, 0.16, pan, 0, 1);
+          boom(1, pan, 0.03);
+        } else { smack(0.6, pan); rubble(0.07, pan); }
+      },
+      nPot: (pan, detail) => {
+        if (detail.last) boom(1.35, pan);
+        else { boom(0.8, pan); hiss({ dur: 1.5, vol: 0.13, type: 'lowpass', freq: 620, to: 1700, attack: 0.1, trem: { rate: 17, depth: 0.4 }, pan, pri: 0 }); }
+      },
+      nBlob: pan => {
+        tone({ freq: vary(460, 0.08), to: 110, type: 'triangle', dur: 0.11, vol: 0.1, attack: 0.001, pan, pri: 0 });
+        hiss({ dur: 0.14, vol: 0.12, type: 'bandpass', freq: 1200, to: 460, q: 0.6, attack: 0.002, pan, pri: 0 });
+      },
+      nBeams: pan => {
+        boom(1.3, pan);
+        [12, 19, 24].forEach((semi, i) => tone({ freq: noteHz(semi), type: 'triangle', dur: 0.7, vol: 0.026, attack: 0.002, delay: 0.02 + i * 0.03, pan, pri: 0 }));
+      },
+    },
+    gap: { nBit: 70, nBlob: 90, nBolt: 90, nCarpet: 70, nSun: 200, nRock: 130 },
+    cast: {
+      gatling: pan => { // 두두두두
+        for (let i = 0; i < 7; i++) { hiss({ dur: 0.035, hold: 0.006, vol: 0.15, type: 'bandpass', freq: vary(1700, 0.1), q: 0.9, attack: 0.001, delay: i * 0.052, pan, pri: 0 }); tone({ freq: vary(300, 0.06), to: 130, type: 'triangle', dur: 0.04, vol: 0.05, attack: 0.001, delay: i * 0.052, pan, pri: 0 }); }
+      },
+      ringshot: pan => { // 퐁, 차르르
+        tone({ freq: vary(noteHz(12), 0.02), to: noteHz(7), type: 'triangle', dur: 0.12, vol: 0.075, attack: 0.001, pan, pri: 0 });
+        hiss({ dur: 0.2, vol: 0.07, type: 'bandpass', freq: 1300, to: 3600, q: 1, attack: 0.01, trem: { rate: 40, depth: 0.5 }, pan, pri: 0 });
+      },
+      grenade: pan => { // 퉁
+        tone({ freq: vary(360, 0.05), to: 150, type: 'triangle', dur: 0.12, vol: 0.13, attack: 0.001, pan, pri: 0 });
+        hiss({ dur: 0.1, vol: 0.08, type: 'lowpass', freq: 1500, to: 400, attack: 0.002, pan, pri: 0 });
+      },
+    },
+    rig: { // 설치물이 저마다 쏠 때
+      set: pan => { clack(0.17, pan); clack(0.12, pan, 0.07); thump(vary(150, 0.06), 70, 0.08, 0.14, 0, 0); },
+      anvil: pan => { clack(0.14, pan); swish(380, 1500, 0.1, 0.2, pan, 0.03); },
+      ballista: pan => { twang(480, 0.06, 0.18, pan); swish(3600, 1500, 0.1, 0.1, pan); },
+      pylon: pan => zap(0.09, pan),
+    },
+  };
+}
+
 // ── src/audio/armorySound.js ──
 // v0.36 무기 소리: 기본 무기 · 진화 · 속성 · ★5 필살 (오너 테스트 #13 "무기진화해도 멋도없고")
 // 새 무기는 "겨누기 → 한 방 → 뒤끝"으로 때린다. 소리도 그 셋이다.
@@ -75039,6 +79745,8 @@ function voyageSounds(kit) {
 //   뒤끝: 무기마다 재료가 다르다(쇠 · 물 · 돌 · 불 · 유리)
 // 무기가 넷이라 소리가 겹친다: 자주 나는 것(기본 무기 · 속성)은 짧고 작게(pri 0), 진화의 큰 한 방은 pri 1, 필살만 2.
 // audio.js가 합성 기본기를 넘겨주고, 돌려받은 표를 SOUNDS에 펼친다
+
+
 function armorySounds({ tone, hiss, thump, vary, noteHz, penta, plip, canPlay, sidePan, duck, clock }) {
   const side = (detail, listenerX, k = 0.6) => sidePan(detail, listenerX) * k;
   // ── 재료 ──
@@ -75084,8 +79792,11 @@ function armorySounds({ tone, hiss, thump, vary, noteHz, penta, plip, canPlay, s
     return rec[0];
   };
 
+  const fresh = newArmsSounds({ tone, hiss, thump, vary, noteHz, snap, smack, boom, clang, swish, zap, rubble }); // v0.39 새 무기
+
   // ── 진화한 무기가 겨눈다 ──
   const START = {
+    ...fresh.start,
     cut: pan => { // 스르릉
       swish(700, 5200, 0.08, 0.36, pan);
       clang(2640, 0.02, 0.5, pan, 0.04);
@@ -75170,6 +79881,7 @@ function armorySounds({ tone, hiss, thump, vary, noteHz, penta, plip, canPlay, s
 
   // ── 맞는 순간 ──
   const HIT = {
+    ...fresh.hit,
     cut: (pan, detail) => {
       if (!detail.second) { // 베는 순간은 높고 짧게, 다 멈춘 뒤에 터진다
         snap(0.13, pan);
@@ -75270,12 +79982,6 @@ function armorySounds({ tone, hiss, thump, vary, noteHz, penta, plip, canPlay, s
       tone({ freq: vary(520, 0.08), to: 150, type: 'triangle', dur: 0.09, vol: 0.09, attack: 0.001, pan, pri: 0 });
       hiss({ dur: 0.16, vol: 0.09, type: 'bandpass', freq: 700, to: 2200, q: 0.9, attack: 0.02, pan, pri: 0 });
     },
-    anvil: pan => { // 바위: 쿵, 와르르
-      snap(0.08, pan);
-      thump(vary(112, 0.05), 36, 0.22, 0.34, 0, 1);
-      smack(0.8, pan);
-      rubble(0.1, pan);
-    },
     house: (pan, detail) => { // 태산: 두 번째는 땅이 울린다
       if (detail.second) hiss({ dur: 0.8, vol: 0.22, type: 'lowpass', freq: 1000, to: 120, attack: 0.01, trem: { rate: 13, depth: 0.5 }, pan, pri: 0 });
       else {
@@ -75309,17 +80015,14 @@ function armorySounds({ tone, hiss, thump, vary, noteHz, penta, plip, canPlay, s
     },
   };
   // 같은 소리가 겹쳐 뭉개지지 않게 종류마다 쉬는 시간(ms). 작은 것이 잇달아 떨어지는 것만 짧다
-  const HIT_GAP = { lava: 90, arrow: 70, drop: 60, post: 110, feather: 90, claw: 120, tide: 240, storm: 260 };
+  const HIT_GAP = { lava: 90, arrow: 70, drop: 60, post: 110, feather: 90, claw: 120, tide: 240, storm: 260, ...fresh.gap };
 
   // ── 기본 무기가 나갈 때 ──
   const THROW = {
+    ...fresh.cast,
     spray: pan => { // 파동: 슈웅
       hiss({ dur: 0.34, vol: 0.17, type: 'bandpass', freq: 380, to: 1700, q: 0.8, attack: 0.06, pan, pri: 0 });
       tone({ freq: 150, to: 74, type: 'sine', dur: 0.26, vol: 0.06, attack: 0.01, pan, pri: 0 });
-    },
-    top: pan => { // 톱날이 돈다
-      tone({ freq: 210, to: 330, type: 'sawtooth', dur: 0.3, vol: 0.034, attack: 0.05, filter: { type: 'bandpass', freq: 2400, q: 2 }, vib: { rate: 40, depth: 18 }, pan, pri: 0 });
-      clang(2900, 0.007, 0.25, pan);
     },
     boomerang: pan => hiss({ dur: 0.3, vol: 0.08, type: 'highpass', freq: 2600, to: 4200, attack: 0.03, trem: { rate: 24, depth: 0.85 }, pan, pri: 0 }),
     hoop: pan => { // 칼바퀴가 구른다
@@ -75371,6 +80074,13 @@ function armorySounds({ tone, hiss, thump, vary, noteHz, penta, plip, canPlay, s
       const id = THROW[detail?.id] ? detail.id : 'boomerang';
       if (!canPlay(`toolThrow:${id}`, id === 'spray' ? 420 : 300)) return;
       THROW[id](side(detail, listenerX, 0.4));
+    },
+    rigSet: (detail, listenerX) => { // 설치물이 펼쳐진다: 철컥
+      if (canPlay('rigSet', 160)) fresh.rig.set(side(detail, listenerX));
+    },
+    rigShot: (detail, listenerX) => {
+      const shot = fresh.rig[detail?.id];
+      if (shot && detail.id !== 'set' && canPlay(`rigShot:${detail.id}`, detail.id === 'pylon' ? 260 : 150)) shot(side(detail, listenerX));
     },
     toolPop: (detail, listenerX) => { // 중력구: 훅 빨아들였다가 쿵
       if (!canPlay('toolPop', 130)) return;
@@ -77963,6 +82673,17 @@ function createAudio(options = {}) {
       hiss({ dur, vol: 0.13, type: 'bandpass', freq: 700, to: 460, q: 0.8, attack: 0.5, pan: from, panTo: -from, wobble: { rate: 0.9, depth: 260 }, pri: 2 });
       hiss({ dur: dur * 0.8, vol: 0.045, type: 'highpass', freq: 2600, delay: 0.2, attack: 0.9, pan: from, panTo: -from, pri: 1 });
     },
+    // v0.39 회오리바람: 붉은 길이 뜨면 낮게 휘감기는 소리가 차오르고, 지나가는 동안 좌우로 돈다
+    twisterAim: (detail, listenerX) => {
+      if (!canPlay('twisterAim', 800)) return;
+      const dur = Math.max(0.6, Math.min(2, Number(detail?.dur) || 1.5));
+      tone({ freq: 190, to: 470, type: 'sawtooth', dur, vol: 0.035, attack: dur * 0.8, vib: { rate: 7, depth: 34 }, filter: { type: 'bandpass', freq: 500, to: 1300, q: 2.4 }, pan: sidePan(detail, listenerX), pri: 2 });
+    },
+    twisterGo: (detail, listenerX) => {
+      if (!canPlay('twisterGo', 1500)) return;
+      hiss({ dur: 3.4, vol: 0.12, type: 'bandpass', freq: 420, to: 760, q: 1.5, attack: 0.3, spin: { rate: 2.2, depth: 0.7 }, wobble: { rate: 5.2, depth: 190 }, pan: sidePan(detail, listenerX), pri: 2 });
+      tone({ freq: 96, to: 132, type: 'sawtooth', dur: 2.6, vol: 0.05, attack: 0.3, vib: { rate: 5.2, depth: 14 }, filter: { freq: 620, to: 380 }, pri: 2 });
+    },
     starFall: (detail, listenerX) => {
       if (!canPlay('starFall', 260)) return;
       const lead = Math.max(0, (Number(detail?.dur) || 1.4) - 0.95);
@@ -80133,6 +84854,8 @@ const SOUND = {
   emberSwirl: 'emberSwirl',
   windWarn: 'windWarn',
   windStart: 'windBlow',
+  twisterAim: 'twisterAim',
+  twisterGo: 'twisterGo',
   starFall: 'starFall',
   starHit: 'starHit',
   // v0.32 단계마다 나오는 몹(core/stepPacks.js · stepMobs.js) · 떨어진 별 · 달라진 보스(core/stepBoss.js)
@@ -80187,6 +84910,8 @@ const SOUND = {
   toolMine: 'mineBoom',
   toolThrow: 'toolThrow',
   toolPop: 'toolPop',
+  rigSet: 'rigSet', // v0.39 도담의 설치물(core/rigTools.js). rigGone은 소리가 없다
+  rigShot: 'rigShot',
   castStart: 'castStart', // 겨누는 소리와 맞는 소리. 종류(kind)마다 다르다
   castHit: 'castHit',
   elZap: 'elZap',
@@ -80720,13 +85445,13 @@ function uvPartHead(from, name) {
   return { title: from === 'turtle' ? `${name} 완성!` : `${GROWTH_COPY.enemies[from] || '보스'} 처치!`, sub: '거북에 달 장비를 하나 고르세요' };
 }
 
-// ── 단계마다 바다에서 달라지는 것(config STAGE_STEPS의 rule · penalty 자리) ──
+// ── 단계마다 바다에서 달라지는 것(config STAGE_STEPS의 rule · penalty · mob 자리) ──
 const UV_STEPS = Object.freeze({
-  1: Object.freeze({ rule: '', penalty: '' }),
-  2: Object.freeze({ rule: '돌풍이 불면 적이 빨라집니다', penalty: '바람이 부는 동안 등대 불빛이 가늘어집니다' }),
-  3: Object.freeze({ rule: '떨어지는 별에 적도 다칩니다', penalty: '별똥별에 맞으면 하트를 잃습니다' }),
-  4: Object.freeze({ rule: '불빛이 닿는 곳만 보입니다', penalty: '등대 체력이 계속 줄어듭니다' }),
-  5: Object.freeze({ rule: '보스가 처음부터 분노한 상태입니다', penalty: '돌풍과 별똥별, 어둠이 함께 옵니다. 등대에서 하트가 회복되지 않습니다' }),
+  1: Object.freeze({ rule: '', penalty: '', mob: null }),
+  2: Object.freeze({ rule: '떼 지어 붉은 길을 따라 바다를 가로지릅니다', penalty: '큰 파도가 바다를 휩쓸고 지나갑니다', mob: 'marlin' }),
+  3: Object.freeze({ rule: '물고기가 떨어진 별을 먹으면 별복어가 됩니다', penalty: '별똥별에 맞으면 하트를 잃습니다', mob: 'nova' }),
+  4: Object.freeze({ rule: '물에 빠진 사람인 척합니다. 불빛을 비추면 드러납니다', penalty: '불빛 밖은 캄캄하고, 등대 체력이 줄어듭니다', mob: 'lurker' }),
+  5: Object.freeze({ rule: '보스가 처음부터 분노한 상태입니다', penalty: '폭풍우와 별똥별, 어둠이 차례로 옵니다. 등대에서 하트가 회복되지 않습니다', mob: null }),
 });
 const uvStep = n => UV_STEPS[n] || UV_STEPS[1];
 // 시작 화면의 "특징" 칸 · 처음 가는 날의 소개 카드
@@ -80746,7 +85471,11 @@ const UV_DEFEAT = Object.freeze({
   eel: '바다뱀은 굽이치며 빠르게 다가옵니다. 가까이 오기 전에 잡으세요.',
   hermit: '소라게는 느리지만 단단합니다. 멀리서부터 때리세요.',
   angler: '초롱아귀는 물기 전에 붉은 원을 보입니다.',
-  chomp: '초롱아귀는 물기 전에 붉은 원을 보입니다.',
+  chomp: '아귀는 물기 전에 붉은 원을 보입니다.',
+  bigWave: '큰 파도는 하얀 물길로 지나가거나 거북 뒤에 숨어서 피하세요.',
+  marlin: '청새치 떼는 붉은 길을 따라 지나갑니다. 길 밖으로 나가세요.',
+  nova: '별복어는 부풀면 크게 터집니다. 등대에 닿기 전에 잡으세요.',
+  lurker: '꼬마아귀는 물에 빠진 사람인 척합니다. 등대 불빛을 비추면 드러납니다.',
   whirl: '소용돌이 한가운데에 들어가면 하트를 잃습니다.',
   surge: '큰 물결에는 끊긴 곳이 하나 있습니다. 거북 뒤에 숨어도 됩니다.',
   bolt: '벼락은 붉은 원 안에 떨어집니다. 멈추지 마세요.',
@@ -80823,7 +85552,7 @@ const nightBlank = () => ({ runs: 0, clears: 0, goldBest: 0, maxK: 0, lastEvent:
 // v0.21: 2·3막 새 적(밤거미·새끼 거미·도깨비불·멧돼지·왕거미, 이름은 GROWTH_COPY.enemies)을 끝에 더한다(옛 칸 순서는 그대로).
 const FOUND_MONSTERS = Object.freeze(['moth', 'biter', 'lump', 'gnawer', 'burr', 'apple', 'worm', 'owl', 'elite', 'kingBurr', 'beetle', 'spider', 'spiderling', 'wisp', 'boar', 'queenSpider', 'hopper', 'starbug', 'bat', // v0.32 단계마다 나오는 몹(거미 알은 왕거미의 것이라 칸이 없다)
   // v0.38 갯마을의 바다: 해적의 배들(v0.35)은 없어지고 등대로 몰려드는 바다의 것들이 산다
-  'fish', 'crab', 'star', 'shark', 'puffer', 'jelly', 'octo', 'eel', 'hermit', 'angler', 'kingCrab', 'kingOcto', 'imugi']);
+  'fish', 'crab', 'star', 'shark', 'puffer', 'jelly', 'octo', 'eel', 'hermit', 'angler', 'marlin', 'nova', 'lurker', 'kingCrab', 'kingOcto', 'imugi']);
 // 도감 몬스터 칸의 묶음: 마을마다 하나, 끝에 어느 마을에나 나오는 것(대장 · 단계 몹). 길(ROAD)에 없는 마을은 보이지도 세지도 않는다
 const MONSTERS_ANY = ['elite', 'hopper', 'starbug', 'bat'];
 const MONSTERS_SHORE = FOUND_MONSTERS.slice(FOUND_MONSTERS.indexOf('fish'));
@@ -80941,7 +85670,7 @@ function saveMetaNormalize(raw, profile) {
 }
 
 // v0.36 대장간에서 산 무기(arms). 옛 저장에는 이 칸이 없다: 그때 쓰던 무기(깬 단계 · 무기 상자 · 캐릭터 무기)는 모두 산 것으로 잇는다. 뺏지 않는다
-const SAVE_OLD_STEP = Object.freeze({ hoop: 1, flail: 1, bubble: 2, meteor: 3 }); // v0.35까지 이 단계를 깨면 열리던 무기. 나머지는 처음부터 나왔다
+const SAVE_OLD_STEP = Object.freeze({ hoop: 1, flail: 1, bubble: 2, meteor: 3, ringshot: 99, flamer: 99, lamp: 99 }); // v0.35까지 이 단계를 깨면 열리던 무기. 나머지는 처음부터 나왔다(99 = v0.39에 새로 생긴 무기)
 function saveArms(m, profile, pool) {
   if (m && Array.isArray(m.arms)) return KIT_SALE.filter(id => m.arms.includes(id));
   if (!(Number(profile?.runs) > 0)) return [];
@@ -81262,6 +85991,7 @@ const DEFEAT_HINT = {
   charge: '장수풍뎅이는 석등에 부딪히면 기절합니다.',
   leap: '보스가 뛰어오르면 멈추지 말고 달리세요.',
   skyStar: '별똥별은 빨간 원 안에 떨어집니다.', // v0.27 3단계 별똥별 밤
+  twister: '회오리바람은 붉은 길을 따라 지나갑니다. 길 밖으로 나가세요.', // v0.39 2단계 폭풍우 치는 밤
   lighthouse: '등대벌레가 등대를 갉아먹었습니다. 보이면 먼저 잡으세요.',
   // v0.26 나방 떼(오너 테스트 #6에서 쓰러진 까닭): 등대 불길(flare.js)로 이어 준다
   moth: '나방이 많으면 등대로 끌고 가서 한 번에 잡으세요.',
@@ -83964,8 +88694,8 @@ function affordableCount(profile) {
   return count;
 }
 
-// 대장간 무기 목록: 기본 무기 → 그 캐릭터만 쓰는 무기 → 함께 쓰는 무기 → 전설
-// [{ id, group: 'own' | 'shared' | 'legend', state: 'open'(쓸 수 있다) | 'sale'(살 수 있다) | 'unknown'(못 찾은 전설),
+// 대장간 무기 목록: 기본 무기 → 그 캐릭터의 다른 무기 → 전설. v0.39부터 함께 쓰는 무기가 없다(오너 테스트 #15)
+// [{ id, group: 'own' | 'legend', state: 'open'(쓸 수 있다) | 'sale'(살 수 있다) | 'unknown'(못 찾은 전설),
 //    cost(사는 값), full(반값이면 원래 값), legend, canBuy, star(0~5), forgeCost(다음 ★ 값 | null), canForge }]
 function forgeWeapons(profile, char) {
   const p = normalizeProfile(profile);
@@ -83977,7 +88707,7 @@ function forgeWeapons(profile, char) {
     const cost = open ? null : growthPrice(p, owner, id);
     return {
       id,
-      group: legend ? 'legend' : def.chars ? 'own' : 'shared',
+      group: legend ? 'legend' : 'own',
       state: open ? 'open' : legend && !p.meta.weapons[owner].found.includes(id) ? 'unknown' : 'sale',
       cost,
       full: !open && !legend && cost < def.price ? def.price : null,
@@ -84118,6 +88848,9 @@ const CDX_ART = Object.freeze({
   eel: [0, 2, 52, 'leaf', g => { g.rotate(2.6); sxPaint(g, 'eel', 3, 1); }],
   hermit: [7, -34, 68, 'amber', g => sxPaint(g, 'hermit', 1)],
   angler: [-7, -35, 74, 'night', g => sxPaint(g, 'angler', 2)],
+  marlin: [6, 2, 56, 'sky', g => { g.rotate(2.5); sxPaint(g, 'marlin', 2, 1); }],
+  nova: [0, -20, 34, 'dusk', g => sxPaint(g, 'nova', 1)],
+  lurker: [0, -22, 40, 'night', g => sxPaint(g, 'lurker', 1)],
   fish: [-1, -27, 34, 'sea', g => mbDrawWhole(g, 'fish', 0, 1)],
   elite: [0, -31, 34, 'ember', g => { mbDrawWhole(g, 'moth', 0, 0); g.save(); g.translate(0, -36); g.scale(1.25, 1.25); mbDrawCrown(g); g.restore(); }],
   kingBurr: [0, -66, 84, 'ember', g => cdxBoss(g, 'kingBurr')],
@@ -84390,13 +89123,71 @@ function ttLogo(canvas) {
   document.fonts?.load?.('800 58px Afterlight', '새벽빛구조대').then(bake, () => {});
 }
 
+// ── v0.39 고른 단계의 하늘(오너 테스트 #15 "몰랐는데 내가 2단계더라?"): 2 빗줄기와 번개 · 3 보랏빛에 떨어지는 별 · 4 먹물 같은 어둠 · 5 붉은 달밤 ──
+// 구워 둔 풍경에 색을 곱하고 그 위에 날씨를 그린다. 등대 불빛과 주인공은 이 위에 그려서 물들지 않는다
+const TT_SKY = Object.freeze({ wind: ['#71888c', 0.94], star: ['#8a72f0', 0.86], dim: ['#2b3140', 0.95], moon: ['#e84a62', 0.9] });
+const ttRand = (i, k) => { const q = Math.sin(i * 127.1 + k * 311.7) * 43758.5453; return q - Math.floor(q); };
+function ttSky(g, w, h, feet, t, id) {
+  const look = TT_SKY[id];
+  if (!look) return;
+  g.save();
+  g.globalCompositeOperation = 'multiply';
+  g.globalAlpha = look[1];
+  g.fillStyle = look[0];
+  g.fillRect(0, 0, w, h);
+  g.restore();
+  g.save();
+  g.lineCap = 'round';
+  if (id === 'wind') {
+    for (let pass = 0; pass < 2; pass++) { // 먼 비는 가늘고 느리게, 가까운 비는 굵고 빠르게
+      g.strokeStyle = pass ? 'rgba(222,238,246,0.5)' : 'rgba(190,212,224,0.3)';
+      g.lineWidth = pass ? 1.7 : 1;
+      g.beginPath();
+      for (let i = 0; i < 34; i++) {
+        const long = (pass ? 26 : 15) + ttRand(i, 3) * 16;
+        const y = ((ttRand(i, 1) + t * (pass ? 1.5 : 1) * (0.8 + 0.4 * ttRand(i, 2))) % 1) * (feet + 60) - 30;
+        const x = ((ttRand(i, 4 + pass) * 1.3 - (y / (feet + 60)) * 0.24 + 1) % 1.1) * w;
+        g.moveTo(x, y);
+        g.lineTo(x - long * 0.3, y + long);
+      }
+      g.stroke();
+    }
+    const q = t % 6.4;
+    const flash = q < 0.1 ? 1 : q > 0.18 && q < 0.26 ? 0.55 : 0;
+    if (flash) { g.globalAlpha = 0.3 * flash; g.fillStyle = '#e6f0ff'; g.fillRect(0, 0, w, h); }
+  } else if (id === 'star') {
+    for (let i = 0; i < 5; i++) {
+      const k = (t * 0.34 + i * 0.21) % 1;
+      if (k > 0.4) continue;
+      const u = k / 0.4;
+      const round = Math.floor(t * 0.34 + i * 0.21);
+      const x = (0.25 + 0.85 * ttRand(i, round)) * w - u * w * 0.34;
+      const y = (0.04 + 0.3 * ttRand(i + 9, round)) * feet + u * feet * 0.46;
+      const fade = Math.sin(u * Math.PI);
+      const tail = g.createLinearGradient(x, y, x + w * 0.16, y - feet * 0.215);
+      tail.addColorStop(0, `rgba(255,246,214,${0.95 * fade})`);
+      tail.addColorStop(1, 'rgba(190,165,255,0)');
+      g.strokeStyle = tail;
+      g.lineWidth = 3.4;
+      g.beginPath();
+      g.moveTo(x, y);
+      g.lineTo(x + w * 0.16, y - feet * 0.215);
+      g.stroke();
+      g.globalAlpha = fade;
+      g.drawImage(glowSprite('#fff0c0'), x - 9, y - 9, 18, 18);
+      g.globalAlpha = 1;
+    }
+  }
+  g.restore();
+}
+
 // 쉬는 틈에 한 토막씩 한다(없는 브라우저는 잠깐 뒤에)
 const ttRest = work => (typeof globalThis.requestIdleCallback === 'function' ? globalThis.requestIdleCallback(work, { timeout: 3000 }) : setTimeout(work, 400));
 
 // canvas는 시작 화면을 덮고(같은 스크롤 안), stage는 주인공이 설 칸. char()는 지금 고른 캐릭터 id, lit()은 켜진 창문 수(0~16),
 // asleep()이 참이면(마을 화면이 덮고 있을 때) 그리지 않는다
 // night()는 지금 고른 마을: 바뀌면 풍경과 보스 그림자를 그 마을 것으로 바꾼다. towns()는 고를 수 있는 마을들: 쉬는 틈에 미리 구워 둔다
-function ttMount({ canvas, stage, char, night = () => 'orchard', towns = () => [], lit = () => 0, asleep = () => false, reducedMotion = false }) {
+function ttMount({ canvas, stage, char, night = () => 'orchard', step = () => 'calm', towns = () => [], lit = () => 0, asleep = () => false, reducedMotion = false }) {
   let raf = 0;
   let stopped = false;
   let last = -1;
@@ -84525,6 +89316,7 @@ function ttMount({ canvas, stage, char, night = () => 'orchard', towns = () => [
     g.drawImage(S.titan.glow, 0, breathe, S.w, th);
     g.restore();
     g.drawImage(S.front, 0, 0, S.w, S.h);
+    ttSky(g, S.w, S.h, S.feet, t, step());
     // 등대 빛줄기 둘과 등실의 불
     const L = S.lamp;
     g.save();
@@ -84721,6 +89513,10 @@ const UI_MEET_CARDS = Object.freeze({
   eel: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.eel, icon: 'fish', what: '굽이치면서 빠르게 다가와 거북을 뭅니다.', how: '' }), // speed 128
   hermit: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.hermit, icon: 'kingCrab', what: '느리지만 아주 단단합니다. 거북을 들이받습니다.', how: '' }), // units 5.5 · bite 3.2
   angler: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.angler, icon: 'fish', what: '가짜 등불로 물에 빠진 주민을 꾀어서 삼킵니다.', how: '잡으면 삼킨 주민이 모두 풀려납니다.' }), // lure 250 · belly
+  // v0.39 바다의 단계마다 하나씩(voyageNight.js)
+  marlin: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.marlin, icon: 'fish', what: '떼 지어 붉은 길을 따라 바다를 가로지릅니다.', how: '길에 등대가 걸리면 등대를 들이받습니다.' }), // lane.warn · passes 3 · bite
+  nova: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.nova, icon: 'starbug', what: '떨어진 별을 먹은 복어입니다. 배 위로 별을 부릅니다.', how: '물고기보다 먼저 별을 주우면 별이 터져서 주변 적이 다칩니다.' }), // VOYAGE_NIGHT.piece · call.every
+  lurker: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.lurker, icon: 'fish', what: '물에 빠진 사람인 척하다가 가까이 가면 뭅니다.', how: '초록 눈이 보이면 등대 불빛을 비추세요. 바로 드러납니다.' }), // snap.near 76 · snap.light 0.35초
   elite: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.elite, icon: 'crown', what: '덩치가 크고 단단합니다. 몸 색깔이 속성을 나타냅니다.', how: '잡으면 그 속성이 든 상자가 나옵니다.' }), // KIT_ELITES · loot.dropChest
   // 보스: 무엇을 하는지만 적는다(v0.35: "무슨 짓을 한 범인" 같은 글은 뺐다. 오너 테스트 #13)
   kingBurr: Object.freeze({ group: 'boss', name: UI_MEET_NAME.kingBurr, icon: 'burr', what: '몸을 말고 구르거나, 가시를 사방으로 쏩니다.', how: '구를 때는 옆으로 피하세요.' }), // midboss.js charge · nova · spiral
@@ -84735,8 +89531,8 @@ const UI_MEET_CARDS = Object.freeze({
 // 여기 남은 여섯은 하는 짓이 눈으로 바로 안 읽히는 적이다:
 // v0.32 메뚜기 · 별벌레 · 박쥐는 단계마다 하나씩 나오는 새 몹이라 처음 만날 때 한 번 알린다(오너 테스트 #11: 단계가 바뀐 것을 못 느꼈다)
 // 이빨벌레(줄 끝 사람을 떨군다) · 등대벌레(피오가 아니라 등대를 갉는다) · 부엉이(사람을 납치한다) · 거미(밟으면 느려진다) · 도깨비불(순간이동) · 멧돼지(줄을 끊는다)
-// v0.38 바다의 적은 모두 보이는 대로 읽힌다(기어오른다 · 달려든다 · 터진다): 멈춰 알리지 않는다
-const UI_MEET_POPUP = Object.freeze(['biter', 'gnawer', 'owl', 'spider', 'wisp', 'boar', 'hopper', 'starbug', 'bat']);
+// v0.38 바다의 적은 모두 보이는 대로 읽힌다(기어오른다 · 달려든다 · 터진다): 멈춰 알리지 않는다. v0.39 단계마다 하나씩 나오는 셋만 뭍의 단계 몹처럼 한 번 알린다
+const UI_MEET_POPUP = Object.freeze(['biter', 'gnawer', 'owl', 'spider', 'wisp', 'boar', 'hopper', 'starbug', 'bat', 'marlin', 'nova', 'lurker']);
 // 도감의 "규칙과 물건" 칸 차례(몬스터 칸은 save.js FOUND_MONSTERS 차례).
 const UI_MEET_RULE_ORDER = Object.freeze(['lost', 'bank', 'goal', 'infuse', 'gold', 'wave', 'nuri', 'enrage', 'lantern', 'chest', 'seal', 'trial', 'nest', 'market', 'grandkids', 'beam', 'turtle']);
 // 카드 머리 색 무리
@@ -85985,7 +90781,7 @@ function vcDraw(g, id, size, t, opt) {
 // ── src/ui/emberCards.js ──
 // v0.27 불씨 능력 고르기 창(설계 docs/design/afterlight-v027-embers.md §4): 판에 세 번 여는 큰 카드 셋.
 // 글을 다 읽지 않아도 고를 수 있게 카드마다 능력이 움직이는 작은 그림(render/emberArt.js)을 크게 건다.
-// 글은 셋뿐: 이름 · 무엇이 일어나나 · 어떻게 쓰면 좋나(core/embers.js).
+// 글은 이름 · 무엇이 일어나나 · 어떻게 쓰면 좋나(core/embers.js)와 종류 이름표(v0.39 세 장의 종류가 늘 다르다).
 
 
 
@@ -86008,11 +90804,11 @@ const uiEmberIcon = id => icon(`em-${id}`);
 // card = 카드 계약 그대로 { id: 'ember:trail', icon: 'trail', name, line, desc, from }
 function uiEmberCard(card, index) {
   const from = UI_EMBER_FROM[card.from];
-  const label = `${index + 1}번, ${from ? `${from.name} 능력, ` : ''}${card.name}. ${card.line}. ${card.desc || ''}`;
+  const label = `${index + 1}번, ${card.tag ? `${card.tag}, ` : ''}${from ? `${from.name} 능력, ` : ''}${card.name}. ${card.line}. ${card.desc || ''}`;
   return `<button class="ember-card${from ? ' from-boss' : ''}" type="button" style="--i:${index}" data-card="${uiEmEsc(card.id)}" data-cat="ember" aria-label="${uiEmEsc(label)}">
       <canvas class="em-art" data-ember="${uiEmEsc(card.icon)}" aria-hidden="true"></canvas>
       <span class="em-body" aria-hidden="true">
-        ${from ? `<span class="em-from"><i>${icon(from.icon)}</i>${from.name} 능력</span>` : ''}
+        ${card.tag || from ? `<span class="em-top">${card.tag ? `<em class="em-kind" data-kind="${uiEmEsc(card.tag)}">${uiEmEsc(card.tag)}</em>` : ''}${from ? `<span class="em-from"><i>${icon(from.icon)}</i>${from.name} 능력</span>` : ''}</span>` : ''}
         <b class="em-name">${uiEmEsc(card.name)}</b>
         <span class="em-line">${uiEmEsc(card.line)}</span>
         ${card.desc ? `<span class="em-tip">${uiEmEsc(card.desc)}</span>` : ''}
@@ -86256,7 +91052,7 @@ function kaFoes(g, foes, now, clock, el = null, s = 0.42) {
 const kaHero = (g, char, t, x = 20, y = 90, walked = null, flip = false) => eaHero(g, char, x, y, 0.56, t, walked === null ? false : eaTurn(walked, char, 0.56), flip);
 
 // ── src/render/armoryScenes.js ──
-// v0.36 카드 속 움직이는 그림: 무기 28종의 진화 전(AS_BASE) · 진화 뒤(AS_EVO). 100×100 칸, 판 안과 같은 그림을 절반쯤 줄여 쓴다.
+// v0.36 카드 속 움직이는 그림: 무기의 진화 전(AS_BASE) · 진화 뒤(AS_EVO). v0.39 새 무기 열하나는 newArmsScenes.js. 100×100 칸, 판 안과 같은 그림을 절반쯤 줄여 쓴다.
 // 고르는 순간 글보다 그림이 먼저 말한다: 적이 오고, 무기가 때리고, 적이 사라진다. 바탕 · 적 · 주인공은 kitStage.js. 상태는 모른다.
 
 
@@ -86292,7 +91088,6 @@ const asShot = (g, x0, y0, x1, y1, k, u, color = arGlow(), id = 'bullet', tail =
 const asRing = (n, r, cx, cy, off = 0, flat = 0.86) => Array.from({ length: n }, (_, i) => [cx + Math.cos(off + (i / n) * TAU) * r, cy + Math.sin(off + (i / n) * TAU) * r * flat]);
 
 const AS_BASE = Object.freeze({
-  // ───────── 함께 쓰는 무기 ─────────
   swatter(g, time, char) {
     const t = eaLoop(time, 1.4);
     kaBack(g);
@@ -86320,16 +91115,6 @@ const AS_BASE = Object.freeze({
     kaFoes(g, [[50, 50], [62, 66], [56, 82], [78, 56]].map(([fx, fy]) => { const k = clamp(x + 4 - fx, 0, 20); return [fx + k, fy, 0.2 + 0.8 * ((fx + 16 - 24) / 84)]; }), t, time);
     kaHero(g, char, time, 17, 90);
     if (run > 0 && run < 1) asAt(g, x, lerp(74, 62, run), 0.5, () => avWave(g, 0, 0, -0.14, 46 + 40 * run, 78, arGlow(), Math.min(1, run * 6) * (1 - asIn(run, 0.8, 1)), false, time));
-  },
-  top(g, time, char) {
-    const len = 2.4;
-    const t = eaLoop(time, len);
-    kaBack(g);
-    const path = [[14, 84], [48, 26], [88, 60], [56, 92], [14, 84]];
-    const at = q => { const u = eaLoop(q / len, 1) * 4; const i = Math.min(3, Math.floor(u)); return [lerp(path[i][0], path[i + 1][0], u - i), lerp(path[i][1], path[i + 1][1], u - i)]; };
-    kaFoes(g, [[48, 28, 0.55], [84, 60, 1.15], [58, 90, 1.75]], t, time);
-    kaHero(g, char, time, 40, 74);
-    for (const off of [0, 1.2]) for (let i = 2; i >= 0; i--) { const [x, y] = at(t + off - i * 0.035); asFade(g, i ? 0.32 - i * 0.08 : 1, () => arPut(g, 'top', x, y, 13.5, (time - i * 0.035) * 19 + off)); }
   },
   boomerang(g, time, char) {
     const t = eaLoop(time, 1.6);
@@ -86594,17 +91379,6 @@ const AS_BASE = Object.freeze({
     if (t > boom) asAt(g, 54, 64, 0.5, () => hvShards(g, 0, 0, 76, asIn(t, boom, boom + 0.6), 17, arGlow()));
     kaHero(g, 'dodam', time, 13, 97);
   },
-  anvil(g, time) {
-    const t = eaLoop(time, 1.55);
-    kaBack(g);
-    const boom = 0.7;
-    const k = asIn(t, 0.18, boom);
-    asFade(g, t < boom ? 0.6 * k : 0, () => { g.fillStyle = '#06080e'; g.beginPath(); g.ellipse(63, 72, 25 * k, 15 * k, 0, 0, TAU); g.fill(); });
-    kaFoes(g, asToss([[50, 66], [76, 64], [64, 82]], t, boom, 12), t, time);
-    kaHero(g, 'dodam', time, 17, 92);
-    asRoar(g, 63, 70, 34, t - boom);
-    if (k > 0 && t < boom + 0.5) hvFalling(g, 'boulder', 63, 80, 21, t < boom ? 100 * (1 - k * k) : 0, t < boom ? (1 - k) * 1.3 : 0, t < boom ? 0 : t - boom, arGlow(), 0, 1 - asIn(t, boom + 0.3, boom + 0.5));
-  },
   cart(g, time) {
     const t = eaLoop(time, 1.55);
     kaBack(g);
@@ -86634,7 +91408,6 @@ const asTrack = s => { // 철길의 s만큼 간 자리
 };
 
 const AS_EVO = Object.freeze({
-  // ───────── 함께 쓰는 무기 ─────────
   swatter(g, time, char, el) { // 일섬
     const t = eaLoop(time, 1.6);
     const c = taColor(el);
@@ -86689,7 +91462,7 @@ const AS_EVO = Object.freeze({
     }), t, time, el);
     kaHero(g, char, time, 14, 95);
     const c = taColor(el);
-    asAt(g, x, y + 4, 0.46, () => avCyclone(g, 0, 0, 58, 168, time, c, 1, (q, px, py, a, size) => arPut(q, 'top', px, py, 17 * size, time * 14 + a, c)));
+    asAt(g, x, y + 4, 0.46, () => avCyclone(g, 0, 0, 58, 168, time, c, 1, (q, px, py, a, size) => arPut(q, 'millsail', px, py, 17 * size, time * 14 + a, c)));
   },
   boomerang(g, time, char, el) { // 월광
     const t = eaLoop(time, 1.8);
@@ -87047,6 +91820,295 @@ const AS_EVO = Object.freeze({
   },
 });
 
+// ── src/render/newArmsScenes.js ──
+// v0.39 새 무기가 카드 속에서 싸우는 그림: 진화 전(NS_BASE) · 진화 뒤(NS_EVO). 100×100 칸(armoryScenes.js와 같은 규칙, kitArt.js가 합친다).
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+const NS_PIO = Object.freeze({ x: 50, y: 78 });
+// 가운데 선 주인공에게서 뻗는 탄의 고리. since = 쏜 뒤 흐른 시간
+const nsVolley = (g, since, n, turn, far, size, id, color) => {
+  const k = since / 0.72;
+  if (k <= 0 || k >= 1) return;
+  for (let i = 0; i < n; i++) { const a = ((i + turn) / n) * TAU; asFade(g, Math.min(1, (1 - k) * 4), () => arPut(g, id, NS_PIO.x + Math.cos(a) * far * k, NS_PIO.y - 12 + Math.sin(a) * far * k * 0.92, size, id === 'ringorb' ? k * 9 : a, color)); }
+};
+const nsPylons = (g, a, b, time, color, wide = 0.9) => asAt(g, 0, 0, 0.5, () => afChain(g, [{ x: a[0] * 2, y: a[1] * 2 }, { x: a[0] + b[0], y: a[1] + b[1] + 12 }, { x: b[0] * 2, y: b[1] * 2 }], 0.28, Math.floor(time * 16), vxPalette(color)[2], wide));
+
+const NS_BASE = Object.freeze({
+  // ───────── 피오 ─────────
+  gatling(g, time) {
+    const t = eaLoop(time, 1.6);
+    kaBack(g);
+    const n = 20;
+    const aim = i => -0.42 + Math.sin((i / n) * TAU) * 0.5;
+    const spots = [[58, 62], [74, 62], [66, 82], [88, 78], [60, 42], [80, 40], [92, 54]];
+    kaFoes(g, spots.map(([x, y]) => { const a = Math.atan2(y - 78, x - 19); let best = 0; for (let i = 0; i < n; i++) if (Math.abs(aim(i) - a) < Math.abs(aim(best) - a)) best = i; return [x, y, 0.1 + best * 0.05 + 0.2]; }), t, time);
+    kaHero(g, 'pio', time, 17, 92);
+    const now = clamp((t - 0.1) / 0.05, 0, n);
+    const a = aim(now);
+    for (let i = 0; i < n; i++) { const b = aim(i); asShot(g, 24, 78, 24 + Math.cos(b) * 96, 78 + Math.sin(b) * 96, (t - 0.1 - i * 0.05) / 0.36, 5.6, arGlow(), 'bullet', 0.8); }
+    const kick = now < n ? (now % 1) * 1.6 : 0;
+    arPut(g, 'gatgun', 23 - Math.cos(a) * kick, 79 - Math.sin(a) * kick, 11, a);
+  },
+  ringshot(g, time) {
+    const t = eaLoop(time, 1.9);
+    kaBack(g);
+    kaFoes(g, [...asRing(6, 30, 50, 68, 0.3).map(([x, y]) => [x, y, 0.64]), ...asRing(4, 46, 50, 68, 0.9).map(([x, y]) => [x, y, 1.06])], t, time);
+    nsVolley(g, t - 0.2, 12, 0, 74, 5.4, 'ringorb', arGlow());
+    nsVolley(g, t - 0.56, 12, 0.5, 74, 5.4, 'ringorb', arGlow());
+    nsVolley(g, t - 0.92, 12, 0, 74, 5.4, 'ringorb', arGlow());
+    kaHero(g, 'pio', time, NS_PIO.x, NS_PIO.y);
+  },
+  grenade(g, time) {
+    const t = eaLoop(time, 1.7);
+    kaBack(g);
+    const boom = 0.66;
+    const k = asIn(t, 0.1, boom);
+    const bits = [[48, 44], [88, 48], [84, 82], [52, 84]];
+    kaFoes(g, [...asToss([[60, 60], [74, 54], [70, 70]], t, boom, 12), ...bits.map(([x, y]) => [x, y + 3, boom + 0.36])], t, time);
+    kaHero(g, 'pio', time, 15, 93);
+    if (k > 0 && k < 1) { const a = Math.atan2(-16 - Math.cos(k * Math.PI) * 105, 50); const x = lerp(20, 68, k); const y = lerp(74, 61, k) - Math.sin(k * Math.PI) * 36; avTrail(g, x, y, a, 24, 5, time, arGlow(), 0.9); arPut(g, 'lob', x, y, 8.5, a); }
+    bits.forEach(([x, y], i) => { const q = asIn(t, boom, boom + 0.34); if (q > 0 && q < 1) arPut(g, 'lob', lerp(68, x, q), lerp(61, y, q) - Math.sin(q * Math.PI) * 14, 4.4, q * 9 + i); asBoom(g, x, y, 14, t - boom - 0.34, arGlow(), i, 0.34); });
+    asBoom(g, 68, 60, 27, t - boom);
+  },
+  // ───────── 다올 ─────────
+  scissors(g, time) {
+    const t = eaLoop(time, 1.3);
+    kaBack(g);
+    const snip = 0.5;
+    const a = -0.34;
+    const q = asIn(t, snip - 0.1, snip);
+    const open = t < 0.36 ? 0.62 * easeOutCubic(asIn(t, 0.04, 0.34)) : t < snip ? 0.62 * (1 - q * q * 0.95) : 0.03;
+    const line = (x, y) => { const along = (x - 24) * Math.cos(a) + (y - 78) * Math.sin(a); return [lerp(x, 24 + Math.cos(a) * along, 0.7 * q), lerp(y, 78 + Math.sin(a) * along, 0.7 * q), snip + 0.1]; };
+    kaFoes(g, [line(56, 48), line(70, 76), line(78, 50), line(54, 82), line(66, 62)], t, time);
+    kaHero(g, 'daol', time, 16, 93);
+    asFade(g, asIn(t, 0.02, 0.1) * (1 - asIn(t, snip + 0.12, snip + 0.3)), () => nvShears(g, 36, 73, 25, a, open, arGlow(), 0));
+    if (t > snip) avCut(g, 66, 62, a, 78, 7, asIn(t, snip, snip + 0.3), arGlow());
+  },
+  // ───────── 도담 ─────────
+  anvil(g, time) {
+    const t = eaLoop(time, 1.8);
+    kaBack(g);
+    const shot = 0.3;
+    const boom = 0.86;
+    const k = asIn(t, shot, boom);
+    asFade(g, t < boom ? 0.6 * k : 0, () => { g.fillStyle = '#06080e'; g.beginPath(); g.ellipse(74, 66, 20 * k, 12 * k, 0, 0, TAU); g.fill(); });
+    kaFoes(g, asToss([[64, 58], [84, 60], [74, 76], [90, 74]], t, boom, 12), t, time);
+    kaHero(g, 'dodam', time, 12, 94);
+    nvCatapult(g, 36, 88, 14.5, -0.2, clamp(1 - (t - shot) / 0.3, 0, 1) * (t > shot ? 1 : 0), t < shot ? 1 : asIn(t, 1.1, 1.6), arGlow(), 0);
+    if (k > 0 && t < boom) hvFalling(g, 'boulder', lerp(36, 74, k), lerp(62, 70, k) - Math.sin(k * Math.PI) * 44, 12, 0, k * 6, 0, arGlow(), 0, 1);
+    asRoar(g, 74, 66, 30, t - boom);
+    if (t > boom) asAt(g, 74, 64, 0.5, () => hvShards(g, 0, 0, 62, asIn(t, boom, boom + 0.5), 11, arGlow()));
+  },
+  top(g, time) {
+    const t = eaLoop(time, 2);
+    kaBack(g);
+    hvDraw(g, 58, 76, 36, time * 1.5, arGlow(), 0.9);
+    kaFoes(g, [[0.2, 46, 0.9], [1.6, 44, 1.2], [3, 46, 1.5], [4.2, 44, 0.7], [5.3, 47, 1.75]].map(([q, d, at]) => { const k = asIn(t, 0, at); const a = q + k * 2.2; const r = lerp(d, 18, k); return [58 + Math.cos(a) * r, 72 + Math.sin(a) * r * 0.74, at]; }), t, time);
+    kaHero(g, 'dodam', time, 13, 95);
+    nvMill(g, 58, 80, 17, time * 9, arGlow(), 0, 1, 0.94);
+  },
+  ballista(g, time) {
+    const t = eaLoop(time, 1.3);
+    kaBack(g);
+    const shot = 0.5;
+    const a = -0.38;
+    const k = asIn(t, shot, shot + 0.22);
+    kaFoes(g, [[54, 72], [68, 65], [81, 60], [94, 54]].map(([x, y], i) => [x, y + 4, shot + 0.05 + i * 0.05]), t, time);
+    kaHero(g, 'dodam', time, 12, 94);
+    if (t > 0.1 && t < shot) avCutLine(g, 72, 62, a, 84, asIn(t, 0.1, shot) * 0.8, arGlow());
+    nvCrossbow(g, 34, 89, 16, a, t > shot ? clamp(1 - (t - shot) / 0.14, 0, 1) : 0, t < shot ? 1 : asIn(t, 0.75, 1.2), arGlow(), 0);
+    if (k > 0 && k < 1) { const x = lerp(40, 124, k); const y = lerp(75, 41, k); avTrail(g, x, y, a, 62, 5, time, arGlow(), 1); arPut(g, 'bolt', x, y, 12, a); }
+    if (t > shot) avCut(g, 74, 61, a, 92, 4, asIn(t, shot + 0.06, shot + 0.4), arGlow());
+  },
+  pylon(g, time) {
+    const t = eaLoop(time, 1.6);
+    kaBack(g);
+    const tops = [[36, 51], [78, 43]];
+    kaFoes(g, [[56, 76, 0.5], [90, 82, 0.9], [60, 54, 0.7], [18, 62, 1.15], [94, 56, 1.3]], t, time);
+    kaHero(g, 'dodam', time, 14, 95);
+    nvPost(g, 78, 72, 12.5, arGlow(), 0);
+    nvPost(g, 36, 82, 13.5, arGlow(), 0);
+    nsPylons(g, tops[0], tops[1], time, arGlow());
+    [[0, 56, 72, 0.36], [1, 90, 78, 0.76], [0, 18, 58, 1.01], [1, 94, 52, 1.16]].forEach(([i, x, y, at], n) => { const q = asIn(t, at, at + 0.22); if (q > 0 && q < 1) asAt(g, 0, 0, 0.5, () => afChain(g, [{ x: tops[i][0] * 2, y: tops[i][1] * 2 }, { x: x * 2, y: y * 2 }], q, n + 3, vxPalette(arGlow())[2], 1)); });
+  },
+  spikes(g, time) {
+    const t = eaLoop(time, 1.8);
+    kaBack(g);
+    const line = [[62, 40], [66, 51], [67, 63], [66, 75], [62, 87]];
+    kaFoes(g, [[0.1, 47, 0.62], [0.3, 62, 0.95], [0, 76, 0.8], [0.45, 54, 1.3], [0.4, 84, 1.22]].map(([late, y, at]) => [lerp(104, 75, easeOutCubic(asIn(t, late, at - 0.1))) + 6 * asIn(t, at, at + 0.14), y, at + 0.1]), t, time);
+    kaHero(g, 'dodam', time, 22, 90);
+    const jab = at => clamp(1 - Math.abs(t - at) / 0.1, 0, 1);
+    line.forEach(([x, y], i) => nvStake(g, x, y + 5, 12.5, (i - 2) * 0.28, arGlow(), 0, 1, Math.max(jab([0.7, 0.72, 1.02, 0.88, 1.3][i]), jab([1.4, 1.38, 9, 9, 9][i]))));
+  },
+  flamer(g, time) {
+    const t = eaLoop(time, 2);
+    kaBack(g);
+    const a = -0.3 + 0.34 * Math.sin((t / 2) * TAU);
+    kaFoes(g, [[62, 60, 0.5], [76, 72, 0.3], [84, 54, 0.7], [70, 48, 1.3], [88, 84, 0.2], [62, 84, 1.9]].map(([x, y, at]) => [x, y, at + 0.1]), t, time);
+    kaHero(g, 'dodam', time, 12, 95);
+    const m = nvMuzzle(34, 86, 13.5, a);
+    nvJet(g, m.x, m.y, a, 56, 0.34, time, arGlow(), 1);
+    nvDrum(g, 34, 86, 13.5, a, 1, time, arGlow(), 0);
+  },
+  lamp(g, time) {
+    const t = eaLoop(time, 2.1);
+    kaBack(g);
+    const turn = (t / 2.1) * TAU;
+    const spots = [[84, 54], [70, 84], [30, 84], [16, 56], [34, 36], [72, 34]];
+    kaFoes(g, spots.map(([x, y]) => { const a = ((Math.atan2(y - 58, x - 50) % TAU) + TAU) % TAU; return [x, y, 2.1 * (a / TAU) + 0.03]; }), t, time);
+    const beam = () => { const a = Math.atan2(Math.sin(turn) * 44 + 21, Math.cos(turn) * 52); nvCone(g, 50, 37, a, 66, 17, arGlow(), 1); nvCone(g, 50, 37, a, 66, 8, arGlow(), 1); };
+    if (Math.sin(turn) < 0) beam();
+    kaHero(g, 'dodam', time, 82, 97);
+    nvBeacon(g, 50, 78, 15.5, arGlow(), 0);
+    if (Math.sin(turn) >= 0) beam();
+  },
+});
+
+const NS_EVO = Object.freeze({
+  gatling(g, time, char, el) { // 탄막
+    const t = eaLoop(time, 2);
+    const c = taColor(el);
+    kaBack(g, el);
+    kaFoes(g, [...asRing(7, 30, 50, 66, 0.3).map(([x, y], i) => [x, y, 0.36 + (i / 7) * 0.5]), ...asRing(7, 46, 50, 66, 0.7).map(([x, y], i) => [x, y, 0.8 + (i / 7) * 0.5])], t, time, el);
+    for (let i = 0; i < 26; i++) {
+      const born = 0.06 + i * 0.045;
+      const k = (t - born) / 0.66;
+      if (k <= 0 || k >= 1) continue;
+      for (let arm = 0; arm < 4; arm++) { const a = i * 0.26 + (arm / 4) * TAU; asFade(g, (1 - k) * 5, () => arPut(g, 'pellet', 50 + Math.cos(a) * (6 + 70 * k), 64 + Math.sin(a) * (6 + 70 * k) * 0.9, 6.4, a, c)); }
+    }
+    kaHero(g, 'pio', time, 50, 80);
+  },
+  ringshot(g, time, char, el) { // 일식
+    const t = eaLoop(time, 2.4);
+    const c = taColor(el);
+    kaBack(g, el);
+    const boom = 1.5;
+    const pull = asIn(t, 0.4, boom);
+    kaFoes(g, asRing(7, 1, 0, 0, 0.3).map(([x, y], i) => { const d = lerp(i % 2 ? 42 : 32, 15, pull); return [58 + x * d, 60 + y * d, boom + i * 0.01]; }), t, time, el);
+    kaHero(g, 'pio', time, 12, 96);
+    for (const at of [0.45, 0.8, 1.15]) { const q = asIn(t, at, at + 0.34); if (q > 0 && q < 1) asAt(g, 58, 60, 0.5, () => avMagic(g, 0, 0, 92 * (1 - 0.66 * q), time, c, 0.9 * (1 - q * q), 0.3)); }
+    const up = easeOutCubic(asIn(t, 0.05, 0.4));
+    asFade(g, 1 - asIn(t, boom + 0.02, boom + 0.2), () => nvSun(g, 58, 44, 15.5 * up * (1 + 0.5 * asIn(t, boom, boom + 0.2)), time, c, up, [0.45, 0.8, 1.15].reduce((q, at) => Math.max(q, t > at ? 1 - asIn(t, at, at + 0.2) : 0), 0)));
+    asBoom(g, 58, 58, 42, t - boom, c, 0.6, 0.6);
+  },
+  grenade(g, time, char, el) { // 융단폭격
+    const t = eaLoop(time, 2);
+    const c = taColor(el);
+    kaBack(g, el);
+    const line = Array.from({ length: 5 }, (_, i) => [24 + i * 16.5, 76 - i * 9.5, 0.5 + i * 0.12]);
+    kaFoes(g, line.map(([x, y, at], i) => [x + (i % 2 ? 4 : -3), y + (i % 2 ? 6 : -4), at]), t, time, el);
+    kaHero(g, 'pio', time, 14, 97);
+    if (t > 0.06 && t < 0.5) avCutLine(g, 57, 57, -0.52, 92, asIn(t, 0.06, 0.5), c);
+    line.forEach(([x, y, at], i) => {
+      const k = asIn(t, at - 0.24, at);
+      if (k > 0 && k < 1) { avPlunge(g, x, y - 92 * (1 - k) - 16, 13, 62, c, 0.9); arPut(g, 'bigbomb', x, y - 92 * (1 - k) - 12, 13, Math.PI / 2, c); }
+      asBoom(g, x, y, 24, t - at, c, i, 0.5);
+    });
+  },
+  scissors(g, time, char, el) { // 단죄
+    const t = eaLoop(time, 1.9);
+    const c = taColor(el);
+    kaBack(g, el);
+    const shut = 0.92;
+    const a = -0.42;
+    const k = asIn(t, 0.42, shut);
+    const open = t < shut ? 0.66 * (1 - k * k) : 0.012;
+    const gather = ([x, y]) => { const along = (x - 12) * Math.cos(a) + (y - 82) * Math.sin(a); return [lerp(x, 12 + Math.cos(a) * along, 0.82 * k * k), lerp(y, 82 + Math.sin(a) * along, 0.82 * k * k), shut + 0.1]; };
+    kaFoes(g, [[46, 44], [58, 84], [72, 76], [66, 36], [80, 60], [88, 40]].map(gather), t, time, el);
+    kaHero(g, 'daol', time, 12, 98);
+    asFade(g, asIn(t, 0.02, 0.2) * (1 - asIn(t, shut + 0.3, shut + 0.55)), () => nvJudge(g, 12, 82, 98, a, open, c, 0));
+    if (t > shut) avCut(g, 57, 62, a, 122, 16, asIn(t, shut, shut + 0.46), c);
+  },
+  ballista(g, time, char, el) { // 천궁
+    const t = eaLoop(time, 1.8);
+    const c = taColor(el);
+    kaBack(g, el);
+    const shot = 0.74;
+    const a = -0.5;
+    kaFoes(g, [[52, 66], [62, 58], [72, 54], [84, 48], [92, 40], [74, 70]].map(([x, y], i) => [x, y + 3, shot + 0.06 + i * 0.03]), t, time, el);
+    kaHero(g, 'dodam', time, 17, 97);
+    const pull = t < shot ? easeOutCubic(asIn(t, 0.1, shot - 0.06)) : -0.3 * Math.exp(-(t - shot) * 12) * Math.cos((t - shot) * 55);
+    if (t < shot) avCutLine(g, 68, 56, a, 94, asIn(t, 0.2, shot), c);
+    else { avCut(g, 70, 55, a, 122, 15, asIn(t, shot, shot + 0.46), c); const go = asIn(t, shot, shot + 0.12); if (go < 1) arPut(g, 'arrow', lerp(30, 120, go), lerp(76, 27, go), 26, a, c); }
+    asFade(g, asIn(t, 0.04, 0.2) * (1 - asIn(t, 1.2, 1.5)), () => nvSkybow(g, 30, 76, 15, a, pull, c, 0));
+  },
+  pylon(g, time, char, el) { // 뇌옥
+    const t = eaLoop(time, 2.3);
+    const c = taColor(el);
+    kaBack(g, el);
+    const on = 0.5;
+    const boom = 1.5;
+    kaFoes(g, asRing(6, 1, 0, 0, 0.4).map(([x, y], i) => { const d = lerp(i % 2 ? 27 : 18, i % 2 ? 19 : 12, asIn(t, 0, on)); return [60 + x * d + (t > on && t < boom ? Math.sin(time * 40 + i) * 1.2 : 0), 62 + y * d, boom + i * 0.01]; }), t, time, el);
+    kaHero(g, 'dodam', time, 13, 97);
+    const posts = asRing(6, 33, 60, 64, 0.26, 0.74);
+    const fade = 1 - asIn(t, boom + 0.15, boom + 0.5);
+    if (t > on && t < boom) asAt(g, 60, 64, 0.5, () => avMagic(g, 0, 0, 62, time, c, 0.8, 0.3));
+    const order = posts.map((p, i) => [...p, i]).sort((p, q) => p[1] - q[1]);
+    order.forEach(([x, y, i]) => { const from = 0.08 + i * 0.05; nvBar(g, x, y + 3, 15, 1 - asIn(t, from, from + 0.18), c, 0, asIn(t, from, from + 0.06) * fade); });
+    if (t > on && t < boom) asAt(g, 0, 0, 0.5, () => posts.forEach(([x, y], i) => { const [x1, y1] = posts[(i + 1) % 6]; afChain(g, [{ x: x * 2, y: y * 2 - 68 }, { x: x1 * 2, y: y1 * 2 - 68 }], 0.28, Math.floor(time * 15) + i * 3, vxPalette(c)[2], 0.9); }));
+    asBoom(g, 60, 60, 40, t - boom, c, 0.6, 0.55);
+  },
+  spikes(g, time, char, el) { // 철옹성
+    const t = eaLoop(time, 2.1);
+    const c = taColor(el);
+    kaBack(g, el);
+    const on = 0.34;
+    const thrust = 1.3;
+    const out = easeOutCubic(asIn(t, thrust, thrust + 0.24));
+    kaFoes(g, asRing(8, 1, 0, 0, 0.2).map(([x, y], i) => { const d = lerp(56, 40, asIn(t, 0, 1.1)) + 16 * out; return [50 + x * d, 62 + y * d, thrust + 0.22 + (i % 3) * 0.03]; }), t, time, el);
+    const walls = asRing(11, 29, 50, 64, 0.28, 0.72).map((p, i) => [...p, i]).sort((p, q) => p[1] - q[1]);
+    const fade = 1 - asIn(t, thrust + 0.34, thrust + 0.6);
+    const wall = ([x, y, i]) => asFade(g, fade, () => nvRampart(g, x, y + 8, 11.5, 0.28 + (i / 11) * TAU, c, 0, nvPop(asIn(t, 0.05 + i * 0.012, on)), t > thrust ? 1 - asIn(t, thrust + 0.1, thrust + 0.34) : 0));
+    walls.filter(w => w[1] < 64).forEach(wall);
+    kaHero(g, 'dodam', time, 50, 78);
+    walls.filter(w => w[1] >= 64).forEach(wall);
+    if (t > thrust) for (let i = 0; i < 14; i++) { const a = (i / 14) * TAU; const d = 30 + 20 * out; asFade(g, 1 - asIn(t, thrust + 0.1, thrust + 0.36), () => arPut(g, 'spear', 50 + Math.cos(a) * d, 60 + Math.sin(a) * d * 0.8, 14, a, c)); }
+    asRoar(g, 50, 62, 52, t - thrust, c, 0.5);
+  },
+  flamer(g, time, char, el) { // 용광로
+    const t = eaLoop(time, 2.5);
+    const c = taColor(el);
+    kaBack(g, el);
+    const on = 0.32;
+    const boom = 1.8;
+    const turn = 0.4 + (t - on) * 1.5;
+    kaFoes(g, asRing(8, 42, 54, 64, 0.5).map(([x, y], i) => { const a = 0.5 + (i / 8) * TAU; const gap = (((a - 0.4) % (TAU / 3)) + TAU / 3) % (TAU / 3); return [x, y, on + gap / 1.5 + 0.06]; }), t, time, el);
+    kaHero(g, 'dodam', time, 12, 98);
+    const jets = list => list.forEach(a => { if (t > on && t < boom) asAt(g, 54 + Math.cos(a) * 12, 47 + Math.sin(a) * 4, 0.5, () => nvJet(g, 0, 0, Math.atan2(Math.sin(a) * 74 + 22, Math.cos(a) * 80), 96, 0.24, time + a, c, Math.min(1, (t - on) * 8))); });
+    const angles = [0, 1, 2].map(i => turn + (i / 3) * TAU);
+    jets(angles.filter(a => Math.sin(a) < 0));
+    asFade(g, 1 - asIn(t, boom + 0.1, boom + 0.4), () => nvFurnace(g, 54, 82, 15.5, time, c, 0, nvPop(asIn(t, 0.02, on))));
+    jets(angles.filter(a => Math.sin(a) >= 0));
+    asBoom(g, 54, 62, 32, t - boom, c, 0.6);
+    for (let i = 0; i < 6; i++) { const k = asIn(t, boom, boom + 0.36); const a = i * 1.05 + 0.3; const x = 54 + Math.cos(a) * 42 * k; const y = 56 + Math.sin(a) * 34 * k - Math.sin(k * Math.PI) * 24; if (k > 0 && k < 1) caFireball(g, x, y, 5, a, time + i, c); asBoom(g, 54 + Math.cos(a) * 42, 56 + Math.sin(a) * 34, 13, t - boom - 0.36, c, i, 0.34); }
+  },
+  lamp(g, time, char, el) { // 백야
+    const t = eaLoop(time, 2.2);
+    const c = taColor(el);
+    kaBack(g, el);
+    const on = 0.34;
+    const off = 1.6;
+    const turn = 0.2 + (t - on) * 0.85;
+    kaFoes(g, [...asRing(6, 30, 50, 64, 0.6), ...asRing(6, 45, 50, 64, 1.1)].map(([x, y]) => { const a = Math.atan2(y - 64, x - 50); const gap = (((a - 0.2) % (TAU / 6)) + TAU / 6) % (TAU / 6); return [x, y, on + gap / 0.85 + 0.05]; }), t, time, el);
+    if (t < on) asAt(g, 50, 60, 0.5, () => avCharge(g, 0, 0, 64, asIn(t, 0, on), time, c));
+    else if (t < off) for (let i = 0; i < 6; i++) { const a = turn + (i / 6) * TAU; asAt(g, 50, 62, 0.5, () => { nvCone(g, 0, 0, a, 130, 40, c, 0.5); avBeam(g, Math.cos(a) * 14, Math.sin(a) * 14, a, 124, 13, time + i, c, Math.min(1, (t - on) * 9)); }); }
+    kaHero(g, 'dodam', time, 50, 80);
+    asBoom(g, 50, 62, 44, t - off, c, 0.5, 0.5);
+  },
+});
+
 // ── src/render/kitArt.js ──
 // v0.28 카드 속 움직이는 그림: 고르는 순간 글보다 그림이 먼저 말하게 한다. 여기는 속성 여섯, 무기와 그 진화는 armoryScenes.js.
 // 100×100 칸에 그린다(부르는 쪽이 크기를 맞춘다). 조각은 판 안 그림을 그대로 쓴다. 상태는 모른다.
@@ -87058,10 +92120,12 @@ const AS_EVO = Object.freeze({
 
 
 
+
 const ka05 = (g, x, y, draw) => { g.save(); g.translate(x, y); g.scale(0.5, 0.5); draw(); g.restore(); };
 
 const KA_SCENES = {
-  ...AS_BASE, // 무기 28종
+  ...AS_BASE, // 무기(armoryScenes.js)
+  ...NS_BASE, // v0.39 새 무기(newArmsScenes.js)
   // ── 속성 혼자 있을 때(판 안 toolFx.js와 같은 그림을 절반으로) ──
   'el-thunder'(g, time, char) { // 하늘에서 떨어져 옆으로 튄다
     const t = eaLoop(time, 1.7);
@@ -87133,14 +92197,16 @@ const KA_SCENES = {
   },
 };
 const KA_STILL = Object.freeze({
-  swatter: 0.5, coil: 0.68, spray: 0.7, top: 0.62, boomerang: 0.5, hoop: 0.6, flail: 0.62, gong: 0.56, bubble: 1, landmine: 1.12, firefly: 0.52, orbit: 0.42, meteor: 0.66,
-  split: 0.36, scatter: 0.34, snipe: 0.6, pong: 0.6, twin: 0.42, silk: 1.7, blaze: 0.9, needle: 0.36, lasso: 0.8, kite: 0.9, turret: 0.5, totem: 0.52, scarecrow: 1.1, anvil: 0.76, cart: 0.7,
+  swatter: 0.5, coil: 0.68, spray: 0.7, boomerang: 0.5, hoop: 0.6, flail: 0.62, gong: 0.56, bubble: 1, landmine: 1.12, firefly: 0.52, orbit: 0.42, meteor: 0.66,
+  split: 0.36, scatter: 0.34, snipe: 0.6, pong: 0.6, twin: 0.42, silk: 1.7, blaze: 0.9, needle: 0.36, lasso: 0.8, kite: 0.9, turret: 0.5, totem: 0.52, scarecrow: 1.1, cart: 0.7,
+  gatling: 0.62, ringshot: 0.72, grenade: 0.8, scissors: 0.36, anvil: 0.62, top: 0.7, ballista: 0.6, pylon: 0.46, spikes: 0.84, flamer: 0.5, lamp: 0.16,
   'el-thunder': 0.68, 'el-flame': 0.9, 'el-frost': 0.6, 'el-venom': 1.6, 'el-gust': 1, 'el-blast': 0.86,
 });
 // 진화한 무기의 멈춘 그림(새 모습이 가장 잘 보이는 때)
 const KA_STILL_EVO = Object.freeze({
   swatter: 0.68, coil: 0.42, spray: 0.8, top: 0.9, boomerang: 0.5, hoop: 0.8, flail: 0.7, gong: 0.86, bubble: 0.9, landmine: 0.86, firefly: 0.72, orbit: 0.9, meteor: 0.82,
   split: 0.8, scatter: 0.78, snipe: 0.8, pong: 0.9, twin: 0.58, silk: 1.6, blaze: 0.92, needle: 0.9, lasso: 0.72, kite: 0.55, turret: 0.5, totem: 1.05, scarecrow: 0.72, anvil: 0.72, cart: 0.86,
+  gatling: 0.9, ringshot: 0.86, grenade: 0.84, scissors: 0.66, ballista: 0.66, pylon: 0.95, spikes: 1.36, flamer: 0.9, lamp: 0.8,
 });
 const kaStill = (id, el) => (el && KA_STILL_EVO[id]) || KA_STILL[id] || 0.5;
 const kaHas = id => Boolean(KA_SCENES[id]);
@@ -87149,7 +92215,7 @@ const kaStart = (id, el = null) => kaStill(id, el) - 0.12;
 
 // (0, 0)~(size, size)에 그림 한 장. id = 무기 id 또는 'el-<속성>', el = 진화한 속성. t = 초(null이면 멈춘 그림)
 function kaDraw(g, id, size, t = null, char = 'pio', el = null) {
-  const scene = (el && AS_EVO[id]) || KA_SCENES[id];
+  const scene = (el && (AS_EVO[id] || NS_EVO[id])) || KA_SCENES[id];
   if (!scene) return false;
   g.save();
   g.beginPath();
@@ -87318,7 +92384,8 @@ const uiKbTileName = item => {
 };
 const uiKbVillage = items => [...(items.lighthouse || []), ...(items.caravan || [])];
 
-// ── HUD 줄: 기본 무기 + 네 칸 | 속성 두 칸 | 불씨 능력. 빈 칸은 점선(앞으로 채울 자리) ──
+// ── HUD 줄: 기본 무기 + 네 칸 | 속성 두 칸 | 불씨 능력. 빈 칸은 앞으로 채울 자리, 자물쇠 칸은 보스를 잡으면 열리는 자리(v0.39) ──
+const uiKbOpen = slots => Math.min(slots.weapon, slots.open ?? slots.weapon); // 지금 열린 무기 칸
 function uiKitStrip(items, { powers = [], title = '보스 능력' } = {}) {
   const trialId = items.trial ? items.trial.id : null;
   const mini = item => {
@@ -87328,19 +92395,21 @@ function uiKitStrip(items, { powers = [], title = '보스 능력' } = {}) {
   };
   const own = items.weapons.filter(item => item.signature);
   const rest = items.weapons.filter(item => !item.signature);
-  const free = Math.max(0, items.slots.weapon - rest.filter(item => item.id !== trialId).length);
+  const used = rest.filter(item => item.id !== trialId).length;
+  const free = Math.max(0, uiKbOpen(items.slots) - used);
+  const shut = Math.max(0, items.slots.weapon - Math.max(used, uiKbOpen(items.slots)));
   const freeEl = Math.max(0, items.slots.element - items.elements.length);
   const hole = (n, cls) => Array.from({ length: n }, () => `<i class="kb empty ${cls}"></i>`).join('');
   const embers = powers.length ? `<i class="bs-sep"></i><span class="bs-group bs-embers">${powers.map(p => `<i class="bs-slot em" data-ember="${uiEsc(p.id)}">${icon(`em-${p.id}`)}</i>`).join('')}</span>` : '';
-  const html = `<span class="bs-group kb-weapons">${[...own, ...rest].map(mini).join('')}${hole(free, 'w')}</span><i class="bs-sep"></i><span class="bs-group kb-elements">${items.elements.map(mini).join('')}${hole(freeEl, 'e')}</span>${embers}`;
+  const html = `<span class="bs-group kb-weapons">${[...own, ...rest].map(mini).join('')}${hole(free, 'w')}${Array.from({ length: shut }, () => `<i class="kb empty shut">${icon('lock')}</i>`).join('')}</span><i class="bs-sep"></i><span class="bs-group kb-elements">${items.elements.map(mini).join('')}${hole(freeEl, 'e')}</span>${embers}`;
   const words = [...items.weapons, ...items.elements].map(item => `${item.name} ${uiKbWord(item)}`);
   const ready = items.fuse.length > 0;
-  return { html, ready, wide: items.weapons.length > 5, label: `가방 열기. ${words.join(', ')}${powers.length ? `. ${title} ${powers.map(p => p.name).join(', ')}` : ''}${ready ? '. 진화 가능' : ''}` };
+  return { html, ready, wide: items.weapons.length > 5, label: `가방 열기. ${words.join(', ')}${shut ? `. 잠긴 무기 칸 ${shut}개, 보스를 잡으면 열립니다` : ''}${powers.length ? `. ${title} ${powers.map(p => p.name).join(', ')}` : ''}${ready ? '. 진화 가능' : ''}` };
 }
 function uiKitBagKey(items) {
   let key = 'k';
   for (const item of [...items.weapons, ...items.elements]) key += `${item.id}${item.level}${item.fused ? item.el : ''}${item.awake ? 'a' : ''}${item.evoReady ? 'r' : ''}|`;
-  return key + (items.trial ? items.trial.id : '');
+  return `${key}${items.trial ? items.trial.id : ''}o${uiKbOpen(items.slots)}`;
 }
 
 // ── 멈춤 가방: 종류마다 아이콘 칸. 누르면 설명 ──
@@ -87349,8 +92418,8 @@ function uiKbTile(item) {
   return `<div class="${cls}" role="button" tabindex="0" data-info="${uiEsc(item.id)}" data-item="${uiEsc(item.id)}"${uiKbTint(item.el)} aria-label="${uiEsc(`${item.name} ${uiKbWord(item)}, 설명 보기`)}">
       <span class="kb-ic" aria-hidden="true">${uiKbIcon(item)}</span><b aria-hidden="true">${uiKbTileName(item)}</b><span class="kb-lv" aria-hidden="true">${uiKbLevel(item)}</span></div>`;
 }
-const uiKbGroup = (id, title, list, slots, note = '') => `<section class="kb-group" data-group="${id}"><h3 class="bag-head">${title}${note}<small class="bag-count">${list.length}/${slots}</small></h3>
-    <div class="kb-grid">${list.map(uiKbTile).join('')}${Array.from({ length: Math.max(0, slots - list.length) }, () => '<span class="kb-tile none" aria-hidden="true"></span>').join('')}</div></section>`;
+const uiKbGroup = (id, title, list, slots, note = '', shut = 0) => `<section class="kb-group" data-group="${id}"><h3 class="bag-head">${title}${note}<small class="bag-count">${list.length}/${Math.max(slots, list.length)}</small></h3>
+    <div class="kb-grid">${list.map(uiKbTile).join('')}${Array.from({ length: Math.max(0, slots - list.length) }, () => '<span class="kb-tile none" aria-hidden="true"></span>').join('')}${Array.from({ length: shut }, () => `<span class="kb-tile none shut">${icon('lock')}<small>보스를 잡으면 열립니다</small></span>`).join('')}</div></section>`;
 function uiKitBagView(hud) {
   const items = hud.items;
   const powers = hud.embers && Array.isArray(hud.embers.powers) ? hud.embers.powers : [];
@@ -87360,10 +92429,12 @@ function uiKitBagView(hud) {
   const line = (glyph, name, text) => `<li class="kb-line"><span class="kb-face" aria-hidden="true">${glyph}</span><b>${uiEsc(name)}</b><span>${uiEsc(text)}</span></li>`;
   const { evo } = items;
   const evos = evo && evo.max ? `<small class="kb-evo">${uiEsc(uiFill(GROWTH_COPY.evo.left, evo))}</small>` : ''; // 한 판에 진화할 수 있는 수
-  return `${uiKbGroup('weapon', '무기', items.weapons, items.slots.weapon + own + trial, evos)}
+  const open = uiKbOpen(items.slots);
+  const shut = Math.max(0, items.slots.weapon - Math.max(open, items.weapons.length - own - trial));
+  return `${uiKbGroup('weapon', '무기', items.weapons, open + own + trial, evos, shut)}
     <div class="kb-pair">${uiKbGroup('element', '속성', items.elements, items.slots.element)}
     ${uiKbGroup('gear', '장비', items.gear, items.slots.gear)}</div>
-    ${hud.voyage ? '' : uiKbGroup('village', '마을', uiKbVillage(items), items.slots.village)}
+    ${uiKbGroup('village', hud.voyage ? '등대와 주민' : '마을', uiKbVillage(items), items.slots.village)}
     ${powers.length ? `<section class="kb-group" data-group="ember"><h3 class="bag-head">${uiEsc(hud.embers.title || '보스 능력')}</h3><ul class="kb-lines">${powers.map(p => line(icon(`em-${p.id}`), p.name, p.line)).join('')}</ul></section>` : ''}
     ${gifts.length ? `<section class="kb-group" data-group="gift"><h3 class="bag-head">받은 선물</h3><ul class="kb-lines">${gifts.map(gift => line(gift.from ? faceSvg(gift.from) : '', gift.name, gift.line || '')).join('')}</ul></section>` : ''}
     ${uiKitShare(hud.byWeapon, { id: 'bag-share', fused: Object.fromEntries(items.weapons.filter(item => item.fused).map(item => [item.id, item.el])) })}`;
@@ -87494,28 +92565,29 @@ function uiKitCodexItems(found) {
   const group = (title, list) => `<li class="kx-group"><span class="cx-char">${title}</span><ul class="kb-grid">${list.map(cell).join('')}</ul></li>`;
   return `<ul class="cx-groups">${group('무기', [...KIT_WEAPONS, ...legends])}${group('속성', KIT_ELEMENTS)}${group('장비', ITEMS.filter(item => item.cat === 'gear'))}${group('마을', ITEMS.filter(item => item.cat === 'lighthouse' || item.cat === 'caravan'))}</ul>`;
 }
-// ── 캐릭터 정보: 전용 무기(첫째가 들고 시작하는 무기)는 움직이는 그림으로, 함께 쓰는 무기는 칸으로(아직 안 산 것은 그림자 + 값).
+// ── 캐릭터 정보: 들고 시작하는 무기와 전설은 움직이는 그림으로, 주워 쓰는 무기는 칸으로(아직 안 산 것은 그림자 + 값). v0.39 함께 쓰는 무기는 없다.
 // entries = growth.forgeWeapons(profile, char) ──
 function uiKitCharWeapons(entries) {
   const known = id => KIT_WEAPON_BY_ID[id] || ITEM_BY_ID[id];
   const price = entry => `<small class="kb-cost"><i aria-hidden="true">${uiShardIcon()}</i>${uiCount(entry.cost)}</small>`; // 아직 안 산 무기의 대장간 값
-  const big = (entry, i) => {
+  const big = entry => {
     const def = known(entry.id);
     const secret = entry.state === 'unknown';
     const pic = kaHas(entry.id) ? `<canvas class="kc-art" data-art="${uiEsc(entry.id)}"></canvas>` : `<span class="kc-icon">${uiKitIcon({ ...def, cat: 'weapon' })}</span>`;
     const what = secret ? GROWTH_COPY.forge.where.legend : def.what || def.desc || '';
     return `<li class="kb-info small${secret ? ' unseen' : ''}" data-item="${uiEsc(entry.id)}" data-seal="${entry.state}"><span class="kc-pic" aria-hidden="true">${pic}</span>
-        <div class="kb-side"><p class="kb-name"><b>${secret ? '???' : uiEsc(def.name)}</b>${entry.legend ? '<em class="iw-legend">전설</em>' : i === 0 ? '<em class="iw-legend base">기본</em>' : ''}${entry.state === 'sale' ? price(entry) : ''}${uiKbStars(entry.star)}</p><p class="kb-what">${uiEsc(what)}</p></div></li>`;
+        <div class="kb-side"><p class="kb-name"><b>${secret ? '???' : uiEsc(def.name)}</b>${entry.legend ? '<em class="iw-legend">전설</em>' : ''}${entry.state === 'sale' ? price(entry) : ''}${uiKbStars(entry.star)}</p><p class="kb-what">${uiEsc(what)}</p></div></li>`;
   };
   const tile = entry => {
     const def = known(entry.id);
     const shut = entry.state !== 'open';
     return `<li class="kb-tile${shut ? ' unseen' : ''}" data-item="${uiEsc(entry.id)}" data-seal="${entry.state}"><span class="kb-ic" aria-hidden="true">${uiKitIcon({ ...def, cat: 'weapon' }, null, shut ? 0 : forgeLook(entry.star))}</span><b>${uiEsc(def.name)}</b>${shut ? price(entry) : uiKbStars(entry.star)}</li>`;
   };
-  const own = entries.filter(entry => entry.group !== 'shared');
-  const shared = entries.filter(entry => entry.group === 'shared');
-  return `<section class="info-weapons" aria-label="전용 무기"><h3>전용 무기</h3><ul class="kb-infos">${own.map(big).join('')}</ul></section>
-    <section class="info-weapons" aria-label="공통 무기"><h3>공통 무기 <small>${shared.filter(entry => entry.state === 'open').length}/${shared.length}</small></h3><ul class="kb-grid">${shared.map(tile).join('')}</ul></section>`;
+  const first = entries.filter(entry => known(entry.id).signature || entry.legend);
+  const rest = entries.filter(entry => !first.includes(entry));
+  return `<section class="info-weapons" aria-label="기본 무기"><h3>기본 무기</h3><ul class="kb-infos">${first.filter(entry => !entry.legend).map(big).join('')}</ul></section>
+    <section class="info-weapons" aria-label="주워 쓰는 무기"><h3>주워 쓰는 무기 <small>${rest.filter(entry => entry.state === 'open').length}/${rest.length}</small></h3><ul class="kb-grid">${rest.map(tile).join('')}</ul></section>
+    <section class="info-weapons" aria-label="전설 무기"><h3>전설 무기</h3><ul class="kb-infos">${first.filter(entry => entry.legend).map(big).join('')}</ul></section>`;
 }
 
 // 상자에서 바로 얻은 것(화면 위 한 줄): "팽이 3단계 · 피해 48 → 60"
@@ -87613,18 +92685,19 @@ const uiStepRule = (n, night) => (uiAtSea(night) ? uvStep(n) : uiStepOf(n)).rule
 const uiStepGain = n => (uiStepOf(n).shards > 1 ? `엽전 ${uiStepOf(n).shards}배` : '');
 // v0.32 단계마다 다른 것(오너 테스트 #11 "1단계 2단계 차이를 못느끼겠어" · "뭔가의 패널티 그리고 컨셉등 단계마다 적용되어야"): 페널티 한 줄과 새 몹
 const uiStepPenalty = (n, night) => (uiAtSea(night) ? uvStep(n) : uiStepOf(n)).penalty || '';
-// 얼마나 센가: "적 체력 +60%". 하트가 차는 인원: "주민 5명부터 하트 회복"(5단계는 차지 않는다: 페널티 줄이 말한다)
+// 얼마나 센가: "적 체력 +60%". 하트가 차는 인원: "주민 5명부터 하트 회복"(5단계는 차지 않는다: 페널티 줄이 말한다. 처음 배우는 3명이면 말하지 않는다). 마을마다 다르다
 function uiStepHard(n) {
   const hp = stepHp(n);
   return hp > 1 ? `적 체력 +${Math.round((hp - 1) * 100)}%` : '';
 }
-function uiStepHeal(n) {
-  const need = STAGE_STEPS[n - 1].healMin;
-  return n > 1 && need ? `주민 ${need}명부터 하트 회복` : '';
+function uiStepHeal(n, night) {
+  const need = healMinAt(night, n);
+  return need > 3 ? `주민 ${need}명부터 하트 회복` : '';
 }
+// 그 단계에 새로 나오는 몹(바다는 바다의 것: voyageCopy.js)
+const uiStepMobId = (n, night) => (uiAtSea(night) ? uvStep(n) : uiStepOf(n)).mob || '';
 function uiStepMob(n, night) {
-  if (uiAtSea(night)) return ''; // 바다의 적은 단계가 아니라 바다마다 다르다
-  const kind = uiStepOf(n).mob;
+  const kind = uiStepMobId(n, night);
   if (!kind) return '';
   const picture = cdxPicture(kind);
   return `<span class="step-mob"><small>새 몬스터</small>${picture ? `<img src="${picture}" alt="" draggable="false">` : ''}<b>${uiEsc(MONSTER_NAMES[kind] || kind)}</b></span>`;
@@ -87860,8 +92933,8 @@ const vnBossName = kind => MONSTER_NAMES[kind] || '보스';
 // desc는 싸우는 방식 한 줄(작가 문장). 방식 꼬리표(탄막·장판·설치)가 "사격 없음" 같은 안내를 대신한다.
 const UI_CHARS = [
   { id: 'pio', exp: null, name: '피오', kind: '탄막', desc: '쉬지 않고 쏩니다' },
-  { id: 'daol', exp: 'weaver', name: '다올', kind: '장판', desc: '지나간 길이 적을 태우고 탄을 막습니다' },
-  { id: 'dodam', exp: 'builder', name: '도담', kind: '설치', desc: '포탑을 세워 싸웁니다' },
+  { id: 'daol', exp: 'weaver', name: '다올', kind: '근거리', desc: '장판을 깔고 가까이서 벱니다' },
+  { id: 'dodam', exp: 'builder', name: '도담', kind: '설치', desc: '무기를 세워 두고 싸웁니다' },
 ];
 const uiCharById = id => UI_CHARS.find(item => item.id === id || (item.exp && item.exp === id)) || UI_CHARS[0];
 // 얼굴 그림은 옛 실험 id(weaver·builder)로 그린다
@@ -87869,7 +92942,7 @@ const uiCharArt = id => uiCharFace(uiCharById(id).exp || 'pio');
 
 // 옛 실험(A 빛실 올가미 · B 불씨 심지)과 캐릭터의 실험 id. 설명 카드(intro.js)·판 기록 읽기에 쓴다.
 const UI_EXPERIMENTS = [
-  { id: 'weaver', letter: '다올', label: '다올', kind: '장판', name: '다올 · 장판' },
+  { id: 'weaver', letter: '다올', label: '다올', kind: '근거리', name: '다올 · 근거리' },
   { id: 'builder', letter: '도담', label: '도담', kind: '설치', name: '도담 · 설치' },
   { id: 'thread', letter: 'A', name: '빛실 올가미' },
   { id: 'graze', letter: 'B', name: '불씨 심지' },
@@ -87948,13 +93021,15 @@ function uiStartBlock(profile, selected, opts = {}) {
   const night = opts.night || 'orchard';
   const step = Math.max(1, Number(opts.step) || 1);
   const sub = step > 1 ? `<small class="sb-sub">${uiEsc(`${uiStepHard(step)} · ${uiStepGain(step)}`)}</small>` : ''; // 단계 이름은 바로 위 칸에 있다
+  // v0.39 단추가 어디로 가는지 말한다: "갯마을 2단계 출동"(오너 테스트 #15 "몰랐는데 내가 2단계더라?"). 누구로 가는지는 위의 고른 칸이 말한다
+  const { id } = uiStepOf(step);
   // 캐릭터 정보(무기 넷 · 진화 · 요령)는 세 캐릭터 모두
   const info = `<button class="icon-button char-info" id="char-info" type="button" aria-label="${uiEsc(`${char.name} 정보 보기`)}">${icon('info')}</button>`;
   return `<p class="char-desc" id="char-desc"><b>${uiEsc(char.name)}</b>${uiEsc(char.desc)}</p>
       ${uiStepPick(profile, { night, step, char: char.id })}
       ${uiStartShopRow(opts.cart)}
       <div class="start-row">
-        <button class="primary start-button start-char${sub ? ' has-sub' : ''}${step === 5 ? ' deep' : ''}" id="start-btn" type="button" ${uiStartData(char.id, profile, 'title', { night, step })}><span class="sb-main">${uiEsc(uiToward(char.name))} 출동<i aria-hidden="true">${icon('arrow')}</i></span>${sub}</button>
+        <button class="primary start-button start-char s-${id}${sub ? ' has-sub' : ''}${step === 5 ? ' deep' : ''}" id="start-btn" type="button" aria-label="${uiEsc(`${uiToward(char.name)} ${uiNodeName(night, step)} 출동`)}" ${uiStartData(char.id, profile, 'title', { night, step })}><i class="sb-sky" aria-hidden="true">${icon(UI_STEP_ICON[id])}</i><span class="sb-words"><span class="sb-main">${uiEsc(uiNodeName(night, step))} 출동<i aria-hidden="true">${icon('arrow')}</i></span>${sub}</span></button>
         ${info}
       </div>`;
 }
@@ -88424,29 +93499,35 @@ function uiResultMarkup({ summary, result }) {
 // v0.33 새 마을에 처음 가는 1단계: 마을 이름을 크게 쓰고, 그 마을에서 하는 일을 한 장으로 보여 준다
 const UI_PLACE = Object.freeze({ shore: UV_PLACE });
 
+// v0.39 오너 테스트 #15 "몰랐는데 내가 2단계더라?" → 숫자를 화면에서 가장 크게 쓰고, 그 밤의 하늘(비 · 떨어지는 별 · 어둠 · 붉은 달)을 뒤에 깐다
+let uiRainUrl = ''; // 판에 내리는 것과 같은 빗줄기 한 장
+function uiStepSky(id) {
+  if (id === 'wind' && !uiRainUrl) uiRainUrl = vqRain().toDataURL();
+  const rain = ` style="background-image:url(${uiRainUrl})"`;
+  return `<div class="si-sky" aria-hidden="true">${id === 'star' ? [1, 2, 3, 4, 5].map(i => `<i class="sk-star" style="--i:${i}"></i>`).join('') : id === 'moon' ? '<i class="sk-moon"></i>' : id === 'wind' ? `<i class="sk-rain"${rain}></i><i class="sk-rain far"${rain}></i><i class="sk-bolt"></i>` : id === 'dim' ? '<i class="sk-lamp"></i>' : ''}</div>`;
+}
 function uiStepIntroHtml(night, n) {
   const step = uiStepOf(n);
   const place = n === 1 ? UI_PLACE[night] : null;
+  const big = `<p class="si-no">${uiEsc(nightName(night))}</p><h2 class="si-big"><b>${step.n}</b>단계</h2>`;
   if (place) {
-    return `<div class="si-body s-${step.id}">
-      <i class="si-icon" aria-hidden="true">${icon(UI_STAGE_ICON[night])}</i>
-      <p class="si-no">${step.n}단계</p>
-      <h2 class="si-name">${uiEsc(nightName(night))}</h2>
+    return `${uiStepSky(step.id)}<div class="si-body s-${step.id}">
+      ${big}
+      <p class="si-name">${uiEsc(step.name)}</p>
       <div class="si-card"><i class="si-pic" aria-hidden="true">${icon(place.icon)}</i><p><small>${uiEsc(place.name)}</small><b>${uiEsc(place.what)}</b><span>${uiEsc(place.how)}</span></p></div>
       <div class="si-bar" aria-hidden="true"><i></i></div>
     </div>`;
   }
-  const mobId = NIGHTS[night] && NIGHTS[night].voyage ? '' : step.mob; // 바다의 적은 단계가 아니라 바다마다 다르다
+  const mobId = uiStepMobId(n, night);
   const mob = mobId ? cdxPicture(mobId) : '';
   const rule = mob
     ? `<div class="si-card mob"><img src="${mob}" alt="" draggable="false"><p><small>새 몬스터</small><b>${uiEsc(MONSTER_NAMES[mobId] || mobId)}</b><span>${uiEsc(uiStepRule(n, night))}</span></p></div>`
     : uiStepRule(n, night) ? `<div class="si-card"><p>${step.id === 'moon' ? '<small>보스</small>' : ''}<b>${uiEsc(uiStepRule(n, night))}</b></p></div>` : '';
   const penalty = uiStepPenalty(n, night) ? `<div class="si-card bad"><p><small>페널티</small><b>${uiEsc(uiStepPenalty(n, night))}</b></p></div>` : '';
-  const hard = [uiStepHard(n), uiStepHeal(n)].filter(Boolean);
-  return `<div class="si-body s-${step.id}">
-      <i class="si-icon" aria-hidden="true">${icon(UI_STEP_ICON[step.id])}</i>
-      <p class="si-no">${uiEsc(uiNodeName(night, step.n))}</p>
-      <h2 class="si-name">${uiEsc(step.name)}</h2>
+  const hard = [uiStepHard(n), uiStepHeal(n, night)].filter(Boolean);
+  return `${uiStepSky(step.id)}<div class="si-body s-${step.id}">
+      ${big}
+      <p class="si-name">${uiEsc(step.name)}</p>
       ${rule}${penalty}
       ${hard.length ? `<p class="si-hard">${hard.map(text => `<span>${uiEsc(text)}</span>`).join('')}</p>` : ''}
       <div class="si-bar" aria-hidden="true"><i></i></div>
@@ -88902,14 +93983,12 @@ function drawVillage(ctx, w, h, opts = {}) {
 
 
 const UI_F_CHARS = ['pio', 'daol', 'dodam'];
-// 묶음: 모두(함께 쓰는 무기) · 피오 · 다올 · 도담(기본 무기 · 전용 무기 · 전설). ★는 무기마다 하나라 캐릭터가 함께 쓴다
-const UI_FORGE_GROUPS = ['common', ...UI_F_CHARS];
+// 묶음: 피오 · 다올 · 도담(v0.39 함께 쓰는 무기가 없어져 캐릭터 셋뿐이다)
+const UI_FORGE_GROUPS = UI_F_CHARS;
 const UI_FORGE_STARS = 5;
 const uiForgeOwner = group => (UI_F_CHARS.includes(group) ? group : 'pio');
 function uiForgeEntries(profile, group) {
-  let list = [];
-  try { list = forgeWeapons(profile, uiForgeOwner(group)); } catch { list = []; }
-  return list.filter(entry => (group === 'common' ? entry.group === 'shared' : entry.group !== 'shared'));
+  try { return forgeWeapons(profile, uiForgeOwner(group)); } catch { return []; }
 }
 // 묶음마다 지금 살 수 있는 것(사기 · 강화)의 수
 const uiForgeBuys = (profile, group) => uiForgeEntries(profile, group).filter(entry => entry.canBuy || entry.canForge).length;
@@ -89263,12 +94342,12 @@ function uiTrainPanel(profile, view, opts) {
 
 // 대장간: 진화 횟수 → 묶음 고르기 → 무기 칸(가진 것 · 파는 것). 칸을 누르면 큰 창(forge.js uiForgeSheet)
 function uiForgePanel(profile, view, opts) {
-  const group = UI_FORGE_GROUPS.includes(opts.char) ? opts.char : 'common';
+  const group = UI_FORGE_GROUPS.includes(opts.char) ? opts.char : 'pio';
   const coachTarget = opts.coach === 'forge' ? uiCoachForge(profile, group) : null;
   const buys = uiVillageBuys(profile).chars;
   const tabs = UI_FORGE_GROUPS.map(id => {
-    const c = id === 'common' ? null : UI_CHARS.find(item => item.id === id);
-    const name = c ? c.name : GROWTH_COPY.trainTabs.common;
+    const c = UI_CHARS.find(item => item.id === id);
+    const { name } = c;
     return `<button class="tg-tab group-${id}${id === group ? ' on' : ''}${buys[id] ? ' has-buy' : ''}" id="fchar-${id}" type="button" data-fchar="${id}" aria-pressed="${id === group}" aria-label="${uiEsc(uiVCanBuyLabel(name, buys[id]))}">${c ? `<i class="tg-face" aria-hidden="true">${uiCharFace(c.exp || 'pio')}</i>` : ''}<span aria-hidden="true">${uiEsc(name)}</span>${buys[id] ? '<i class="vb-dot" aria-hidden="true"></i>' : ''}</button>`;
   }).join('');
   return `${uiKeeper('forge', opts.mood, group, opts.firstForge)}
@@ -89394,7 +94473,7 @@ const uiVRestart = (el, cls) => {
 function uiVillageMount(host, profile, ctx = {}) {
   let current = profile;
   let tab = UI_VILLAGE_TABS.includes(ctx.tab) ? ctx.tab : 'training';
-  let char = UI_FORGE_GROUPS.includes(ctx.char) ? ctx.char : 'common';
+  let char = UI_FORGE_GROUPS.includes(ctx.char) ? ctx.char : 'pio';
   let group = UI_TRAIN_GROUPS.includes(ctx.group) ? ctx.group : 'common';
   let pending = null;
   let pendingTimer = 0;
@@ -89854,13 +94933,12 @@ function uiVillageMount(host, profile, ctx = {}) {
 
 
 const UI_ARN_STARS = [0, 3, 5]; // 기본 · 은빛 · 흑금
-const uiArenaGroup = weapon => { const def = KIT_WEAPON_BY_ID[weapon]; return def && def.chars ? def.chars[0] : 'common'; };
-const uiArenaIds = group => (group === 'common' ? KIT_SHARED : kitForgeIds(group).filter(id => KIT_WEAPON_BY_ID[id] && !KIT_SHARED.includes(id)));
+const uiArenaGroup = weapon => (KIT_WEAPON_BY_ID[weapon] ? KIT_WEAPON_BY_ID[weapon].chars[0] : 'pio');
+const uiArenaIds = group => kitForgeIds(group).filter(id => KIT_WEAPON_BY_ID[id]); // 전설은 시험장에 없다
 const uiArenaName = pick => (pick.el ? fusedName(pick.weapon, pick.el) : KIT_WEAPON_BY_ID[pick.weapon].name);
 // 아직 안 산 무기의 값(산 무기 · 처음부터 있는 무기는 null)
 function uiArenaCost(profile, weapon) {
-  const char = (KIT_WEAPON_BY_ID[weapon].chars || ['pio'])[0];
-  const entry = forgeWeapons(profile, char).find(item => item.id === weapon);
+  const entry = forgeWeapons(profile, KIT_WEAPON_BY_ID[weapon].chars[0]).find(item => item.id === weapon);
   return entry && entry.state === 'sale' ? entry.cost : null;
 }
 
@@ -89885,7 +94963,7 @@ function uiArenaMount(root, profile, first, on) {
     <div class="arn-panel">
       <p class="arn-line" id="arena-line"></p>
       <div class="arn-row">
-        <div class="arn-tabs" role="group" aria-label="${uiEsc(A.weapons)}">${UI_FORGE_GROUPS.map(id => { const c = UI_CHARS.find(item => item.id === id); return `<button class="arn-tab" id="arena-tab-${id}" type="button" data-arn-tab="${id}" aria-label="${uiEsc(c ? c.name : GROWTH_COPY.trainTabs.common)}">${c ? uiCharFace(c.exp || 'pio') : `<span aria-hidden="true">${uiEsc(GROWTH_COPY.trainTabs.common)}</span>`}</button>`; }).join('')}</div>
+        <div class="arn-tabs" role="group" aria-label="${uiEsc(A.weapons)}">${UI_FORGE_GROUPS.map(id => { const c = UI_CHARS.find(item => item.id === id); return `<button class="arn-tab" id="arena-tab-${id}" type="button" data-arn-tab="${id}" aria-label="${uiEsc(c.name)}">${uiCharFace(c.exp || 'pio')}</button>`; }).join('')}</div>
         <div class="arn-stars" role="group" aria-label="${uiEsc(GROWTH_COPY.forge.up)}" id="arena-stars"></div>
       </div>
       <ul class="arn-list" id="arena-list"></ul>
@@ -90132,7 +95210,7 @@ const UI_MANUAL_PAGES = Object.freeze([
   // 줄 · 맡기기(line.tryJoin · lighthouse.startBank) · 새벽 = 누리 + 구출 목표(mission.js)
   Object.freeze({ title: '주민 구하기', lines: Object.freeze(['길 잃은 주민 옆을 지나가면 따라옵니다.', '등대에 데려다주면 등대 불빛이 크게 터집니다. 적을 몰고 가면 한꺼번에 잡을 수 있습니다.', '구출 목표를 채우고 누리까지 데려오면 클리어!']) }),
   // 회복 · 빛 머금기(healMinVillagers · INFUSION.minBank 3) · 금빛 귀환(GOLD.n 6 · k 12, 금빛 창)
-  Object.freeze({ title: '한꺼번에 데려가기', lines: Object.freeze(['3명 이상을 한 번에 데려가면 하트가 차고, 무기가 잠깐 폭주합니다.', '단계가 오르면 하트를 채우는 데 사람이 더 필요합니다. 몇 명이 더 필요한지는 등대 앞에 나옵니다.', '주민 6명 이상을 데리고 적까지 많이 끌고 가면 대폭발! 황금 카드를 받습니다.']) }),
+  Object.freeze({ title: '한꺼번에 데려가기', lines: Object.freeze(['3명 이상을 한 번에 데려가면 무기가 잠깐 폭주합니다.', '여러 명을 한 번에 데려가면 하트도 찹니다. 단계가 오를수록 사람이 더 필요하고, 몇 명이 모자라는지는 등대 앞에 나옵니다.', '주민 6명 이상을 데리고 적까지 많이 끌고 가면 대폭발! 황금 카드를 받습니다.']) }),
   // 막 셋(ACTS) · 막 보스가 쓰러져야 다음 막(director.updateActs) · 보스 능력(embers) · 성남(ENRAGE)
   Object.freeze({ title: '보스', lines: Object.freeze(['막마다 보스가 하나씩 있습니다. 잡아야 다음 막으로 넘어갑니다.', '1막과 2막 보스를 잡으면 그 보스의 능력을 하나 골라 가집니다.', '시간을 끌면 보스가 화가 나서 빨라집니다.']) }),
   // 칸 수 · 진화 조건(kit.js KIT_WEAPON_MAX 5 · KIT_ELEMENT_MAX 3) · 각성(KIT_AWAKE.at 3) · 한 판에 진화하는 수(META.evo.base 2, v0.36)
@@ -90320,7 +95398,7 @@ function uiItemInfo(item, ctx = {}) {
 const UI_INTRO_COPY = {
   weaver: {
     title: '다올',
-    kicker: '장판',
+    kicker: '근거리',
     line: '지나간 길에 실이 남아 적을 태우고 탄을 막습니다. 적을 한 바퀴 두르면 안쪽까지 다 탑니다.',
     art: '다올이 나방들을 실로 한 바퀴 두르자 안쪽이 불탑니다',
   },
@@ -90974,7 +96052,7 @@ const uiSealLine = (kind, char, vars = {}) => uiFill((GROWTH_COPY.seal.by[char] 
 // "보스 등장!", "나방 떼가 몰려옵니다!"로 쓴다.
 // 눈으로 바로 보이는 일(대장 처치 · 보스 처치 · 보스 2단계 · 부활)은 띠를 띄우지 않는다: 상자 · 불 조각 · 화면 연출이 말한다
 // 황금 상자 안에서 돌아갈 그림: 무기와 속성
-const UI_KIT_REEL = [...KIT_WEAPONS.filter(item => !item.chars), ...KIT_ELEMENTS];
+const UI_KIT_REEL = [...KIT_WEAPONS, ...KIT_ELEMENTS];
 const uiEventAlert = (event, ctx = {}) => {
   const char = ctx.char || 'pio';
   const at = `${Math.round(event.x || 0)}:${Math.round(event.y || 0)}`;
@@ -91474,6 +96552,7 @@ function createUI(root, handlers) {
       deepChip.className = `deep-chip s-${info.id}`;
       deepChip.innerHTML = `${icon(UI_STEP_ICON[info.id])}<b aria-hidden="true">${step}단계</b>`;
       deepChip.setAttribute('aria-label', uiStepName(step));
+      hud.dataset.step = info.id; // v0.39 단계마다 HUD 판의 색이 다르다(style.css .hud[data-step])
       hud.classList.toggle('deep-night', step === 5);
       $('#dawn-moon').innerHTML = icon(step === 5 ? 'redMoon' : 'moon');
     });
@@ -92034,7 +97113,7 @@ function createUI(root, handlers) {
     const info = uiStepOf(step);
     const line = '<i class="nc-line" aria-hidden="true"></i>';
     card.innerHTML = step > 1
-      ? `<span class="nc-top">${line}<span class="nc-icon" aria-hidden="true">${icon(UI_STEP_ICON[info.id])}</span><span class="nc-name">${uiEsc(uiStepName(step))}</span>${line}</span><span class="nc-rule">${uiStepMob(step, night) || uiEsc(uiStepRule(step, night))}</span>${uiStepPenalty(step, night) ? `<span class="nc-penalty"><small>페널티</small>${uiEsc(uiStepPenalty(step, night))}</span>` : ''}<span class="nc-hard">${uiEsc([uiStepHard(step), uiStepHeal(step)].filter(Boolean).join(' · '))}</span>`
+      ? `<span class="nc-top"><b class="nc-big">${step}<small>단계</small></b><span class="nc-icon" aria-hidden="true">${icon(UI_STEP_ICON[info.id])}</span><span class="nc-name">${uiEsc(info.name)}</span></span><span class="nc-rule">${uiStepMob(step, night) || uiEsc(uiStepRule(step, night))}</span>${uiStepPenalty(step, night) ? `<span class="nc-penalty"><small>페널티</small>${uiEsc(uiStepPenalty(step, night))}</span>` : ''}<span class="nc-hard">${uiEsc([uiStepHard(step), uiStepHeal(step, night)].filter(Boolean).join(' · '))}</span>`
       : `${line}<span class="nc-icon" aria-hidden="true">${icon(UI_NIGHT_ICON[night] || 'tree')}</span><span class="nc-name">${uiEsc(name)}</span>${line}`;
     card.className = `night-card night-${night}${step > 1 ? ` has-step s-${info.id}` : ''}`;
     card.hidden = false;
@@ -92621,7 +97700,7 @@ function createUI(root, handlers) {
     // 마을이나 줄거리가 덮고 있는 동안은 그림을 쉰다(보이지 않는 그림에 힘을 쓰지 않는다)
     const stage = $('#title-stage');
     ttLogo($('#title-logo-art'));
-    ttMount({ canvas: $('#title-art'), stage, char: () => titleChar, night: () => (profile.tutorialDone ? profile.night : 'orchard'), towns: () => (profile.tutorialDone ? ROAD.filter(id => uiStageOpen(profile, id)) : []), lit: () => lit, asleep: () => Boolean(village || storyClose), reducedMotion: uiReducedMotion() });
+    ttMount({ canvas: $('#title-art'), stage, char: () => titleChar, night: () => (profile.tutorialDone ? titleNight : 'orchard'), step: () => (profile.tutorialDone ? uiStepOf(titleStep).id : 'calm'), towns: () => (profile.tutorialDone ? ROAD.filter(id => uiStageOpen(profile, id)) : []), lit: () => lit, asleep: () => Boolean(village || storyClose), reducedMotion: uiReducedMotion() });
     const say = $('#village-say');
     // 말풍선은 말한 사람 머리 위에 잠깐 떴다가 사라진다(CSS)
     const speak = id => {
@@ -92778,7 +97857,7 @@ function createUI(root, handlers) {
     hideStepIntro();
     introduced = step;
     const sheet = document.createElement('section');
-    sheet.className = 'step-intro';
+    sheet.className = `step-intro s-${uiStepOf(step).id}`;
     sheet.id = 'step-intro';
     sheet.innerHTML = uiStepIntroHtml(night, step);
     sheet.addEventListener('pointerdown', event => { event.preventDefault(); onTap(); });
@@ -92914,7 +97993,7 @@ function createUI(root, handlers) {
     village = uiVillageMount(screen, profile, {
       tab: villageMemo.tab,
       group: villageMemo.group,
-      char: villageMemo.char || 'common', // v0.28 함께 쓰는 무기 열셋부터(캐릭터 무기는 옆 탭)
+      char: villageMemo.char || titleChar || uiLastChar(profile), // 지금 고른 캐릭터의 무기부터
       onTrain: id => (handlers.onTrain ? handlers.onTrain(id) : null),
       // v0.36 무기 사기 · 진화 횟수 사기 · 시험장
       onBuyWeapon: (char, id) => (handlers.onBuyWeapon ? handlers.onBuyWeapon(char, id) : null),
@@ -94056,7 +99135,8 @@ function startRun(overrides = {}) {
 }
 
 // ── v0.36 시험장(core/arena.js, 화면 ui/arena.js): 무기와 진화를 바로 바꿔 들고 휘둘러 본다. 판 밖이라 기록 · 보상이 없다 ──
-const arenaFits = (weapon, char) => { const def = KIT_WEAPON_BY_ID[weapon]; return Boolean(def) && (!def.chars || def.chars.includes(char)); };
+const ARENA_FIRST = Object.freeze({ pio: 'snipe', daol: 'coil', dodam: 'pylon' });
+const arenaFits = (weapon, char) => { const def = KIT_WEAPON_BY_ID[weapon]; return Boolean(def) && def.chars.includes(char); };
 function dressArena(prev) {
   const { char, weapon, el, star, awake } = arena;
   state = startArena({ char, weapon, el, star, awake, seed: 7, meta: metaFor(profile, char) }, prev);
@@ -94065,9 +99145,9 @@ function dressArena(prev) {
 }
 function openArena(pick) {
   if (scene === 'night' || scene === 'intro') return;
-  const weapon = KIT_WEAPON_BY_ID[pick.weapon] ? pick.weapon : 'coil';
-  const { chars } = KIT_WEAPON_BY_ID[weapon];
   const wanted = pick.char || 'pio';
+  const weapon = KIT_WEAPON_BY_ID[pick.weapon] ? pick.weapon : ARENA_FIRST[wanted]; // 고른 캐릭터의 무기부터 들고 선다
+  const { chars } = KIT_WEAPON_BY_ID[weapon];
   arena = { weapon, char: arenaFits(weapon, wanted) ? wanted : chars[0], el: pick.el === undefined ? KIT_EVOLVED[weapon].show : pick.el, star: Number(pick.star) || 0, awake: Boolean(pick.awake), from: pick.from || 'title' };
   audio.unlock();
   audio.play('ui');

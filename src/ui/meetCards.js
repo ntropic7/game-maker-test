@@ -62,6 +62,10 @@ export const UI_MEET_CARDS = Object.freeze({
   eel: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.eel, icon: 'fish', what: '굽이치면서 빠르게 다가와 거북을 뭅니다.', how: '' }), // speed 128
   hermit: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.hermit, icon: 'kingCrab', what: '느리지만 아주 단단합니다. 거북을 들이받습니다.', how: '' }), // units 5.5 · bite 3.2
   angler: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.angler, icon: 'fish', what: '가짜 등불로 물에 빠진 주민을 꾀어서 삼킵니다.', how: '잡으면 삼킨 주민이 모두 풀려납니다.' }), // lure 250 · belly
+  // v0.39 바다의 단계마다 하나씩(voyageNight.js)
+  marlin: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.marlin, icon: 'fish', what: '떼 지어 붉은 길을 따라 바다를 가로지릅니다.', how: '길에 등대가 걸리면 등대를 들이받습니다.' }), // lane.warn · passes 3 · bite
+  nova: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.nova, icon: 'starbug', what: '떨어진 별을 먹은 복어입니다. 배 위로 별을 부릅니다.', how: '물고기보다 먼저 별을 주우면 별이 터져서 주변 적이 다칩니다.' }), // VOYAGE_NIGHT.piece · call.every
+  lurker: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.lurker, icon: 'fish', what: '물에 빠진 사람인 척하다가 가까이 가면 뭅니다.', how: '초록 눈이 보이면 등대 불빛을 비추세요. 바로 드러납니다.' }), // snap.near 76 · snap.light 0.35초
   elite: Object.freeze({ group: 'enemy', name: UI_MEET_NAME.elite, icon: 'crown', what: '덩치가 크고 단단합니다. 몸 색깔이 속성을 나타냅니다.', how: '잡으면 그 속성이 든 상자가 나옵니다.' }), // KIT_ELITES · loot.dropChest
   // 보스: 무엇을 하는지만 적는다(v0.35: "무슨 짓을 한 범인" 같은 글은 뺐다. 오너 테스트 #13)
   kingBurr: Object.freeze({ group: 'boss', name: UI_MEET_NAME.kingBurr, icon: 'burr', what: '몸을 말고 구르거나, 가시를 사방으로 쏩니다.', how: '구를 때는 옆으로 피하세요.' }), // midboss.js charge · nova · spiral
@@ -76,8 +80,8 @@ export const UI_MEET_CARDS = Object.freeze({
 // 여기 남은 여섯은 하는 짓이 눈으로 바로 안 읽히는 적이다:
 // v0.32 메뚜기 · 별벌레 · 박쥐는 단계마다 하나씩 나오는 새 몹이라 처음 만날 때 한 번 알린다(오너 테스트 #11: 단계가 바뀐 것을 못 느꼈다)
 // 이빨벌레(줄 끝 사람을 떨군다) · 등대벌레(피오가 아니라 등대를 갉는다) · 부엉이(사람을 납치한다) · 거미(밟으면 느려진다) · 도깨비불(순간이동) · 멧돼지(줄을 끊는다)
-// v0.38 바다의 적은 모두 보이는 대로 읽힌다(기어오른다 · 달려든다 · 터진다): 멈춰 알리지 않는다
-export const UI_MEET_POPUP = Object.freeze(['biter', 'gnawer', 'owl', 'spider', 'wisp', 'boar', 'hopper', 'starbug', 'bat']);
+// v0.38 바다의 적은 모두 보이는 대로 읽힌다(기어오른다 · 달려든다 · 터진다): 멈춰 알리지 않는다. v0.39 단계마다 하나씩 나오는 셋만 뭍의 단계 몹처럼 한 번 알린다
+export const UI_MEET_POPUP = Object.freeze(['biter', 'gnawer', 'owl', 'spider', 'wisp', 'boar', 'hopper', 'starbug', 'bat', 'marlin', 'nova', 'lurker']);
 // 도감의 "규칙과 물건" 칸 차례(몬스터 칸은 save.js FOUND_MONSTERS 차례).
 export const UI_MEET_RULE_ORDER = Object.freeze(['lost', 'bank', 'goal', 'infuse', 'gold', 'wave', 'nuri', 'enrage', 'lantern', 'chest', 'seal', 'trial', 'nest', 'market', 'grandkids', 'beam', 'turtle']);
 // 카드 머리 색 무리
