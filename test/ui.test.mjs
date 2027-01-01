@@ -1853,8 +1853,9 @@ for (const [width, height] of [[320, 568], [360, 740], [412, 915]]) {
       const [line, mission, pause] = await rects(page, ['#line-pill', '#mission-chip', '#pause-btn']);
       assert.ok(mission.x >= line.right - 0.5 && mission.x - line.right <= 4 && Math.abs(mission.y - line.y) <= 1.5, `줄 칩에 붙어 한 캡슐처럼 ${JSON.stringify([line, mission])}`);
       assert.ok(pause.x >= mission.right, '멈춤 단추는 그 오른쪽');
-      // v0.27 2단계부터: 새벽 바 앞에 단계 칩(그림 + N단계), 1단계면 없다
-      assert.ok(!(await visible(page, '#deep-chip')), '1단계는 칩 없음');
+      // v0.27 새벽 바 앞에 단계 칩(그림 + N단계). v0.39 1단계에도 있다
+      assert.ok(await visible(page, '#deep-chip'), '1단계 칩');
+      assert.equal(await page.getAttribute('#deep-chip', 'aria-label'), '1단계 맑은 밤');
       await update({ step: 5, difficulty: 'deep', mission: { rescued: 18, goal: 60, done: false, waiting: false, need: 42 } });
       assert.ok(await visible(page, '#deep-chip'), '5단계 칩');
       assert.equal(await page.getAttribute('#deep-chip', 'aria-label'), '5단계 붉은 달 뜬 밤');
@@ -1865,7 +1866,7 @@ for (const [width, height] of [[320, 568], [360, 740], [412, 915]]) {
       assertLayout(await rects(page, HUD_PARTS), width, height, '5단계');
       assert.deepEqual(await overflowX(page), [], '5단계 가로 넘침');
       await update({ step: 1, difficulty: 'normal', mission: { rescued: 18, goal: 50, done: false, waiting: false, need: 32 } });
-      assert.ok(!(await visible(page, '#deep-chip')));
+      assert.equal((await page.textContent('#deep-chip')).trim(), '1단계');
       // 하나 더 맡기면 튐(달성 전)
       await update({ mission: { rescued: 19, goal: 50, done: false, waiting: false, need: 31 } });
       assert.match((await chip()).cls, /\bbump\b/);

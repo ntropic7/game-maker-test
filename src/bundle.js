@@ -552,7 +552,7 @@ const SHIP_GEAR = Object.freeze({
 
 // v0.22 게임 판(버전) 하나. 기록 복사(main.js getLog)·판 요약(summary.version)·package.json이 같은 값을 쓴다(설계 v022 §12.5).
 // 판을 올릴 때는 여기와 package.json을 함께 고친다.
-const GAME_VERSION = '0.39.0';
+const GAME_VERSION = '0.39.1';
 
 // v0.31(오너 테스트 #10 "맵은 좀더 크게하면 좋을것같고"): 1000×1400 → 1600×2200. 등대 둘레의 옛 마을은 그대로 두고(모두 +300, +400) 사방으로 넓혔다.
 const WORLD = Object.freeze({
@@ -39960,6 +39960,7 @@ function createSeaFolk({ ctx, sprites, water }) {
 
 
 
+
 const NF_DROPS = 46; // 물을 때리는 빗방울의 수
 const NF_STRIP = 8; // 파도를 이만한 폭으로 잘라 그린다(빈틈 쪽으로 낮아지게)
 const NF_HUD = 122; // 위쪽 줄들이 가리는 만큼 아래에 예고를 둔다
@@ -40151,6 +40152,7 @@ function createNightSeaFx({ ctx, camera, water }) {
     ctx.globalAlpha = 1;
   }
   const collect = (push, state) => { const { wave } = state.voyage; if (wave && wave.on) push(wave.y + 2, { breaker: wave }); };
+  const swell = x => 0.94 + 0.08 * Math.sin(x * 0.019 + clock * 3); // 물마루가 천천히 오르내린다
   function drawWave(wave, tone) {
     const art = nsBreaker(tone, Math.floor(clock * 7));
     const { w, up, down, px } = NS_WAVE;
@@ -40164,12 +40166,30 @@ function createNightSeaFx({ ctx, camera, water }) {
       for (let d = 0; d < NF_STRIP; d += wide) {
         const k = whole ? 1 : rise(wave, x + d + 1);
         if (k < 0.1) continue;
-        const tall = k * (0.94 + 0.08 * Math.sin((x + d) * 0.019 + clock * 3));
+        const tall = k * swell(x + d);
         ctx.globalAlpha = Math.min(1, k * 2.4);
         ctx.drawImage(art, ((((x + slide) % w) + w) % w + d) * px, 0, wide * px, (up + down) * px, x + d, wave.y - up * tall, wide + 0.7, (up + down) * tall);
       }
     }
     ctx.globalAlpha = 1;
+    // 비탈에는 잘게 자른 조각의 층이 계단처럼 보인다: 물마루와 같은 거품(먹선 → 그늘 → 흰 거품)을 이어 덮는다
+    const puffs = [];
+    let last = null;
+    for (let x = x0; x < right; x += 1.5) {
+      const k = rise(wave, x);
+      if (k < 0.13 || k > 0.97) { last = null; continue; }
+      const y = wave.y - 71 * k * swell(x);
+      const r = (2.6 + 5.4 * k) * (0.66 + 0.7 * nfHash(puffs.length, 5)); // 크기가 들쭉날쭉해야 구슬이 아니라 거품으로 보인다
+      if (last && Math.hypot(x - last[0], y - last[1]) < (r + last[2]) * 0.52) continue;
+      puffs.push(last = [x, y, r + Math.sin(x * 1.7 + clock * 5) * 0.6]);
+    }
+    const C = seaTone(tone);
+    for (const [color, grow, dy] of [['#0a1420', 2.2, 0], [C.crest, 0.6, 1], [C.foam, -0.9, -0.7]]) {
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      for (const [x, y, r] of puffs) { ctx.moveTo(x + r + grow, y + dy); ctx.arc(x, y + dy, r + grow, 0, TAU); }
+      ctx.fill();
+    }
   }
 
   // ── 빨간 예고 ──
@@ -96545,12 +96565,13 @@ function createUI(root, handlers) {
     // 채우면 금빛 "달성"(체크) + "구조 53"(수는 계속 오른다), 누리가 먼저 와서 기다리면 누리 얼굴 + "7명만 더"가 청록으로 숨 쉰다.
     if (s.character) run.char = s.character;
     if (s.night) run.night = s.night.id;
-    // v0.27 2단계부터는 새벽 바 앞에 단계 칩(그림 + "2단계"). 5단계(붉은 달)는 새벽 바의 달도 붉다
+    // 새벽 바 앞의 단계 칩(그림 + "2단계"). 5단계(붉은 달)는 새벽 바의 달도 붉다
+    // v0.39 1단계에도 보인다(전에는 2단계부터): 늘 같은 자리에 있어야 숫자가 바뀐 것을 안다(오너 테스트 #15 "몰랐는데 내가2단계더라?")
     set('step', s.step || 1, step => {
       const info = uiStepOf(step);
-      deepChip.hidden = step <= 1;
+      deepChip.hidden = false;
       deepChip.className = `deep-chip s-${info.id}`;
-      deepChip.innerHTML = `${icon(UI_STEP_ICON[info.id])}<b aria-hidden="true">${step}단계</b>`;
+      deepChip.innerHTML = `${icon(UI_STEP_ICON[info.id])}<b aria-hidden="true">${step}<i>단계</i></b>`; // 좁은 화면에서는 숫자만(새벽 바의 사건 표시가 보스 그림과 겹치지 않게)
       deepChip.setAttribute('aria-label', uiStepName(step));
       hud.dataset.step = info.id; // v0.39 단계마다 HUD 판의 색이 다르다(style.css .hud[data-step])
       hud.classList.toggle('deep-night', step === 5);

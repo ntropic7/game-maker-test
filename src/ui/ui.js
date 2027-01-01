@@ -585,12 +585,13 @@ export function createUI(root, handlers) {
     // 채우면 금빛 "달성"(체크) + "구조 53"(수는 계속 오른다), 누리가 먼저 와서 기다리면 누리 얼굴 + "7명만 더"가 청록으로 숨 쉰다.
     if (s.character) run.char = s.character;
     if (s.night) run.night = s.night.id;
-    // v0.27 2단계부터는 새벽 바 앞에 단계 칩(그림 + "2단계"). 5단계(붉은 달)는 새벽 바의 달도 붉다
+    // 새벽 바 앞의 단계 칩(그림 + "2단계"). 5단계(붉은 달)는 새벽 바의 달도 붉다
+    // v0.39 1단계에도 보인다(전에는 2단계부터): 늘 같은 자리에 있어야 숫자가 바뀐 것을 안다(오너 테스트 #15 "몰랐는데 내가2단계더라?")
     set('step', s.step || 1, step => {
       const info = uiStepOf(step);
-      deepChip.hidden = step <= 1;
+      deepChip.hidden = false;
       deepChip.className = `deep-chip s-${info.id}`;
-      deepChip.innerHTML = `${icon(UI_STEP_ICON[info.id])}<b aria-hidden="true">${step}단계</b>`;
+      deepChip.innerHTML = `${icon(UI_STEP_ICON[info.id])}<b aria-hidden="true">${step}<i>단계</i></b>`; // 좁은 화면에서는 숫자만(새벽 바의 사건 표시가 보스 그림과 겹치지 않게)
       deepChip.setAttribute('aria-label', uiStepName(step));
       hud.dataset.step = info.id; // v0.39 단계마다 HUD 판의 색이 다르다(style.css .hud[data-step])
       hud.classList.toggle('deep-night', step === 5);
