@@ -139,7 +139,7 @@ export const GROWTH_COPY = gcFreeze({
   nest: {
     drop: { villager: '주민이 납치됐습니다!', seal: '무기 상자를 빼앗겼습니다!' },
     rescue: { villager: '구출 성공!', seal: '되찾았습니다!' },
-    gone: { villager: '주민을 구하지 못했습니다' },
+    gone: { villager: '납치된 주민 1명을 놓쳤습니다' },
   },
   // 막: banner = 큰 글씨("·" 뒤는 작은 둘째 줄), sub = 그 막에 새로 나오는 적(마을마다 다르다: actSubOf. 갯마을은 막 대신 바다의 이름이 뜬다)
   acts: [

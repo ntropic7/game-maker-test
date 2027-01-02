@@ -2365,6 +2365,16 @@ export function createUI(root, handlers) {
     }
     return bottom;
   }
+  // 위쪽에 떠 있는 것들(가방 줄 · 할 일 · 부탁 · 획득 · 막 이름 · 휴식 · 안내)의 아래 끝. 등대 위의 ×N 숫자가 이 아래로 비켜선다
+  function notesBottom(base) {
+    let bottom = 0;
+    for (const el of root.querySelectorAll('#bag-strip, #objective, #quest, #hint, #wave-banner, #act-banner, #breath-chip, #guide-band')) {
+      if (el.hidden || (el.checkVisibility && !el.checkVisibility({ visibilityProperty: true }))) continue;
+      const r = el.getBoundingClientRect();
+      if (r.height > 0 && r.top - base.top < base.height * 0.4) bottom = Math.max(bottom, r.bottom - base.top);
+    }
+    return bottom;
+  }
   function placeMeet(spot) {
     if (meetLayer.hidden || !spot) return;
     const base = root.getBoundingClientRect();
@@ -2661,6 +2671,7 @@ export function createUI(root, handlers) {
     // v0.24 위쪽 HUD 덩어리의 아래 끝(앱 안 CSS px, HUD가 숨어 있으면 0): 렌더러가 보스를 그 아래로 담는다(main.js가 몇 프레임마다 잰다)
     hudBottom: () => (hud.hidden ? 0 : meetHudBottom(root.getBoundingClientRect())),
     bannerBottom: () => bannerFloor,
+    notesBottom: () => (hud.hidden ? 0 : notesBottom(root.getBoundingClientRect())),
     // v0.40 보스가 위쪽 HUD 뒤에 서 있는 동안 HUD가 옅어진다
     seeThrough: on => set('seeThrough', Boolean(on), value => hud.classList.toggle('see', value)),
     fusing: on => uiFusing(Boolean(on)),

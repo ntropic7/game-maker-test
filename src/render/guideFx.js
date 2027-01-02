@@ -174,6 +174,10 @@ export function createGuideFx({ ctx, camera }) {
 
   function drawGo(state, spot) {
     const { player } = state;
+    if (spot.stone && !spot.stone.broken) { // 방패가 되어 줄 석등: 어느 것이 석등인지 알아야 "석등 뒤"를 안다
+      ring(spot.stone.x, spot.stone.y - 22, 36, GX_GO, GX_GO_LIT, clock * -0.9);
+      words('석등', spot.stone.x, spot.stone.y - 22 - 36 - 15 / camera.zoom, '#bff5ff', 0.9);
+    }
     if (spot.run) { // 자리보다 방향이 중요하다
       const a = Math.atan2(at.y - player.y, at.x - player.x);
       for (let i = 0; i < 4; i++) {

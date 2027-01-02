@@ -891,8 +891,12 @@ export function createRenderer(canvas) {
   }
 
   // 귀환 명판("+5명" · "하트 +1" · "대폭발")이 떠 있는 동안 폭발 숫자는 그 아래에 머문다: 등대의 남쪽에서 맡기면 둘이 한자리에 겹쳤다(v0.40)
+  // 맡기고 달려가면 숫자가 화면 끝으로 밀려나 잘렸다: 떠 있는 동안은 늘 화면 안에 붙든다
+  const bankTextOn = () => Boolean(bankText && bankText.active && bankText.kind === 'text' && bankText.text[0] === '×' && bankText.alpha > 0);
   function holdBankText(floor) {
-    if (!floor || !bankText || !bankText.active || bankText.kind !== 'text' || bankText.text[0] !== '×') return;
+    if (!bankTextOn()) return;
+    bankText.x = insideX(bankText.x, bankText.y, 12 + bankText.text.length * bankText.size * 0.31 * camera.zoom);
+    if (!floor) return;
     const s = worldToScreen(camera, bankText.x, bankText.y);
     if (Math.abs(s.x - cssWidth / 2) > 130) return;
     const low = floor + 8 + (bankText.size * 0.6 + bankText.lift) * camera.zoom - s.y;
@@ -1128,7 +1132,8 @@ export function createRenderer(canvas) {
       case 7: {
         const down = state.phase === 'fallen' || state.result === 'fallen';
         if (state && state.voyage && scene.fx) { // v0.35 내 배와 그 위의 주인공
-          scene.fx.drawSail(state, (px, py) => drawDeckHero(ref, state, px, py));
+          const faint = top > 0 && top < 1 ? top : 0;
+          scene.fx.drawSail(state, (px, py) => drawDeckHero(ref, state, px, py, faint), faint || 1);
           break;
         }
         const player = ref;
@@ -1824,7 +1829,7 @@ export function createRenderer(canvas) {
       ctx.stroke();
     }
     for (const enemy of state.enemies) {
-      if (enemy.kind !== 'biter' || enemy.state !== 'telegraph') continue;
+      if (enemy.dead || enemy.kind !== 'biter' || enemy.state !== 'telegraph') continue;
       const k = clamp(1 - enemy.timer / 0.9, 0, 1);
       const final = enemy.timer < TELEGRAPH_FLASH;
       const hot = final && blinkOn;
@@ -1856,7 +1861,7 @@ export function createRenderer(canvas) {
     if (boss && boss.state === 'telegraph') {
       const k = clamp(1 - boss.timer / boss.telegraphMax, 0, 1);
       const final = boss.timer < TELEGRAPH_FLASH;
-      const length = boss.chargeLength;
+      const length = boss.laneLength; // 석등에 막히면 석등까지만
       const half = BOSS.chargeWidth / 2;
       ctx.save();
       ctx.translate(boss.x, boss.y); // v0.40 부딪히는 자리 그대로(전에는 20 위에 그려 아래쪽에서 억울하게 맞았다)
@@ -1895,8 +1900,9 @@ export function createRenderer(canvas) {
         const item = drawPool[i];
         if (item.type !== 7 && (item.type !== 5 || item.ref.seal)) continue;
         const { x, y } = item.ref;
-        if ((towerY > y && towerY - y < 132 && Math.abs(towerX - x) < 26) || scene.fx.behindHead(x, y)) continue; // 등대나 거북의 머리 뒤
-        drawItem(item, state, true);
+        const behind = (towerY > y && towerY - y < 132 && Math.abs(towerX - x) < 26) || scene.fx.behindHead(x, y); // 등대나 거북의 머리 뒤
+        if (behind && item.type !== 7) continue;
+        drawItem(item, state, behind ? 0.6 : true); // 내 배는 가려져도 비쳐 보인다: 늦은 판에는 등대 뒤에서 내 폭발에 묻혀 어디 있는지 몰랐다
       }
       return;
     }
@@ -1956,7 +1962,7 @@ export function createRenderer(canvas) {
       const dy = pl.y - boss.y;
       const along = dx * boss.dirX + dy * boss.dirY;
       const side = Math.abs(-dx * boss.dirY + dy * boss.dirX);
-      if (along > 0 && along < boss.chargeLength && side < BOSS.chargeWidth / 2 + 10) hidden = true;
+      if (along > 0 && along < boss.laneLength && side < BOSS.chargeWidth / 2 + 10) hidden = true;
     }
     if (!hidden && towerY > pl.y && towerY - pl.y < 128 && Math.abs(towerX - pl.x) < 26) hidden = true; // v0.29 등대 뒤
     if (!hidden) {
@@ -2222,7 +2228,7 @@ export function createRenderer(canvas) {
         bdBubble(ctx, label, bx, by, s.x, s.y + 6, by <= s.y - 27);
       }
       if (!state.arena && (state.phase === 'playing' || state.phase === 'cards' || state.phase === 'chest')) {
-        golden.drawScreen(state, w, h);
+        golden.drawScreen(state, w, h, bankTextOn(), options.bannerBottom || 0);
         drawIndicators(state, w, h);
         bestiary.drawScreen(state, w, h);
         seals.drawScreen(state, w, h); // v0.21 봉인 상자·부엉이 둥지(상자 표시보다 먼저)
@@ -2487,7 +2493,7 @@ export function createRenderer(canvas) {
         || (event && event.id === 'market' && event.stage === 'active') || state.enemies.length > 120);
       busy += ((crowded ? 1 : 0) - busy) * Math.min(1, dt * 3);
       golden.update(dt, state, busy);
-      thread.update(dt, state, busy);
+      thread.update(dt, state, golden.numberSpot());
       graze.update(dt, state, busy);
       practiceFx.update(dt, state, busy);
       roster.update(dt, state, busy);
@@ -2804,12 +2810,12 @@ export function createRenderer(canvas) {
         ctx.save();
         ctx.globalCompositeOperation = 'screen';
         ctx.globalAlpha = pulse;
-        ctx.strokeStyle = '#ffe08a';
+        ctx.strokeStyle = '#57e6ff'; // 하늘빛 = 나를 지켜 주는 것(금빛은 때릴 것)
         ctx.lineWidth = 4;
         ctx.beginPath();
         ctx.ellipse(stone.x, stone.y - 22, 26, 34, 0, 0, Math.PI * 2);
         ctx.stroke();
-        ctx.drawImage(glowSprite('#ffd27a'), stone.x - 40, stone.y - 62, 80, 80);
+        ctx.drawImage(glowSprite('#8fe9ff'), stone.x - 40, stone.y - 62, 80, 80);
         ctx.restore();
       }
     }

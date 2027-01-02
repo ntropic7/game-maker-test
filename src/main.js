@@ -84,6 +84,7 @@ const MEET_KEEP = 30;
 // v0.24 렌더러가 보스를 담을 때 쓰는 위쪽 HUD 높이(CSS px, ui.hudBottom)
 let hudInset = 0;
 let hudInsetTick = 0;
+let notesInset = 0;
 let objMemo = createObjectivePace();
 let hintPace = createHintPace();
 // v0.32 밤 소개(ui/stepIntro.js): 마을이나 단계가 바뀌었거나 그 땅이 덜 칠해졌으면 출동 앞에 띄우고, 그동안 땅을 칠한다
@@ -1053,11 +1054,12 @@ function frame(now) {
   if (scene === 'night' && ++hudInsetTick >= 15) {
     hudInsetTick = 0;
     hudInset = ui.hudBottom();
+    notesInset = ui.notesBottom();
   }
   if (scene !== 'village') {
     renderer.render(scene === 'night' || scene === 'result' ? state : null, paused || meet.open ? 0 : dt * pace, {
       hudInset,
-      bannerBottom: scene === 'night' ? ui.bannerBottom() : 0,
+      bannerBottom: scene === 'night' ? Math.max(ui.bannerBottom(), notesInset) : 0,
       guide: scene === 'night' ? guide.view() : null,
       guideDt: paused || meet.open ? 0 : dt,
       stick: scene === 'night' ? input.stick : null,

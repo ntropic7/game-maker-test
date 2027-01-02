@@ -3011,7 +3011,7 @@ for (const [width, height] of [[320, 568], [360, 640]]) {
       await event({ type: 'nestGone', seal: 'meteor', x: 1 });
       assert.equal((await band()).text, '-');
       await event({ type: 'nestGone', seal: null, x: 2 });
-      assert.equal((await band()).text, '주민을 구하지 못했습니다');
+      assert.equal((await band()).text, '납치된 주민 1명을 놓쳤습니다');
       // 둥지 방향(화면 밖 둥지의 가장자리 배지 · 화살 · 남은 시간)은 캔버스(sealFx.drawScreen)가 그린다: UI에는 겹치는 표시가 없다
       assert.equal(await page.locator('#nest-arrows, .nest-arrow').count(), 0);
       assert.equal(await page.evaluate(() => typeof window.ui.updateNests), 'undefined');

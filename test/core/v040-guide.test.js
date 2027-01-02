@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { STEP, chooseCard, drainEvents, startNight, stepNight } from '../../src/core/sim.js';
 import { BOSSES, BOSS_SPECIAL } from '../../src/core/config.js';
 import { spawnBoss } from '../../src/core/boss.js';
+import { startDawn } from '../../src/core/lighthouse.js';
 import { emberOpenIds } from '../../src/core/embers.js';
 import { GUIDE, GUIDE_BOOK, guideFor, guideLive, guideOf, guideOpen, guideSpot, guideWatch } from '../../src/core/guide.js';
 import { uiCodexView } from '../../src/ui/bag.js';
@@ -140,6 +141,103 @@ test('과수원 보스: 가리키는 곳으로 가면 맞지 않고, 서 있으�
     assert.equal(hurt, 0, `${id}: 안내대로 갔는데 맞은 판 ${hurt}`);
     assert.ok(still >= 2, `${id}: 서 있어도 안 맞으면 안내할 까닭이 없다(${still})`);
   }
+});
+
+// 3단계부터는 보스 곁에 다른 적도 있다. 보스의 공격만 보고 고르던 때는 4, 5단계에서 여섯 번에 한 번꼴로 박쥐나 멧돼지가 달려올 붉은 길 안을 "여기"라고 가리켰다
+test('갈 곳은 다른 적의 붉은 자리가 아니다: 박쥐와 멧돼지가 지나갈 길, 별똥별, 메뚜기가 내려앉을 자리', () => {
+  let tried = 0;
+  for (const id of ['nova', 'roll', 'rolls', 'lash', 'thorns']) for (let seed = 1; seed <= 4; seed++) {
+    const { state } = land(id, seed);
+    let g = null;
+    for (let i = 0; i < 8 / STEP && !g; i++) {
+      stepNight(state, STEP, { x: 0, y: 0 });
+      for (const e of drainEvents(state)) if (!g && guideOf(state, e) === id) g = guideOpen(state, id, e);
+    }
+    assert.ok(g, `${id} 씨앗 ${seed}: 안내가 열린다`);
+    const { x, y } = guideSpot(state, g);
+    const look = () => guideSpot(state, guideOpen(state, id, { dur: 1 }));
+    const off = spot => Math.hypot(spot.x - x, spot.y - y);
+    const calm = { stepRun: state.stepRun, foes: state.enemies.length, hazards: state.hazards.length };
+    // 박쥐 떼의 길: 3초 뒤에 날아들어도 지금 붉게 보인다
+    const a = seed * 0.9;
+    state.stepRun = { ...calm.stepRun, lanes: [{ x, y, angle: a, w: 131, len: 1120, from: state.t, go: state.t + 3, until: state.t + 5 }] };
+    const bat = look();
+    assert.ok(Math.abs((bat.x - x) * Math.sin(a) - (bat.y - y) * Math.cos(a)) > 131 / 2, `${id} 씨앗 ${seed}: 박쥐의 길 밖`);
+    state.stepRun = calm.stepRun;
+    // 멧돼지의 길
+    state.enemies.push({ kind: 'boar', phase: 'aim', t: 0.1, x: x - Math.cos(a) * 150, y: y - Math.sin(a) * 150, angle: a, radius: 15 });
+    const boar = look();
+    assert.ok(Math.abs((boar.x - x) * Math.sin(a) - (boar.y - y) * Math.cos(a)) > 15, `${id} 씨앗 ${seed}: 멧돼지의 길 밖`);
+    state.enemies.length = calm.foes;
+    // 별똥별
+    state.hazards.push({ kind: 'skyStar', x, y, r: 48, dur: 1.15, t: 0 });
+    assert.ok(off(look()) > 48, `${id} 씨앗 ${seed}: 별똥별의 원 밖`);
+    state.hazards.length = calm.hazards;
+    // 메뚜기가 내려앉을 자리
+    state.enemies.push({ kind: 'hopper', phase: 'crouch', t: 0, x: x + 90, y, tx: x, ty: y, radius: 12 });
+    assert.ok(off(look()) > 12, `${id} 씨앗 ${seed}: 메뚜기가 내려앉을 자리 밖`);
+    state.enemies.length = calm.foes;
+    tried += 1;
+  }
+  assert.equal(tried, 20);
+  // 이무기의 빛줄기 둘 사이(머리 바로 아래)도 별이 떨어질 데는 비켜서 가리킨다
+  for (let seed = 1; seed <= 4; seed++) {
+    const { state, hold } = sea('beams', seed, 3);
+    let g = null;
+    for (let i = 0; i < 8 / STEP && !g; i++) {
+      hold();
+      stepNight(state, STEP, { x: 0, y: 0 });
+      if (state.phase === 'cards') chooseCard(state, state.cards.offer[0].id);
+      for (const e of drainEvents(state)) if (!g && guideOf(state, e) === 'beams') g = guideOpen(state, 'beams', e);
+    }
+    assert.ok(g, `beams 씨앗 ${seed}: 안내가 열린다`);
+    state.hazards.length = 0;
+    const { x, y } = guideSpot(state, g);
+    state.hazards.push({ kind: 'skyStar', x, y, r: 48, dur: 1.15, t: 0 });
+    const spot = guideSpot(state, guideOpen(state, 'beams', { dur: 1 }));
+    assert.ok(Math.hypot(spot.x - x, spot.y - y) > 48, `beams 씨앗 ${seed}: 별똥별의 원 밖`);
+    assert.equal(spot.x, g.boss.x);
+  }
+});
+
+test('장수풍뎅이의 붉은 길은 정말 맞는 자리다: 석등에 막히면 석등까지, 아니면 몸이 멎는 끝까지', () => {
+  const seen = { stopped: 0, hit: 0, spared: 0 };
+  for (let seed = 1; seed <= 90; seed++) {
+    const roll = n => ((Math.sin(seed * 12.9898 + n * 78.233) * 43758.5453) % 1 + 1) % 1;
+    const { state } = land('ash', seed);
+    const { boss } = state;
+    const at = roll(1) * Math.PI * 2;
+    Object.assign(boss, { x: LH.x + Math.cos(at) * (90 + roll(2) * 250), y: LH.y + Math.sin(at) * (90 + roll(2) * 250), state: 'walk', timer: 0, chargeTimer: 0, ashTimer: 99, spCd: 99 });
+    const to = roll(3) * Math.PI * 2;
+    placePlayer(state, boss.x + Math.cos(to) * 200, boss.y + Math.sin(to) * 200);
+    state.player.hearts = state.player.maxHearts = 1e6;
+    drainEvents(state);
+    stepNight(state, STEP, { x: 0, y: 0 });
+    const lane = drainEvents(state).find(e => e.type === 'telegraph' && e.kind === 'charge');
+    if (!lane) continue;
+    // 붉은 길 안팎의 아무 데나 서 있어 본다
+    const along = -20 + roll(4) * (lane.length + 170);
+    const side = (roll(5) - 0.5) * 260;
+    const spot = { x: lane.x + lane.dirX * along - lane.dirY * side, y: lane.y + lane.dirY * along + lane.dirX * side };
+    let hit = false;
+    let stun = false;
+    for (let i = 0; i < 4 / STEP && (boss.state === 'telegraph' || boss.state === 'charge'); i++) {
+      placePlayer(state, spot.x, spot.y);
+      stepNight(state, STEP, { x: 0, y: 0 });
+      for (const e of drainEvents(state)) {
+        if (e.type === 'playerHit' && e.cause === 'charge') hit = true;
+        if (e.type === 'bossStun') stun = true;
+      }
+    }
+    assert.equal(stun, boss.runLength < boss.chargeLength, `씨앗 ${seed}: 석등에 막힌다던 돌진만 기절한다`);
+    const out = Math.max(Math.abs(side) - lane.width / 2, along - lane.length); // 붉은 길 밖으로 나온 거리
+    if (hit && along > 0) assert.ok(out < 12, `씨앗 ${seed}: 붉은 길에서 ${out.toFixed(0)} 떨어져 있었는데 맞았다`);
+    if (!hit) assert.ok(out > -40, `씨앗 ${seed}: 붉은 길 한가운데(${out.toFixed(0)})인데 안 맞았다`);
+    seen.stopped += stun;
+    seen.hit += hit;
+    seen.spared += !hit;
+  }
+  assert.ok(seen.stopped >= 10 && seen.hit >= 15 && seen.spared >= 15, JSON.stringify(seen));
 });
 
 test('갯마을 보스: 가리키는 곳으로 배를 몰면 맞지 않는다', () => {
@@ -362,4 +460,21 @@ test('두 보스가 함께 있으면 안내는 그 공격을 하는 보스에게
   burr.dead = true;
   assert.ok(guideLive(state, stun));
   assert.equal(guideOpen(state, 'roll').boss, beetle, '하나만 남으면 남은 보스');
+});
+
+test('날이 새면 적의 예고가 하나도 남지 않는다: 이긴 화면에서는 때가 멎어, 남은 것이 그대로 굳어 보인다', () => {
+  const land5 = quietNight({ seed: 3, firstNight: false, night: 'orchard', step: 5, difficulty: 'deep', experiment: 'bullets' });
+  land5.stepRun = Object.assign(land5.stepRun || {}, { lanes: [{ x: LH.x, y: LH.y, angle: 1, w: 90, len: 900, from: land5.t, go: land5.t + 1, until: land5.t + 3 }] });
+  land5.enemyShots.push({ id: 1, x: LH.x, y: LH.y + 90, vx: 0, vy: 90, r: 7, life: 3 });
+  land5.hazards.push({ id: 2, x: LH.x, y: LH.y, r: 50, t: 0, dur: 1 });
+  startDawn(land5);
+  assert.deepEqual([land5.stepRun.lanes.length, land5.enemyShots.length, land5.hazards.length, land5.moves], [0, 0, 0, null]);
+  assert.ok(land5.enemies.every(enemy => enemy.dead));
+  const sea5 = startNight({ seed: 3, night: 'shore', step: 5, difficulty: 'deep', firstNight: false, experiment: null, embers: { open: emberOpenIds(4) }, draft: {} });
+  sea5.voyage.pods = [{ angle: 0, x: 0, y: 0, len: 900, from: 0, go: 1, pass: 0, goal: null }];
+  sea5.voyage.wave = { id: 9, y: 0, go: 0, holes: [], hit: false, on: true };
+  startDawn(sea5);
+  assert.deepEqual([sea5.voyage.pods.length, sea5.voyage.wave], [0, null]);
+  for (let i = 0; i < 4 / STEP && sea5.phase !== 'ended'; i++) stepNight(sea5, STEP, { x: 0, y: 0 });
+  assert.equal(sea5.phase, 'ended');
 });

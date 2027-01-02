@@ -8,7 +8,7 @@
 import { TAU, clamp, lerp, easeOutCubic, damp } from '../core/math.js';
 import { forgeLook, forgeStar } from '../core/items.js';
 import { fusedEl } from '../core/kit.js';
-import { addTrauma } from './camera.js';
+import { addTrauma, worldToScreen } from './camera.js';
 import { chLace, chThread } from './charArt.js';
 import { MB_BODY, mobArtOf } from './mobArt.js';
 import { pfArrowHead, pfFont, pfLabel, pfTextSprite } from './practiceFx.js';
@@ -169,7 +169,8 @@ export function createThreadFx({ ctx, camera, particles, strikes }) {
   }
 
   // ── 갱신 ──
-  function update(dt, state) {
+  // number = 등대 위 ×N의 화면 자리(golden.numberSpot)
+  function update(dt, state, number = null) {
     clock += dt;
     const th = state && state.thread;
     nearK += ((th ? th.near || 0 : 0) - nearK) * Math.min(1, dt * 18);
@@ -186,7 +187,7 @@ export function createThreadFx({ ctx, camera, particles, strikes }) {
     }
     guideK += (wantGuide - guideK) * Math.min(1, dt * 5);
     if (guideK < 0.01 && !wantGuide) guideShape = null;
-    updateBadge(th && th.preview, state, dt);
+    updateBadge(th && th.preview, state, dt, number);
     for (const [list, life] of [[snaps, 0.45], [loops, THR_LIFE]]) {
       for (let i = list.length - 1; i >= 0; i--) {
         list[i].t += dt;
@@ -208,14 +209,19 @@ export function createThreadFx({ ctx, camera, particles, strikes }) {
     }
   }
   // 배지는 닫을 이음매에서 내 반대쪽으로 비켜 위에 뜬다(나와 안에 든 적을 가리지 않게)
-  function updateBadge(pv, state, dt) {
+  function updateBadge(pv, state, dt, number) {
     if (pv && pv.count > 0 && state.phase === 'playing') {
       const pl = state.player;
       if (pv.count > badgeN || badgeK < 0.05) badgePop = 1;
       badgeN = pv.count;
       const d = Math.hypot(pv.x - pl.x, pv.y - pl.y) || 1;
       const tx = pv.x + ((pv.x - pl.x) / d) * 24;
-      const ty = pv.y + ((pv.y - pl.y) / d) * 14 - 34;
+      let ty = pv.y + ((pv.y - pl.y) / d) * 14 - 34;
+      // 등대 위의 ×N(맡기면 터질 폭발)과 겹치면 그 위나 아래로 비켜선다: 뜻이 다른 두 숫자가 포개지면 둘 다 못 읽는다
+      if (number && number.on) {
+        const s = worldToScreen(camera, tx, ty);
+        if (Math.abs(s.x - number.x) < 104 && s.y > number.y - 40 && s.y < number.y + 98) ty += (number.y + (number.y < 195 ? 98 : -40) - s.y) / camera.zoom;
+      }
       const fresh = badgeK < 0.05;
       badge.x = fresh ? tx : damp(badge.x, tx, 16, dt);
       badge.y = fresh ? ty : damp(badge.y, ty, 16, dt);
