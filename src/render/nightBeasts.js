@@ -1331,6 +1331,7 @@ export function createNightBeasts({ ctx, camera, particles, sprites, stage = nul
   }
   function teleOne(r, state, blinkOn) {
     const e = r.e;
+    if (e.dead) return;
     if (r.kind === 'spider' && r.pose === 1) teleSpit(e, r, blinkOn);
     else if (r.kind === 'wisp' && e.phase === 'fuse') teleFuse(e, r, blinkOn);
     else if (r.kind === 'wisp' && e.phase === 'blinkAim') teleBlink(e, r);

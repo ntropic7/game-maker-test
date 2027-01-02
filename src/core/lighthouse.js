@@ -364,6 +364,10 @@ export function startDawn(state) {
   for (const enemy of state.enemies) enemy.dead = true;
   state.hazards.length = 0;
   state.moves = null; // v0.33 보스 특기의 남은 모양
+  // v0.40.1 날이 새면 때가 멎는다: 달려오던 박쥐 떼와 청새치 떼의 붉은 길, 날아오던 탄이 이긴 화면에 그대로 남아 있었다
+  if (state.enemyShots) state.enemyShots.length = 0;
+  if (state.stepRun && state.stepRun.lanes) state.stepRun.lanes = [];
+  if (state.voyage) Object.assign(state.voyage, { pods: [], wave: null });
   emit(state, 'dawn', { x: lighthouse.x, y: lighthouse.y });
   // v0.26 이야기 끝: 누리가 등대 불을 다시 켠다
   if (state.night.id === 'orchard') say(state, 'nuri', NURI_LINES.dawn[itemChar(state)] || NURI_LINES.dawn.pio, 2.4, { x: lighthouse.x, y: lighthouse.y - 70 });

@@ -576,8 +576,8 @@ export function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
     for (let i = 0; i <= 5; i++) { const px = x + dir * (len * (i / 5)); const py = y + Math.sin(beat - i * 1.2) * 1.1 * i; if (i) ctx.lineTo(px, py); else ctx.moveTo(px, py); }
     ctx.stroke();
   };
-  // hero(x, y) = 배 위에 주인공을 그린다
-  function drawSail(state, hero) {
+  // hero(x, y) = 배 위에 주인공을 그린다. alpha < 1 = 등대 뒤에서 비쳐 보이는 모습
+  function drawSail(state, hero, alpha = 1) {
     const { voyage, player } = state;
     if (lost.on) { lost.draw(hero, clock); return; }
     const { turn } = voyage;
@@ -593,6 +593,7 @@ export function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
     ctx.translate(x, y);
     ctx.rotate(frame.rest + roll);
     ctx.scale(pop, pop);
+    ctx.globalAlpha = alpha;
     ctx.drawImage(frame.canvas, frame.box.x, frame.box.y, frame.box.w, frame.box.h);
     const blink = player.inv > 0 && player.hurt > 0 && Math.floor(clock * 16) % 2 === 0;
     if (blink || fit < 0.3) { // 맞은 순간 · 돛을 단 순간 온 배가 하얗게 비친다
@@ -601,9 +602,10 @@ export function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
       ctx.drawImage(frame.canvas, frame.box.x, frame.box.y, frame.box.w, frame.box.h);
     }
     ctx.restore();
-    ctx.globalAlpha = 1;
+    ctx.globalAlpha = alpha;
     const [mx, my] = vmPoint(turn + roll, 0, VS_DECK.mast[0], VS_DECK.mast[1]);
     pennant(x + mx, y + my, (player.vx || 0) > 40 ? -1 : 1, 22, 9, '#e8483a', '#ffe08a', clock * 9);
+    ctx.globalAlpha = 1;
     const [hx, hy] = vmPoint(turn + roll, 0, VS_DECK.hero[0], VS_DECK.hero[1]);
     hero(x + hx, y + hy);
   }

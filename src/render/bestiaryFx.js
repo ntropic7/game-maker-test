@@ -1425,6 +1425,7 @@ export function createBestiaryFx({ ctx, camera, particles, sprites, carried = nu
     for (let i = 0; i < recN; i++) {
       const r = recs[i];
       const e = r.e;
+      if (e.dead) continue; // 쓰러진 적의 예고는 남지 않는다
       if (r.kind === 'burr' && e.state === 'charge') drawBurrLanes(e, r, blinkOn);
       else if (r.kind === 'owl' && e.state === 'mark') drawOwlMark(e, state, blinkOn);
       else if (r.kind === 'king') drawKingTele(e, blinkOn);

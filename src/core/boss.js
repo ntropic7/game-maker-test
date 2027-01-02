@@ -84,25 +84,29 @@ function arenaExit(boss) {
   return Math.max(0, -b + Math.sqrt(disc));
 }
 
+// 돌진이 맨 먼저 부딪힐 석등과 거기까지 달리는 거리. 부딪힘을 재는 식(updateBoss의 boss.y - 10)과 같아야 붉은 길이 거짓말을 하지 않는다
 function stoneOnPath(state, boss) {
-  let best = -1;
-  let bestAlong = Infinity;
-  state.stones.forEach((stone, index) => {
+  let index = -1;
+  let run = boss.chargeLength;
+  state.stones.forEach((stone, i) => {
     if (stone.broken) return;
     const sx = stone.x - boss.x;
-    const sy = stone.y - 10 - boss.y;
+    const sy = stone.y + 10 - boss.y;
     const along = sx * boss.dirX + sy * boss.dirY;
-    const off = Math.abs(sx * boss.dirY - sy * boss.dirX);
-    if (along > 0 && along < boss.chargeLength && off < stone.r + BOSS.stoneRadius && along < bestAlong) {
-      bestAlong = along;
-      best = index;
-    }
+    const off = sx * boss.dirY - sy * boss.dirX;
+    const touch = stone.r + BOSS.stoneRadius;
+    if (Math.abs(off) >= touch) return;
+    const half = Math.sqrt(touch * touch - off * off);
+    if (along + half < 9) return; // 첫걸음에 벌써 떠난 석등
+    const at = Math.max(0, along - half);
+    if (at < run) { run = at; index = i; }
   });
-  return best;
+  return { index, run };
 }
 
 // 불길 돌진은 마지막 한 번만 석등에 막힌다: 그 앞의 돌진은 석등을 치고 그대로 달린다(첫 돌진에 막히면 특기가 보이지 않는다)
 const blazing = boss => Boolean(boss.fireRun) && boss.chargesLeft > 1;
+const chargeReach = boss => boss.radius + 10; // 돌진하는 몸이 닿는 거리
 
 function beginTelegraph(state, boss, quick = false) {
   const { player } = state;
@@ -118,7 +122,11 @@ function beginTelegraph(state, boss, quick = false) {
   boss.chargeLength = Math.min(BOSS.chargeSpeed * BOSS.chargeMaxTime, arenaExit(boss));
   // 경로 위에서 가장 먼저 닿을 돌등. 첫 돌진에는 이 돌등을 강조해 "박게 하면 기절"을 보여 준다.
   // v0.24(오너 테스트 #5): 첫 돌진의 안내 줄('석등 뒤로 숨어!')은 뺐다. 돌등 강조와 예고 띠가 말한다.
-  boss.targetStone = stoneOnPath(state, boss);
+  const wall = stoneOnPath(state, boss);
+  boss.targetStone = wall.index;
+  // v0.40.1 석등에 막힐 돌진은 붉은 길도 석등까지만: 석등 뒤에 서라고 하면서 그 자리까지 붉게 칠하면 말이 서로 어긋난다
+  boss.runLength = blazing(boss) ? boss.chargeLength : wall.run; // 몸 한가운데가 달리는 거리
+  boss.laneLength = boss.runLength + boss.radius; // 그릴 길이. 멎었을 때 앞으로 나온 몸까지(전에는 붉은 길이 끝난 곳의 76 앞에서도 맞았다)
   if (!state.stats.bossFirstCharge) {
     state.stats.bossFirstCharge = true;
     boss.hintStone = blazing(boss) ? -1 : boss.targetStone;
@@ -126,7 +134,7 @@ function beginTelegraph(state, boss, quick = false) {
   } else {
     boss.hintStone = -1;
   }
-  emit(state, 'telegraph', { kind: 'charge', x: boss.x, y: boss.y, dirX: boss.dirX, dirY: boss.dirY, width: BOSS.chargeWidth, length: boss.chargeLength, dur: boss.timer });
+  emit(state, 'telegraph', { kind: 'charge', x: boss.x, y: boss.y, dirX: boss.dirX, dirY: boss.dirY, width: BOSS.chargeWidth, length: boss.laneLength, dur: boss.timer });
 }
 
 export function updateBoss(state, dt) {
@@ -286,7 +294,7 @@ function hitStone(stone) {
 
 function chargeCollisions(state, boss, fromX, fromY) {
   const { player } = state;
-  const reach = boss.radius + 10;
+  const reach = chargeReach(boss);
   if (!boss.hitPlayer && distToSegment(player.x, player.y, fromX, fromY, boss.x, boss.y) < reach) {
     boss.hitPlayer = true;
     hurtPlayer(state, 'charge');

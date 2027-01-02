@@ -143,7 +143,7 @@ const GROWTH_COPY = gcFreeze({
   nest: {
     drop: { villager: '주민이 납치됐습니다!', seal: '무기 상자를 빼앗겼습니다!' },
     rescue: { villager: '구출 성공!', seal: '되찾았습니다!' },
-    gone: { villager: '주민을 구하지 못했습니다' },
+    gone: { villager: '납치된 주민 1명을 놓쳤습니다' },
   },
   // 막: banner = 큰 글씨("·" 뒤는 작은 둘째 줄), sub = 그 막에 새로 나오는 적(마을마다 다르다: actSubOf. 갯마을은 막 대신 바다의 이름이 뜬다)
   acts: [
@@ -553,7 +553,7 @@ const SHIP_GEAR = Object.freeze({
 
 // v0.22 게임 판(버전) 하나. 기록 복사(main.js getLog)·판 요약(summary.version)·package.json이 같은 값을 쓴다(설계 v022 §12.5).
 // 판을 올릴 때는 여기와 package.json을 함께 고친다.
-const GAME_VERSION = '0.40.0';
+const GAME_VERSION = '0.40.1';
 
 // v0.31(오너 테스트 #10 "맵은 좀더 크게하면 좋을것같고"): 1000×1400 → 1600×2200. 등대 둘레의 옛 마을은 그대로 두고(모두 +300, +400) 사방으로 넓혔다.
 const WORLD = Object.freeze({
@@ -14312,6 +14312,10 @@ function startDawn(state) {
   for (const enemy of state.enemies) enemy.dead = true;
   state.hazards.length = 0;
   state.moves = null; // v0.33 보스 특기의 남은 모양
+  // v0.40.1 날이 새면 때가 멎는다: 달려오던 박쥐 떼와 청새치 떼의 붉은 길, 날아오던 탄이 이긴 화면에 그대로 남아 있었다
+  if (state.enemyShots) state.enemyShots.length = 0;
+  if (state.stepRun && state.stepRun.lanes) state.stepRun.lanes = [];
+  if (state.voyage) Object.assign(state.voyage, { pods: [], wave: null });
   emit(state, 'dawn', { x: lighthouse.x, y: lighthouse.y });
   // v0.26 이야기 끝: 누리가 등대 불을 다시 켠다
   if (state.night.id === 'orchard') say(state, 'nuri', NURI_LINES.dawn[itemChar(state)] || NURI_LINES.dawn.pio, 2.4, { x: lighthouse.x, y: lighthouse.y - 70 });
@@ -16541,25 +16545,29 @@ function arenaExit(boss) {
   return Math.max(0, -b + Math.sqrt(disc));
 }
 
+// 돌진이 맨 먼저 부딪힐 석등과 거기까지 달리는 거리. 부딪힘을 재는 식(updateBoss의 boss.y - 10)과 같아야 붉은 길이 거짓말을 하지 않는다
 function stoneOnPath(state, boss) {
-  let best = -1;
-  let bestAlong = Infinity;
-  state.stones.forEach((stone, index) => {
+  let index = -1;
+  let run = boss.chargeLength;
+  state.stones.forEach((stone, i) => {
     if (stone.broken) return;
     const sx = stone.x - boss.x;
-    const sy = stone.y - 10 - boss.y;
+    const sy = stone.y + 10 - boss.y;
     const along = sx * boss.dirX + sy * boss.dirY;
-    const off = Math.abs(sx * boss.dirY - sy * boss.dirX);
-    if (along > 0 && along < boss.chargeLength && off < stone.r + BOSS.stoneRadius && along < bestAlong) {
-      bestAlong = along;
-      best = index;
-    }
+    const off = sx * boss.dirY - sy * boss.dirX;
+    const touch = stone.r + BOSS.stoneRadius;
+    if (Math.abs(off) >= touch) return;
+    const half = Math.sqrt(touch * touch - off * off);
+    if (along + half < 9) return; // 첫걸음에 벌써 떠난 석등
+    const at = Math.max(0, along - half);
+    if (at < run) { run = at; index = i; }
   });
-  return best;
+  return { index, run };
 }
 
 // 불길 돌진은 마지막 한 번만 석등에 막힌다: 그 앞의 돌진은 석등을 치고 그대로 달린다(첫 돌진에 막히면 특기가 보이지 않는다)
 const blazing = boss => Boolean(boss.fireRun) && boss.chargesLeft > 1;
+const chargeReach = boss => boss.radius + 10; // 돌진하는 몸이 닿는 거리
 
 function beginTelegraph(state, boss, quick = false) {
   const { player } = state;
@@ -16575,7 +16583,11 @@ function beginTelegraph(state, boss, quick = false) {
   boss.chargeLength = Math.min(BOSS.chargeSpeed * BOSS.chargeMaxTime, arenaExit(boss));
   // 경로 위에서 가장 먼저 닿을 돌등. 첫 돌진에는 이 돌등을 강조해 "박게 하면 기절"을 보여 준다.
   // v0.24(오너 테스트 #5): 첫 돌진의 안내 줄('석등 뒤로 숨어!')은 뺐다. 돌등 강조와 예고 띠가 말한다.
-  boss.targetStone = stoneOnPath(state, boss);
+  const wall = stoneOnPath(state, boss);
+  boss.targetStone = wall.index;
+  // v0.40.1 석등에 막힐 돌진은 붉은 길도 석등까지만: 석등 뒤에 서라고 하면서 그 자리까지 붉게 칠하면 말이 서로 어긋난다
+  boss.runLength = blazing(boss) ? boss.chargeLength : wall.run; // 몸 한가운데가 달리는 거리
+  boss.laneLength = boss.runLength + boss.radius; // 그릴 길이. 멎었을 때 앞으로 나온 몸까지(전에는 붉은 길이 끝난 곳의 76 앞에서도 맞았다)
   if (!state.stats.bossFirstCharge) {
     state.stats.bossFirstCharge = true;
     boss.hintStone = blazing(boss) ? -1 : boss.targetStone;
@@ -16583,7 +16595,7 @@ function beginTelegraph(state, boss, quick = false) {
   } else {
     boss.hintStone = -1;
   }
-  emit(state, 'telegraph', { kind: 'charge', x: boss.x, y: boss.y, dirX: boss.dirX, dirY: boss.dirY, width: BOSS.chargeWidth, length: boss.chargeLength, dur: boss.timer });
+  emit(state, 'telegraph', { kind: 'charge', x: boss.x, y: boss.y, dirX: boss.dirX, dirY: boss.dirY, width: BOSS.chargeWidth, length: boss.laneLength, dur: boss.timer });
 }
 
 function updateBoss(state, dt) {
@@ -16743,7 +16755,7 @@ function hitStone(stone) {
 
 function chargeCollisions(state, boss, fromX, fromY) {
   const { player } = state;
-  const reach = boss.radius + 10;
+  const reach = chargeReach(boss);
   if (!boss.hitPlayer && distToSegment(player.x, player.y, fromX, fromY, boss.x, boss.y) < reach) {
     boss.hitPlayer = true;
     hurtPlayer(state, 'charge');
@@ -45608,8 +45620,8 @@ function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
     for (let i = 0; i <= 5; i++) { const px = x + dir * (len * (i / 5)); const py = y + Math.sin(beat - i * 1.2) * 1.1 * i; if (i) ctx.lineTo(px, py); else ctx.moveTo(px, py); }
     ctx.stroke();
   };
-  // hero(x, y) = 배 위에 주인공을 그린다
-  function drawSail(state, hero) {
+  // hero(x, y) = 배 위에 주인공을 그린다. alpha < 1 = 등대 뒤에서 비쳐 보이는 모습
+  function drawSail(state, hero, alpha = 1) {
     const { voyage, player } = state;
     if (lost.on) { lost.draw(hero, clock); return; }
     const { turn } = voyage;
@@ -45625,6 +45637,7 @@ function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
     ctx.translate(x, y);
     ctx.rotate(frame.rest + roll);
     ctx.scale(pop, pop);
+    ctx.globalAlpha = alpha;
     ctx.drawImage(frame.canvas, frame.box.x, frame.box.y, frame.box.w, frame.box.h);
     const blink = player.inv > 0 && player.hurt > 0 && Math.floor(clock * 16) % 2 === 0;
     if (blink || fit < 0.3) { // 맞은 순간 · 돛을 단 순간 온 배가 하얗게 비친다
@@ -45633,9 +45646,10 @@ function createVoyageFx({ ctx, camera, particles, sprites, stage }) {
       ctx.drawImage(frame.canvas, frame.box.x, frame.box.y, frame.box.w, frame.box.h);
     }
     ctx.restore();
-    ctx.globalAlpha = 1;
+    ctx.globalAlpha = alpha;
     const [mx, my] = vmPoint(turn + roll, 0, VS_DECK.mast[0], VS_DECK.mast[1]);
     pennant(x + mx, y + my, (player.vx || 0) > 40 ? -1 : 1, 22, 9, '#e8483a', '#ffe08a', clock * 9);
+    ctx.globalAlpha = 1;
     const [hx, hy] = vmPoint(turn + roll, 0, VS_DECK.hero[0], VS_DECK.hero[1]);
     hero(x + hx, y + hy);
   }
@@ -47369,7 +47383,7 @@ function webSprite() {
 function createGoldenFx({ ctx, camera, particles, sprites }) {
   let clock = 0;
   // 예고 원 상태(부드럽게 커지고 사라지며, 금빛으로 바뀐다)
-  const pv = { alpha: 0, r: 0, gold: 0, K: 0, kGold: 12, n: 0, dazzling: 0, pop: 0, tickPop: 0, goldFlash: 0, ringPulse: 0, visible: false, slide: 0, below: 0 };
+  const pv = { alpha: 0, r: 0, gold: 0, K: 0, kGold: 12, n: 0, dazzling: 0, pop: 0, tickPop: 0, goldFlash: 0, ringPulse: 0, visible: false, slide: 0, below: 0, text: 1, top: 116 };
   const goldFx = []; // 금빛 귀환 빛기둥 {x, y, t, dur, tier, carry}
   const shows = []; // 첫 발현 연출 {id, t, x, y}
   const rejoins = []; // 은실로 되돌아오는 주민 {id, t}
@@ -48180,16 +48194,20 @@ function createGoldenFx({ ctx, camera, particles, sprites }) {
   }
 
   // ── 화면 좌표: ×K 숫자(등대 위, 화면 안으로 당겨서) ──
-  function drawScreen(state, w, h) {
-    if (pv.alpha <= 0.01) return;
+  // wait = 방금 터뜨린 폭발의 ×N이 아직 같은 자리에 떠 있다: 맡기자마자 또 태우면 두 숫자가 포개져 둘 다 못 읽었다
+  // floor = 위쪽에 떠 있는 알림들의 아래 끝(px): 숫자는 그 아래에 선다
+  function drawScreen(state, w, h, wait = false, floor = 0) {
+    pv.text += ((wait ? 0 : 1) - pv.text) * 0.2;
+    if (pv.alpha * pv.text <= 0.01) return;
     const lh = state.lighthouse;
     // 숫자는 등대 위에 둔다. 피오가 등대 위쪽에서 다가오면(줄이 등대 위로 늘어서므로) 등대 아래로 옮겨 피오와 줄을 가리지 않는다.
     const pl = state.player;
     pv.below += ((pl.y < lh.y - 40 ? 1 : 0) - pv.below) * 0.15;
     const s = worldToScreen(camera, lh.x, lerp(lh.y - 182, lh.y + 70, pv.below));
-    const inside = s.x > 40 && s.x < w - 40 && s.y > 116 && s.y < h - 130;
+    pv.top += (Math.max(116, floor + 26) - pv.top) * 0.2;
+    const inside = s.x > 40 && s.x < w - 40 && s.y > pv.top && s.y < h - 130;
     let x = inside ? s.x : clamp(s.x, 74, w - 74);
-    const y = inside ? s.y : clamp(s.y, 132, h - 150);
+    const y = inside ? s.y : clamp(s.y, pv.top, h - 150);
     // 그래도 피오가 숫자 자리에 오면 옆으로 비켜 세운다.
     const ps = worldToScreen(camera, pl.x, pl.y - 24);
     const near = Math.abs(ps.x - x) < 64 && Math.abs(ps.y - y) < 70;
@@ -48199,7 +48217,7 @@ function createGoldenFx({ ctx, camera, particles, sprites }) {
     const ready = pv.K >= pv.kGold;
     const breathe = 0.5 + 0.5 * Math.sin((clock * TAU) / 0.6);
     const scale = 1 + pv.pop * 0.16 + pv.tickPop * 0.28 + pv.goldFlash * 0.12;
-    const a = pv.alpha;
+    const a = pv.alpha * pv.text;
     ctx.save();
     if (pv.gold > 0.02) {
       ctx.globalCompositeOperation = 'screen';
@@ -60597,6 +60615,7 @@ function createBestiaryFx({ ctx, camera, particles, sprites, carried = null, sta
     for (let i = 0; i < recN; i++) {
       const r = recs[i];
       const e = r.e;
+      if (e.dead) continue; // 쓰러진 적의 예고는 남지 않는다
       if (r.kind === 'burr' && e.state === 'charge') drawBurrLanes(e, r, blinkOn);
       else if (r.kind === 'owl' && e.state === 'mark') drawOwlMark(e, state, blinkOn);
       else if (r.kind === 'king') drawKingTele(e, blinkOn);
@@ -67315,6 +67334,7 @@ function createNightBeasts({ ctx, camera, particles, sprites, stage = null }) {
   }
   function teleOne(r, state, blinkOn) {
     const e = r.e;
+    if (e.dead) return;
     if (r.kind === 'spider' && r.pose === 1) teleSpit(e, r, blinkOn);
     else if (r.kind === 'wisp' && e.phase === 'fuse') teleFuse(e, r, blinkOn);
     else if (r.kind === 'wisp' && e.phase === 'blinkAim') teleBlink(e, r);
@@ -76325,6 +76345,10 @@ function createGuideFx({ ctx, camera }) {
 
   function drawGo(state, spot) {
     const { player } = state;
+    if (spot.stone && !spot.stone.broken) { // 방패가 되어 줄 석등: 어느 것이 석등인지 알아야 "석등 뒤"를 안다
+      ring(spot.stone.x, spot.stone.y - 22, 36, GX_GO, GX_GO_LIT, clock * -0.9);
+      words('석등', spot.stone.x, spot.stone.y - 22 - 36 - 15 / camera.zoom, '#bff5ff', 0.9);
+    }
     if (spot.run) { // 자리보다 방향이 중요하다
       const a = Math.atan2(at.y - player.y, at.x - player.x);
       for (let i = 0; i < 4; i++) {
@@ -77968,8 +77992,12 @@ function createRenderer(canvas) {
   }
 
   // 귀환 명판("+5명" · "하트 +1" · "대폭발")이 떠 있는 동안 폭발 숫자는 그 아래에 머문다: 등대의 남쪽에서 맡기면 둘이 한자리에 겹쳤다(v0.40)
+  // 맡기고 달려가면 숫자가 화면 끝으로 밀려나 잘렸다: 떠 있는 동안은 늘 화면 안에 붙든다
+  const bankTextOn = () => Boolean(bankText && bankText.active && bankText.kind === 'text' && bankText.text[0] === '×' && bankText.alpha > 0);
   function holdBankText(floor) {
-    if (!floor || !bankText || !bankText.active || bankText.kind !== 'text' || bankText.text[0] !== '×') return;
+    if (!bankTextOn()) return;
+    bankText.x = insideX(bankText.x, bankText.y, 12 + bankText.text.length * bankText.size * 0.31 * camera.zoom);
+    if (!floor) return;
     const s = worldToScreen(camera, bankText.x, bankText.y);
     if (Math.abs(s.x - cssWidth / 2) > 130) return;
     const low = floor + 8 + (bankText.size * 0.6 + bankText.lift) * camera.zoom - s.y;
@@ -78205,7 +78233,8 @@ function createRenderer(canvas) {
       case 7: {
         const down = state.phase === 'fallen' || state.result === 'fallen';
         if (state && state.voyage && scene.fx) { // v0.35 내 배와 그 위의 주인공
-          scene.fx.drawSail(state, (px, py) => drawDeckHero(ref, state, px, py));
+          const faint = top > 0 && top < 1 ? top : 0;
+          scene.fx.drawSail(state, (px, py) => drawDeckHero(ref, state, px, py, faint), faint || 1);
           break;
         }
         const player = ref;
@@ -78901,7 +78930,7 @@ function createRenderer(canvas) {
       ctx.stroke();
     }
     for (const enemy of state.enemies) {
-      if (enemy.kind !== 'biter' || enemy.state !== 'telegraph') continue;
+      if (enemy.dead || enemy.kind !== 'biter' || enemy.state !== 'telegraph') continue;
       const k = clamp(1 - enemy.timer / 0.9, 0, 1);
       const final = enemy.timer < TELEGRAPH_FLASH;
       const hot = final && blinkOn;
@@ -78933,7 +78962,7 @@ function createRenderer(canvas) {
     if (boss && boss.state === 'telegraph') {
       const k = clamp(1 - boss.timer / boss.telegraphMax, 0, 1);
       const final = boss.timer < TELEGRAPH_FLASH;
-      const length = boss.chargeLength;
+      const length = boss.laneLength; // 석등에 막히면 석등까지만
       const half = BOSS.chargeWidth / 2;
       ctx.save();
       ctx.translate(boss.x, boss.y); // v0.40 부딪히는 자리 그대로(전에는 20 위에 그려 아래쪽에서 억울하게 맞았다)
@@ -78972,8 +79001,9 @@ function createRenderer(canvas) {
         const item = drawPool[i];
         if (item.type !== 7 && (item.type !== 5 || item.ref.seal)) continue;
         const { x, y } = item.ref;
-        if ((towerY > y && towerY - y < 132 && Math.abs(towerX - x) < 26) || scene.fx.behindHead(x, y)) continue; // 등대나 거북의 머리 뒤
-        drawItem(item, state, true);
+        const behind = (towerY > y && towerY - y < 132 && Math.abs(towerX - x) < 26) || scene.fx.behindHead(x, y); // 등대나 거북의 머리 뒤
+        if (behind && item.type !== 7) continue;
+        drawItem(item, state, behind ? 0.6 : true); // 내 배는 가려져도 비쳐 보인다: 늦은 판에는 등대 뒤에서 내 폭발에 묻혀 어디 있는지 몰랐다
       }
       return;
     }
@@ -79033,7 +79063,7 @@ function createRenderer(canvas) {
       const dy = pl.y - boss.y;
       const along = dx * boss.dirX + dy * boss.dirY;
       const side = Math.abs(-dx * boss.dirY + dy * boss.dirX);
-      if (along > 0 && along < boss.chargeLength && side < BOSS.chargeWidth / 2 + 10) hidden = true;
+      if (along > 0 && along < boss.laneLength && side < BOSS.chargeWidth / 2 + 10) hidden = true;
     }
     if (!hidden && towerY > pl.y && towerY - pl.y < 128 && Math.abs(towerX - pl.x) < 26) hidden = true; // v0.29 등대 뒤
     if (!hidden) {
@@ -79299,7 +79329,7 @@ function createRenderer(canvas) {
         bdBubble(ctx, label, bx, by, s.x, s.y + 6, by <= s.y - 27);
       }
       if (!state.arena && (state.phase === 'playing' || state.phase === 'cards' || state.phase === 'chest')) {
-        golden.drawScreen(state, w, h);
+        golden.drawScreen(state, w, h, bankTextOn(), options.bannerBottom || 0);
         drawIndicators(state, w, h);
         bestiary.drawScreen(state, w, h);
         seals.drawScreen(state, w, h); // v0.21 봉인 상자·부엉이 둥지(상자 표시보다 먼저)
@@ -79881,12 +79911,12 @@ function createRenderer(canvas) {
         ctx.save();
         ctx.globalCompositeOperation = 'screen';
         ctx.globalAlpha = pulse;
-        ctx.strokeStyle = '#ffe08a';
+        ctx.strokeStyle = '#57e6ff'; // 하늘빛 = 나를 지켜 주는 것(금빛은 때릴 것)
         ctx.lineWidth = 4;
         ctx.beginPath();
         ctx.ellipse(stone.x, stone.y - 22, 26, 34, 0, 0, Math.PI * 2);
         ctx.stroke();
-        ctx.drawImage(glowSprite('#ffd27a'), stone.x - 40, stone.y - 62, 80, 80);
+        ctx.drawImage(glowSprite('#8fe9ff'), stone.x - 40, stone.y - 62, 80, 80);
         ctx.restore();
       }
     }
@@ -90533,15 +90563,9 @@ function guideOf(state, event) {
   return GD_EVENT[type] || null;
 }
 // 돌진할 길에서 나보다 앞에 석등이 서 있는가(보스가 석등에 먼저 박는다)
-function gdStoneAt(state) {
-  const boss = gdLast(state);
-  const stone = boss && boss.state === 'telegraph' && boss.targetStone >= 0 && !boss.fireRun ? state.stones[boss.targetStone] : null;
-  return stone && !stone.broken ? (stone.x - boss.x) * boss.dirX + (stone.y - 10 - boss.y) * boss.dirY : -1;
-}
 function gdShield(state) {
-  const at = gdStoneAt(state);
   const { boss, player } = state;
-  return at >= 0 && (player.x - boss.x) * boss.dirX + (player.y - boss.y) * boss.dirY > at;
+  return Boolean(boss) && boss.state === 'telegraph' && boss.runLength < boss.chargeLength && (player.x - boss.x) * boss.dirX + (player.y - boss.y) * boss.dirY > boss.laneLength + PLAYER.hurtRadius;
 }
 // 작은 적의 붉은 예고가 내 곁에 처음 떴는가(GUIDE.red)
 const GD_RED = new Set(['telegraph', 'burrCharge', 'boarAim', 'voySharkAim', 'voyPuff']);
@@ -90613,6 +90637,51 @@ const GD_LAG = 0.12; // 손이 따라오는 시간
 const GD_RINGS = [18, 36, 58, 84, 114, 148, 188, 236];
 const gdAt = { x: 0, y: 0 };
 
+// 보스 곁에 있는 다른 적의 붉은 표시. 보스의 공격만 보고 자리를 고르던 때는 멧돼지나 박쥐 떼가 달려올 붉은 길 안을 "여기"라고 가리켰다(4, 5단계에서 여섯 번에 한 번)
+function gdFoes(state, T, body, shot) {
+  const { t, player, voyage, stepRun } = state;
+  const lane = (x, y, a, len, half, from, to) => T.bands.push({ x, y, dx: Math.cos(a), dy: Math.sin(a), len, w: half + body, from: from - 0.05, to: to + 0.05 });
+  const disc = (x, y, r, wait, last = 0.1) => T.discs.push({ x, y, r: r + body, from: wait - 0.05, to: wait + last });
+  for (const foe of state.enemies) {
+    if (foe.dead || Math.abs(foe.x - player.x) > 640 || Math.abs(foe.y - player.y) > 720) continue;
+    const { kind, phase } = foe;
+    if (kind === 'boar') {
+      const { telegraph, chargeSpeed, chargeTime } = ENEMIES.boar;
+      const left = phase === 'charge' ? chargeTime - foe.t : chargeTime;
+      const wait = phase === 'aim' ? telegraph - foe.t : 0;
+      if (phase === 'aim' || phase === 'charge') lane(foe.x, foe.y, foe.angle, chargeSpeed * left, foe.radius, wait, wait + left);
+    } else if (kind === 'hopper') {
+      const { crouch, air } = ENEMIES.hopper;
+      if (phase === 'crouch' || phase === 'air') disc(foe.tx, foe.ty, foe.radius, phase === 'air' ? air - foe.t : crouch - foe.t + air, 0.3);
+    } else if (kind === 'wisp') {
+      const { blinkAim, fuse, ringR } = ENEMIES.wisp;
+      if (phase === 'blinkAim') disc(foe.tx, foe.ty, foe.ringR || ringR, blinkAim - foe.t + fuse);
+      else if (phase === 'fuse') disc(foe.x, foe.y, foe.ringR || ringR, fuse - foe.t);
+    } else if (kind === 'burr' && foe.state === 'charge') {
+      const n = foe.elite ? ELITE.burrSpines : ENEMIES.burr.spines;
+      for (let i = 0; i < n; i++) shot(foe.x, foe.y, (foe.aim || 0) + (i / n) * GD_TAU, SPINES.speed, SPINES.r, foe.timer, SPINES.life);
+    } else if (kind === 'shark' && (phase === 'aim' || phase === 'dash')) {
+      const wait = phase === 'aim' ? foe.aimFor - (t - foe.at) : 0;
+      const left = foe.len - (phase === 'dash' ? foe.gone : 0);
+      lane(foe.x, foe.y, foe.aim, left, foe.radius, wait, wait + left / VOYAGE_FOES.shark.charge.speed);
+    } else if ((kind === 'puffer' || kind === 'nova') && phase === 'fuse') {
+      const { boom } = VOYAGE_FOES[kind];
+      disc(foe.x, foe.y, boom.r, boom.fuse - (t - foe.at));
+    } else if (kind === 'jelly' && foe.warn > 0) {
+      const { zap } = VOYAGE_FOES.jelly;
+      disc(foe.x, foe.y, zap.r, (1 - foe.warn) * zap.warn);
+    }
+  }
+  // 박쥐 떼(뭍 4, 5단계)와 청새치 떼(바다 2, 5단계)가 지나갈 길
+  for (const way of (stepRun && stepRun.lanes) || []) {
+    const dx = Math.cos(way.angle) * way.len * 0.5;
+    const dy = Math.sin(way.angle) * way.len * 0.5;
+    lane(way.x - dx, way.y - dy, way.angle, way.len, way.w / 2, way.go - t, way.until - t);
+  }
+  const { speed, radius, lane: row } = VOYAGE_FOES.marlin;
+  for (const pod of (voyage && voyage.pods) || []) if (!pod.rest) lane(pod.x, pod.y, pod.angle, pod.len, row.side + radius, pod.go - t, pod.go - t + row.gap * 8 + pod.len / speed);
+}
+
 function gdThreats(state) {
   const { t, player, voyage, moves } = state;
   const body = PLAYER.hurtRadius;
@@ -90649,8 +90718,7 @@ function gdThreats(state) {
     if (!boss.airborne) T.bodies.push({ x: boss.x, y: boss.y, r: boss.radius + body + 14 });
     if (boss.state === 'telegraph' || boss.state === 'charge') {
       const go = boss.state === 'telegraph' ? boss.timer : 0;
-      const wall = gdStoneAt(state); // 석등에 박으면 거기서 멎는다
-      const len = wall >= 0 ? Math.max(0, wall - 50) : boss.state === 'telegraph' ? boss.chargeLength : BOSS.chargeSpeed * Math.max(0, boss.timer);
+      const len = Math.max(0, boss.runLength - (go ? 0 : BOSS.chargeSpeed * (BOSS.chargeMaxTime - boss.timer))); // 석등에 박으면 거기서 멎는다
       T.bands.push({ x: boss.x, y: boss.y, dx: boss.dirX, dy: boss.dirY, len, w: boss.radius + 10, from: go - 0.05, to: go + len / BOSS.chargeSpeed + 0.05 });
     }
     if (boss.sp && boss.sp.id === 'wings' && boss.sp.aim !== null && boss.sp.aim !== undefined) {
@@ -90685,6 +90753,7 @@ function gdThreats(state) {
     for (const cone of moves.cones) if (!cone.on) T.cones.push({ cone, at: cone.go - t });
     for (const ring of moves.rings) T.rings.push({ ring, go: ring.go - t, to: ring.end - t, w: ring.band / 2 + body * 0.6 });
   }
+  gdFoes(state, T, body, shot);
   const run = state.stepRun;
   if (run && run.twisters) for (const tw of run.twisters) T.twisters.push({ tw, go: Math.max(0, tw.go - t), r: STEP_TWISTER.r + body });
   return T;
@@ -90755,6 +90824,18 @@ function gdMargin(T, x, y, t) {
   }
   return m;
 }
+// 지금 붉게 보이는 곳에서 얼마나 떨어져 있나. 때를 맞추면 안 맞는 자리라도 붉은 곳을 "여기"라고 가리키면 헷갈린다
+function gdRed(T, x, y) {
+  let m = GD_WIDE;
+  for (const c of T.discs) m = Math.min(m, Math.hypot(x - c.x, y - c.y) - c.r);
+  for (const b of T.bands) m = Math.min(m, distToSegment(x, y, b.x, b.y, b.x + b.dx * b.len, b.y + b.dy * b.len) - b.w);
+  for (const a of T.arcs) for (let q = 0; q <= 1; q += 0.05) {
+    arcAt(a.arc, q, gdAt);
+    m = Math.min(m, Math.hypot(x - gdAt.x, y - gdAt.y) - a.w);
+  }
+  return m;
+}
+const gdShun = red => (red < 0 ? 260 : Math.max(0, 20 - red) * 4); // 붉은 곳 안이면 웬만해서는 고르지 않고, 고리가 붉은 곳에 걸치지 않게 조금 더 비킨다
 // 거북 뒤: 아래로 밀려오는 물결은 등딱지에 막힌다
 const gdLee = (s, x, y) => s.vy > 0 && Math.abs(s.vx) < 1 && s.y < SHELL_Y && y > SHELL_Y && Math.abs(s.x - SHELL_X) < SEA_SHELL.rx * 0.94;
 
@@ -90820,7 +90901,7 @@ function gdSafe(state, g, ahead = GD_AHEAD) {
   // 지금 가리키는 곳이 아직 넉넉하면 그대로 둔다(표시가 이리저리 튀지 않게)
   if (g.spot && g.spot.kind === 'go') {
     const { hit, room } = gdWalk(state, T, g.spot.x, g.spot.y, ahead);
-    if (hit === Infinity && room > Math.min(8, g.spot.room * 0.6)) return g.spot;
+    if (hit === Infinity && room > Math.min(8, g.spot.room * 0.6) && gdRed(T, g.spot.x, g.spot.y) > Math.min(0, g.spot.red)) return g.spot;
   }
   const pace = gdPace(state);
   let best = null;
@@ -90830,10 +90911,11 @@ function gdSafe(state, g, ahead = GD_AHEAD) {
     const { hit, room } = gdWalk(state, T, x, y, ahead);
     if (hit < 0) return;
     const sure = hit === Infinity;
+    const red = gdRed(T, x, y);
     const on = d > 0 ? ((x - player.x) * player.vx + (y - player.y) * player.vy) / (d * pace) : 0; // 가던 쪽이면 손이 덜 바쁘다
     // 어디로 가도 늦었으면 끝까지 괜찮은 자리 가운데 가까운 곳(붉은 곳 한가운데에 서라고 하지 않는다)
-    const score = (sure ? 1000 + Math.min(room, 18) * 9 - d : (gdCalm(T, x, y, Math.min(0.5, d / pace), ahead) ? 300 - d : 0) + hit * 30) + on * 16 + (sure && d === 0 && room > 8 ? 80 : 0) - gdCrowd(state, x, y) - (T.twisters.length && gdPath(state.stepRun.twisters, x, y) < 10 ? 150 : 0); // 지금 자리로 넉넉하면 그대로 서 있는다
-    if (score > top) { top = score; best = { kind: 'go', x, y, sure, room }; }
+    const score = (sure ? 1000 + Math.min(room, 18) * 9 - d : (gdCalm(T, x, y, Math.min(0.5, d / pace), ahead) ? 300 - d : 0) + hit * 30) + on * 16 + (sure && d === 0 && room > 8 ? 80 : 0) - gdCrowd(state, x, y) - gdShun(red) - (T.twisters.length && gdPath(state.stepRun.twisters, x, y) < 10 ? 150 : 0); // 지금 자리로 넉넉하면 그대로 서 있는다
+    if (score > top) { top = score; best = { kind: 'go', x, y, sure, room, red }; }
   };
   look(player.x, player.y, 0);
   for (const r of GD_RINGS) for (let i = 0; i < 20; i++) {
@@ -90850,19 +90932,21 @@ function gdStone(state, g) {
   const { player } = state;
   // 돌진이 시작됐으면 방향은 이미 정해졌다
   if (boss.state !== 'walk' && g.spot) return g.spot;
+  const T = gdThreats(state);
   let best = null;
   let near = Infinity;
   for (const stone of state.stones) {
     if (stone.broken) continue;
+    const sy = stone.y + 10; // 보스가 부딪히는 자리(core/boss.js stoneOnPath)
     const dx = stone.x - boss.x;
-    const dy = stone.y - 10 - boss.y;
+    const dy = sy - boss.y;
     const d = Math.hypot(dx, dy) || 1;
-    if (d < 120) continue; // 보스가 석등 바로 앞이면 박을 틈이 없다
+    if (d < 130) continue; // 보스가 석등 바로 앞이면 박을 틈이 없다
     const x = stone.x + (dx / d) * 62;
-    const y = stone.y - 10 + (dy / d) * 62;
+    const y = sy + (dy / d) * 62;
     const far = Math.hypot(x - player.x, y - player.y) + (g.spot && g.spot.stone === stone ? -60 : 0);
     if (far > 340 || distToSegment(boss.x, boss.y, player.x, player.y, x, y) < boss.radius + 34) continue; // 너무 멀거나 보스 곁을 지나야 한다
-    if (gdRoom(state, x, y) && far < near) { near = far; best = { kind: 'go', x, y, stone }; }
+    if (far < near && gdRoom(state, x, y) && gdRed(T, x, y) >= 0) { near = far; best = { kind: 'go', x, y, stone }; }
   }
   return best;
 }
@@ -90877,13 +90961,15 @@ function gdLeap(state, g) {
   }
   if (g.dir === undefined) {
     let top = -Infinity;
+    const T = gdThreats(state);
     for (let i = 0; i < 16; i++) {
       const a = (i / 16) * GD_TAU;
       const dx = Math.cos(a);
       const dy = Math.sin(a);
       let free = 0;
       while (free < 460 && gdRoom(state, player.x + dx * (free + 30), player.y + dy * (free + 30))) free += 30;
-      const score = free + ((dx * player.vx + dy * player.vy) / PLAYER.speed) * 90 - gdCrowd(state, player.x + dx * 90, player.y + dy * 90);
+      let score = free + ((dx * player.vx + dy * player.vy) / PLAYER.speed) * 90 - gdCrowd(state, player.x + dx * 90, player.y + dy * 90);
+      for (const d of [60, 120, 180]) if (gdRed(T, player.x + dx * d, player.y + dy * d) < 0) score -= 90;
       if (score > top) { top = score; g.dir = a; }
     }
   }
@@ -90893,11 +90979,12 @@ function gdLeap(state, g) {
 function gdUnder(state, g) {
   const { boss } = g;
   const { player } = state;
+  const T = gdThreats(state);
   let best = null;
   let near = Infinity;
   for (let y = boss.y + 205; y < SEA_HOME.y + VOYAGE.duel.down - 20; y += 18) {
     if (!gdRoom(state, boss.x, y)) continue;
-    const far = Math.hypot(boss.x - player.x, y - player.y);
+    const far = Math.hypot(boss.x - player.x, y - player.y) + gdShun(gdRed(T, boss.x, y)); // 머리 아래라도 별이나 상어가 지나갈 데는 비켜서
     if (far < near) { near = far; best = { kind: 'go', x: boss.x, y }; }
   }
   return best;
@@ -90945,8 +91032,9 @@ function gdAside(state, g) {
   if (!list.length) return null;
   const { player } = state;
   const clear = (x, y) => gdPath(list, x, y);
-  if (g.spot && clear(g.spot.x, g.spot.y) > 14 && Math.hypot(g.spot.x - player.x, g.spot.y - player.y) < 230) return g.spot;
-  if (clear(player.x, player.y) > 20) return { kind: 'go', x: player.x, y: player.y, sure: true };
+  const T = gdThreats(state);
+  if (g.spot && clear(g.spot.x, g.spot.y) > 14 && gdRed(T, g.spot.x, g.spot.y) >= 0 && Math.hypot(g.spot.x - player.x, g.spot.y - player.y) < 230) return g.spot;
+  if (clear(player.x, player.y) > 20 && gdRed(T, player.x, player.y) >= 0) return { kind: 'go', x: player.x, y: player.y, sure: true };
   let best = null;
   let top = -Infinity;
   for (const r of GD_RINGS) for (let i = 0; i < 20; i++) {
@@ -90954,7 +91042,7 @@ function gdAside(state, g) {
     const x = player.x + Math.cos(a) * r;
     const y = player.y + Math.sin(a) * r;
     if (!gdRoom(state, x, y)) continue;
-    const score = Math.min(26, clear(x, y)) * 9 - r - gdCrowd(state, x, y);
+    const score = Math.min(26, clear(x, y)) * 9 - r - gdCrowd(state, x, y) - gdShun(gdRed(T, x, y));
     if (score > top) { top = score; best = { kind: 'go', x, y, sure: true }; }
   }
   return best;
@@ -99967,6 +100055,16 @@ function createUI(root, handlers) {
     }
     return bottom;
   }
+  // 위쪽에 떠 있는 것들(가방 줄 · 할 일 · 부탁 · 획득 · 막 이름 · 휴식 · 안내)의 아래 끝. 등대 위의 ×N 숫자가 이 아래로 비켜선다
+  function notesBottom(base) {
+    let bottom = 0;
+    for (const el of root.querySelectorAll('#bag-strip, #objective, #quest, #hint, #wave-banner, #act-banner, #breath-chip, #guide-band')) {
+      if (el.hidden || (el.checkVisibility && !el.checkVisibility({ visibilityProperty: true }))) continue;
+      const r = el.getBoundingClientRect();
+      if (r.height > 0 && r.top - base.top < base.height * 0.4) bottom = Math.max(bottom, r.bottom - base.top);
+    }
+    return bottom;
+  }
   function placeMeet(spot) {
     if (meetLayer.hidden || !spot) return;
     const base = root.getBoundingClientRect();
@@ -100263,6 +100361,7 @@ function createUI(root, handlers) {
     // v0.24 위쪽 HUD 덩어리의 아래 끝(앱 안 CSS px, HUD가 숨어 있으면 0): 렌더러가 보스를 그 아래로 담는다(main.js가 몇 프레임마다 잰다)
     hudBottom: () => (hud.hidden ? 0 : meetHudBottom(root.getBoundingClientRect())),
     bannerBottom: () => bannerFloor,
+    notesBottom: () => (hud.hidden ? 0 : notesBottom(root.getBoundingClientRect())),
     // v0.40 보스가 위쪽 HUD 뒤에 서 있는 동안 HUD가 옅어진다
     seeThrough: on => set('seeThrough', Boolean(on), value => hud.classList.toggle('see', value)),
     fusing: on => uiFusing(Boolean(on)),
@@ -100655,6 +100754,7 @@ const MEET_KEEP = 30;
 // v0.24 렌더러가 보스를 담을 때 쓰는 위쪽 HUD 높이(CSS px, ui.hudBottom)
 let hudInset = 0;
 let hudInsetTick = 0;
+let notesInset = 0;
 let objMemo = createObjectivePace();
 let hintPace = createHintPace();
 // v0.32 밤 소개(ui/stepIntro.js): 마을이나 단계가 바뀌었거나 그 땅이 덜 칠해졌으면 출동 앞에 띄우고, 그동안 땅을 칠한다
@@ -101624,11 +101724,12 @@ function frame(now) {
   if (scene === 'night' && ++hudInsetTick >= 15) {
     hudInsetTick = 0;
     hudInset = ui.hudBottom();
+    notesInset = ui.notesBottom();
   }
   if (scene !== 'village') {
     renderer.render(scene === 'night' || scene === 'result' ? state : null, paused || meet.open ? 0 : dt * pace, {
       hudInset,
-      bannerBottom: scene === 'night' ? ui.bannerBottom() : 0,
+      bannerBottom: scene === 'night' ? Math.max(ui.bannerBottom(), notesInset) : 0,
       guide: scene === 'night' ? guide.view() : null,
       guideDt: paused || meet.open ? 0 : dt,
       stick: scene === 'night' ? input.stick : null,
