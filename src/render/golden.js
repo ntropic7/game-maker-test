@@ -171,6 +171,7 @@ export function createGoldenFx({ ctx, camera, particles, sprites }) {
   let clock = 0;
   // 예고 원 상태(부드럽게 커지고 사라지며, 금빛으로 바뀐다)
   const pv = { alpha: 0, r: 0, gold: 0, K: 0, kGold: 12, n: 0, dazzling: 0, pop: 0, tickPop: 0, goldFlash: 0, ringPulse: 0, visible: false, slide: 0, below: 0, text: 1, top: 116 };
+  const pvSpot = { x: 0, y: 0, on: false }; // 방금 그린 ×N의 화면 자리(다올의 실 배지가 비켜선다: threadFx.updateBadge)
   const goldFx = []; // 금빛 귀환 빛기둥 {x, y, t, dur, tier, carry}
   const shows = []; // 첫 발현 연출 {id, t, x, y}
   const rejoins = []; // 은실로 되돌아오는 주민 {id, t}
@@ -184,6 +185,7 @@ export function createGoldenFx({ ctx, camera, particles, sprites }) {
   let emberCarry = 0;
 
   function reset() {
+    pvSpot.on = false;
     pv.alpha = 0; pv.r = 0; pv.gold = 0; pv.pop = 0; pv.tickPop = 0; pv.goldFlash = 0; pv.ringPulse = 0; pv.visible = false;
     goldFx.length = 0;
     shows.length = 0;
@@ -985,6 +987,7 @@ export function createGoldenFx({ ctx, camera, particles, sprites }) {
   // floor = 위쪽에 떠 있는 알림들의 아래 끝(px): 숫자는 그 아래에 선다
   function drawScreen(state, w, h, wait = false, floor = 0) {
     pv.text += ((wait ? 0 : 1) - pv.text) * 0.2;
+    pvSpot.on = pv.alpha * pv.text > 0.12;
     if (pv.alpha * pv.text <= 0.01) return;
     const lh = state.lighthouse;
     // 숫자는 등대 위에 둔다. 피오가 등대 위쪽에서 다가오면(줄이 등대 위로 늘어서므로) 등대 아래로 옮겨 피오와 줄을 가리지 않는다.
@@ -1001,6 +1004,8 @@ export function createGoldenFx({ ctx, camera, particles, sprites }) {
     const side = ps.x > x ? -1 : 1;
     pv.slide += ((near ? side * 78 : 0) - pv.slide) * 0.18;
     x = clamp(x + pv.slide, 40, w - 40);
+    pvSpot.x = x;
+    pvSpot.y = y;
     const ready = pv.K >= pv.kGold;
     const breathe = 0.5 + 0.5 * Math.sin((clock * TAU) / 0.6);
     const scale = 1 + pv.pop * 0.16 + pv.tickPop * 0.28 + pv.goldFlash * 0.12;
@@ -1101,6 +1106,7 @@ export function createGoldenFx({ ctx, camera, particles, sprites }) {
     drawOverParticles,
     drawSleep,
     drawScreen,
+    numberSpot: () => pvSpot,
     lighthouseGoldReady,
     goldActive: () => goldFx.length > 0,
   };

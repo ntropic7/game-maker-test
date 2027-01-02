@@ -47384,6 +47384,7 @@ function createGoldenFx({ ctx, camera, particles, sprites }) {
   let clock = 0;
   // 예고 원 상태(부드럽게 커지고 사라지며, 금빛으로 바뀐다)
   const pv = { alpha: 0, r: 0, gold: 0, K: 0, kGold: 12, n: 0, dazzling: 0, pop: 0, tickPop: 0, goldFlash: 0, ringPulse: 0, visible: false, slide: 0, below: 0, text: 1, top: 116 };
+  const pvSpot = { x: 0, y: 0, on: false }; // 방금 그린 ×N의 화면 자리(다올의 실 배지가 비켜선다: threadFx.updateBadge)
   const goldFx = []; // 금빛 귀환 빛기둥 {x, y, t, dur, tier, carry}
   const shows = []; // 첫 발현 연출 {id, t, x, y}
   const rejoins = []; // 은실로 되돌아오는 주민 {id, t}
@@ -47397,6 +47398,7 @@ function createGoldenFx({ ctx, camera, particles, sprites }) {
   let emberCarry = 0;
 
   function reset() {
+    pvSpot.on = false;
     pv.alpha = 0; pv.r = 0; pv.gold = 0; pv.pop = 0; pv.tickPop = 0; pv.goldFlash = 0; pv.ringPulse = 0; pv.visible = false;
     goldFx.length = 0;
     shows.length = 0;
@@ -48198,6 +48200,7 @@ function createGoldenFx({ ctx, camera, particles, sprites }) {
   // floor = 위쪽에 떠 있는 알림들의 아래 끝(px): 숫자는 그 아래에 선다
   function drawScreen(state, w, h, wait = false, floor = 0) {
     pv.text += ((wait ? 0 : 1) - pv.text) * 0.2;
+    pvSpot.on = pv.alpha * pv.text > 0.12;
     if (pv.alpha * pv.text <= 0.01) return;
     const lh = state.lighthouse;
     // 숫자는 등대 위에 둔다. 피오가 등대 위쪽에서 다가오면(줄이 등대 위로 늘어서므로) 등대 아래로 옮겨 피오와 줄을 가리지 않는다.
@@ -48214,6 +48217,8 @@ function createGoldenFx({ ctx, camera, particles, sprites }) {
     const side = ps.x > x ? -1 : 1;
     pv.slide += ((near ? side * 78 : 0) - pv.slide) * 0.18;
     x = clamp(x + pv.slide, 40, w - 40);
+    pvSpot.x = x;
+    pvSpot.y = y;
     const ready = pv.K >= pv.kGold;
     const breathe = 0.5 + 0.5 * Math.sin((clock * TAU) / 0.6);
     const scale = 1 + pv.pop * 0.16 + pv.tickPop * 0.28 + pv.goldFlash * 0.12;
@@ -48314,6 +48319,7 @@ function createGoldenFx({ ctx, camera, particles, sprites }) {
     drawOverParticles,
     drawSleep,
     drawScreen,
+    numberSpot: () => pvSpot,
     lighthouseGoldReady,
     goldActive: () => goldFx.length > 0,
   };
@@ -57462,7 +57468,8 @@ function createThreadFx({ ctx, camera, particles, strikes }) {
   }
 
   // ── 갱신 ──
-  function update(dt, state) {
+  // number = 등대 위 ×N의 화면 자리(golden.numberSpot)
+  function update(dt, state, number = null) {
     clock += dt;
     const th = state && state.thread;
     nearK += ((th ? th.near || 0 : 0) - nearK) * Math.min(1, dt * 18);
@@ -57479,7 +57486,7 @@ function createThreadFx({ ctx, camera, particles, strikes }) {
     }
     guideK += (wantGuide - guideK) * Math.min(1, dt * 5);
     if (guideK < 0.01 && !wantGuide) guideShape = null;
-    updateBadge(th && th.preview, state, dt);
+    updateBadge(th && th.preview, state, dt, number);
     for (const [list, life] of [[snaps, 0.45], [loops, THR_LIFE]]) {
       for (let i = list.length - 1; i >= 0; i--) {
         list[i].t += dt;
@@ -57501,14 +57508,19 @@ function createThreadFx({ ctx, camera, particles, strikes }) {
     }
   }
   // 배지는 닫을 이음매에서 내 반대쪽으로 비켜 위에 뜬다(나와 안에 든 적을 가리지 않게)
-  function updateBadge(pv, state, dt) {
+  function updateBadge(pv, state, dt, number) {
     if (pv && pv.count > 0 && state.phase === 'playing') {
       const pl = state.player;
       if (pv.count > badgeN || badgeK < 0.05) badgePop = 1;
       badgeN = pv.count;
       const d = Math.hypot(pv.x - pl.x, pv.y - pl.y) || 1;
       const tx = pv.x + ((pv.x - pl.x) / d) * 24;
-      const ty = pv.y + ((pv.y - pl.y) / d) * 14 - 34;
+      let ty = pv.y + ((pv.y - pl.y) / d) * 14 - 34;
+      // 등대 위의 ×N(맡기면 터질 폭발)과 겹치면 그 위나 아래로 비켜선다: 뜻이 다른 두 숫자가 포개지면 둘 다 못 읽는다
+      if (number && number.on) {
+        const s = worldToScreen(camera, tx, ty);
+        if (Math.abs(s.x - number.x) < 104 && s.y > number.y - 40 && s.y < number.y + 98) ty += (number.y + (number.y < 195 ? 98 : -40) - s.y) / camera.zoom;
+      }
       const fresh = badgeK < 0.05;
       badge.x = fresh ? tx : damp(badge.x, tx, 16, dt);
       badge.y = fresh ? ty : damp(badge.y, ty, 16, dt);
@@ -79594,7 +79606,7 @@ function createRenderer(canvas) {
         || (event && event.id === 'market' && event.stage === 'active') || state.enemies.length > 120);
       busy += ((crowded ? 1 : 0) - busy) * Math.min(1, dt * 3);
       golden.update(dt, state, busy);
-      thread.update(dt, state, busy);
+      thread.update(dt, state, golden.numberSpot());
       graze.update(dt, state, busy);
       practiceFx.update(dt, state, busy);
       roster.update(dt, state, busy);

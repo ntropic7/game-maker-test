@@ -2493,7 +2493,7 @@ export function createRenderer(canvas) {
         || (event && event.id === 'market' && event.stage === 'active') || state.enemies.length > 120);
       busy += ((crowded ? 1 : 0) - busy) * Math.min(1, dt * 3);
       golden.update(dt, state, busy);
-      thread.update(dt, state, busy);
+      thread.update(dt, state, golden.numberSpot());
       graze.update(dt, state, busy);
       practiceFx.update(dt, state, busy);
       roster.update(dt, state, busy);
